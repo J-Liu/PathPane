@@ -479,6 +479,58 @@ extension ThumbnailGridViewController: NSCollectionViewDelegate {
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
         // Selection is automatic
     }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 36 { // Return key
+            let selectedIndexPaths = collectionView.selectionIndexPaths
+            if let indexPath = selectedIndexPaths.first {
+                startEditingItem(at: indexPath)
+            }
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    private func startEditingItem(at indexPath: IndexPath) {
+        guard indexPath.item < directoryState.items.count else { return }
+        let item = directoryState.items[indexPath.item]
+
+        // Create a text field for editing
+        let alert = NSAlert()
+        alert.messageText = "Rename"
+        alert.informativeText = "Enter new name for '\(item.name)':"
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+
+        let textField = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        textField.stringValue = item.name
+        alert.accessoryView = textField
+        alert.window.initialFirstResponder = textField
+
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            let newName = textField.stringValue.trimmingCharacters(in: .whitespaces)
+
+            guard !newName.isEmpty, !newName.contains("/") else {
+                NSSound.beep()
+                return
+            }
+
+            let newURL = item.url.deletingLastPathComponent().appendingPathComponent(newName)
+            guard !FileManager.default.fileExists(atPath: newURL.path) else {
+                NSSound.beep()
+                return
+            }
+
+            do {
+                try FileManager.default.moveItem(at: item.url, to: newURL)
+                directoryState.reload()
+                collectionView.reloadData()
+            } catch {
+                NSSound.beep()
+            }
+        }
+    }
 }
 
 // MARK: - Thumbnail Provider
@@ -520,7 +572,8 @@ class ThumbnailGridItem: NSCollectionViewItem {
         return label
     }()
 
-    private var selectionView: NSView?
+    private var thumbnailSelectionView: NSView?
+    private var labelSelectionView: NSView?
 
     // MARK: - Lifecycle
 
@@ -555,24 +608,42 @@ class ThumbnailGridItem: NSCollectionViewItem {
     }
 
     private func updateSelectionAppearance() {
-        selectionView?.removeFromSuperview()
+        thumbnailSelectionView?.removeFromSuperview()
+        labelSelectionView?.removeFromSuperview()
 
         if isSelected {
-            let selection = NSView()
-            selection.wantsLayer = true
-            selection.layer?.backgroundColor = NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3).cgColor
-            selection.layer?.cornerRadius = 8
-            selection.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(selection, positioned: .below, relativeTo: thumbnailView)
+            // Thumbnail selection background
+            let thumbnailSelection = NSView()
+            thumbnailSelection.wantsLayer = true
+            thumbnailSelection.layer?.backgroundColor = NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3).cgColor
+            thumbnailSelection.layer?.cornerRadius = 12
+            thumbnailSelection.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(thumbnailSelection, positioned: .below, relativeTo: thumbnailView)
 
             NSLayoutConstraint.activate([
-                selection.topAnchor.constraint(equalTo: thumbnailView.topAnchor, constant: -4),
-                selection.leadingAnchor.constraint(equalTo: thumbnailView.leadingAnchor, constant: -4),
-                selection.trailingAnchor.constraint(equalTo: thumbnailView.trailingAnchor, constant: 4),
-                selection.bottomAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 4)
+                thumbnailSelection.topAnchor.constraint(equalTo: thumbnailView.topAnchor, constant: -4),
+                thumbnailSelection.leadingAnchor.constraint(equalTo: thumbnailView.leadingAnchor, constant: -4),
+                thumbnailSelection.trailingAnchor.constraint(equalTo: thumbnailView.trailingAnchor, constant: 4),
+                thumbnailSelection.bottomAnchor.constraint(equalTo: thumbnailView.bottomAnchor, constant: 4)
             ])
 
-            selectionView = selection
+            // Label selection background
+            let labelSelection = NSView()
+            labelSelection.wantsLayer = true
+            labelSelection.layer?.backgroundColor = NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3).cgColor
+            labelSelection.layer?.cornerRadius = 4
+            labelSelection.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(labelSelection, positioned: .below, relativeTo: nameLabel)
+
+            NSLayoutConstraint.activate([
+                labelSelection.topAnchor.constraint(equalTo: nameLabel.topAnchor, constant: -2),
+                labelSelection.leadingAnchor.constraint(equalTo: nameLabel.leadingAnchor, constant: -2),
+                labelSelection.trailingAnchor.constraint(equalTo: nameLabel.trailingAnchor, constant: 2),
+                labelSelection.bottomAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 2)
+            ])
+
+            thumbnailSelectionView = thumbnailSelection
+            labelSelectionView = labelSelection
         }
     }
 
