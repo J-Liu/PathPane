@@ -511,23 +511,20 @@ class MainWindowController: NSWindowController {
     }
     
     // MARK: - View Mode Actions
-    
+
     @objc func switchToListView(_ sender: Any?) {
-        if let fileVC = contentViewController as? ContentViewController {
-            fileVC.switchToViewMode(.list)
-        }
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.switchToViewMode(.list)
     }
-    
+
     @objc func switchToIconView(_ sender: Any?) {
-        if let fileVC = contentViewController as? ContentViewController {
-            fileVC.switchToViewMode(.icon)
-        }
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.switchToViewMode(.icon)
     }
-    
+
     @objc func switchToThumbnailView(_ sender: Any?) {
-        if let fileVC = contentViewController as? ContentViewController {
-            fileVC.switchToViewMode(.thumbnail)
-        }
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.switchToViewMode(.thumbnail)
     }
 
     // MARK: - Hidden Files

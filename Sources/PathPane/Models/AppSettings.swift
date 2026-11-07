@@ -104,7 +104,7 @@ class SettingsManager {
                let mode = ViewMode(rawValue: rawValue) {
                 return mode
             }
-            return .list
+            return .icon
         }
         set {
             defaults.set(newValue.rawValue, forKey: SettingsKey.viewMode)
