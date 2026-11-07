@@ -63,6 +63,9 @@ class DirectoryState {
         self.currentURL = initialURL
         self.fileSystemProvider = provider ?? LocalFileSystemProvider()
         self.isNetworkProvider = !(self.fileSystemProvider is LocalFileSystemProvider)
+
+        // Load initial directory contents
+        load(url: initialURL, addToHistory: true)
     }
 
     // MARK: - Public Methods
