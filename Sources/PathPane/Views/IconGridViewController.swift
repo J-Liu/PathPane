@@ -84,12 +84,28 @@ class IconGridViewController: NSViewController {
         let doubleClickGesture = NSClickGestureRecognizer(target: self, action: #selector(handleDoubleClick(_:)))
         doubleClickGesture.numberOfClicksRequired = 2
         collectionView.addGestureRecognizer(doubleClickGesture)
+
+        // Add single-click gesture for editing selected item
+        let singleClickGesture = NSClickGestureRecognizer(target: self, action: #selector(handleSingleClick(_:)))
+        singleClickGesture.numberOfClicksRequired = 1
+        collectionView.addGestureRecognizer(singleClickGesture)
     }
 
     @objc private func handleDoubleClick(_ gesture: NSClickGestureRecognizer) {
         let point = gesture.location(in: collectionView)
         guard let indexPath = collectionView.indexPathForItem(at: point) else { return }
         openSelectedItem(at: indexPath.item)
+    }
+
+    @objc private func handleSingleClick(_ gesture: NSClickGestureRecognizer) {
+        let point = gesture.location(in: collectionView)
+        guard let indexPath = collectionView.indexPathForItem(at: point),
+              let item = collectionView.item(at: indexPath) as? IconGridItem else { return }
+
+        // If clicked on already selected item, start editing
+        if collectionView.selectionIndexPaths.contains(indexPath) {
+            item.startEditing()
+        }
     }
     
     private func setupConstraints() {
@@ -414,7 +430,7 @@ extension IconGridViewController: NSCollectionViewDataSource {
 
         if indexPath.item < directoryState.items.count {
             let fileItem = directoryState.items[indexPath.item]
-            item.configure(with: fileItem)
+            item.configure(with: fileItem, directoryState: directoryState)
         }
 
         return item
@@ -438,52 +454,12 @@ extension IconGridViewController: NSCollectionViewDelegate {
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 36 { // Return key
             let selectedIndexPaths = collectionView.selectionIndexPaths
-            if let indexPath = selectedIndexPaths.first {
-                startEditingItem(at: indexPath)
+            if let indexPath = selectedIndexPaths.first,
+               let item = collectionView.item(at: indexPath) as? IconGridItem {
+                item.startEditing()
             }
         } else {
             super.keyDown(with: event)
-        }
-    }
-
-    private func startEditingItem(at indexPath: IndexPath) {
-        guard indexPath.item < directoryState.items.count else { return }
-        let item = directoryState.items[indexPath.item]
-
-        // Create a text field for editing
-        let alert = NSAlert()
-        alert.messageText = "Rename"
-        alert.informativeText = "Enter new name for '\(item.name)':"
-        alert.addButton(withTitle: "Rename")
-        alert.addButton(withTitle: "Cancel")
-
-        let textField = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-        textField.stringValue = item.name
-        alert.accessoryView = textField
-        alert.window.initialFirstResponder = textField
-
-        let response = alert.runModal()
-        if response == .alertFirstButtonReturn {
-            let newName = textField.stringValue.trimmingCharacters(in: .whitespaces)
-
-            guard !newName.isEmpty, !newName.contains("/") else {
-                NSSound.beep()
-                return
-            }
-
-            let newURL = item.url.deletingLastPathComponent().appendingPathComponent(newName)
-            guard !FileManager.default.fileExists(atPath: newURL.path) else {
-                NSSound.beep()
-                return
-            }
-
-            do {
-                try FileManager.default.moveItem(at: item.url, to: newURL)
-                directoryState.reload()
-                collectionView.reloadData()
-            } catch {
-                NSSound.beep()
-            }
         }
     }
 }
@@ -514,8 +490,22 @@ class IconGridItem: NSCollectionViewItem {
         return label
     }()
 
+    private lazy var editField: NSTextField = {
+        let field = NSTextField()
+        field.isEditable = true
+        field.isBordered = true
+        field.bezelStyle = .roundedBezel
+        field.alignment = .center
+        field.translatesAutoresizingMaskIntoConstraints = false
+        field.isHidden = true
+        field.delegate = self
+        return field
+    }()
+
     private var iconSelectionView: NSView?
     private var labelSelectionView: NSView?
+    private var currentURL: URL?
+    private weak var directoryState: DirectoryState?
 
     // MARK: - Lifecycle
 
@@ -525,6 +515,7 @@ class IconGridItem: NSCollectionViewItem {
 
         containerView.addSubview(iconView)
         containerView.addSubview(nameLabel)
+        containerView.addSubview(editField)
 
         NSLayoutConstraint.activate([
             iconView.topAnchor.constraint(equalTo: containerView.topAnchor),
@@ -535,7 +526,12 @@ class IconGridItem: NSCollectionViewItem {
             nameLabel.topAnchor.constraint(equalTo: iconView.bottomAnchor, constant: 4),
             nameLabel.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 4),
             nameLabel.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -4),
-            nameLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 28)
+            nameLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 28),
+
+            editField.topAnchor.constraint(equalTo: nameLabel.topAnchor),
+            editField.leadingAnchor.constraint(equalTo: nameLabel.leadingAnchor),
+            editField.trailingAnchor.constraint(equalTo: nameLabel.trailingAnchor),
+            editField.heightAnchor.constraint(equalTo: nameLabel.heightAnchor)
         ])
 
         view = containerView
@@ -591,12 +587,56 @@ class IconGridItem: NSCollectionViewItem {
 
     // MARK: - Configuration
 
-    func configure(with item: FileItem) {
+    func configure(with item: FileItem, directoryState: DirectoryState) {
         nameLabel.stringValue = FileNameFormatter.format(item.name, maxLength: 20)
+        editField.stringValue = item.name
+        currentURL = item.url
+        self.directoryState = directoryState
 
         let icon = NSWorkspace.shared.icon(forFile: item.url.path)
         icon.size = NSSize(width: 64, height: 64)
         iconView.image = icon
+    }
+
+    func startEditing() {
+        nameLabel.isHidden = true
+        editField.isHidden = false
+        view.window?.makeFirstResponder(editField)
+        editField.currentEditor()?.selectAll(nil)
+    }
+
+    func stopEditing(save: Bool) {
+        if save && !editField.stringValue.isEmpty && !editField.stringValue.contains("/") {
+            let newURL = currentURL?.deletingLastPathComponent().appendingPathComponent(editField.stringValue)
+            if let newURL = newURL, !FileManager.default.fileExists(atPath: newURL.path) {
+                if let oldURL = currentURL {
+                    try? FileManager.default.moveItem(at: oldURL, to: newURL)
+                    directoryState?.reload()
+                }
+            }
+        }
+
+        nameLabel.isHidden = false
+        editField.isHidden = true
+    }
+}
+
+// MARK: - NSTextFieldDelegate
+
+extension IconGridItem: NSTextFieldDelegate {
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(cancelOperation(_:)) {
+            // Escape - cancel editing
+            stopEditing(save: false)
+            return true
+        }
+        return false
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        // Editing ended - save changes
+        stopEditing(save: true)
     }
 }
 
