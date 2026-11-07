@@ -18,8 +18,15 @@ struct SidebarItem {
         self.isSeparator = false
     }
 
+    private init(separator: Bool) {
+        self.title = ""
+        self.url = URL(fileURLWithPath: "/__separator__")
+        self.icon = nil
+        self.isSeparator = true
+    }
+
     static func separator() -> SidebarItem {
-        return SidebarItem(title: "", url: URL(fileURLWithPath: "/"), icon: nil)
+        return SidebarItem(separator: true)
     }
 
     static func isSeparator(_ item: SidebarItem) -> Bool {
@@ -131,7 +138,7 @@ class SidebarView: NSView {
     // MARK: - Selection
 
     func selectItem(for url: URL) {
-        if let index = items.firstIndex(where: { $0.url == url }) {
+        if let index = items.firstIndex(where: { !$0.isSeparator && $0.url == url }) {
             tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         }
     }
