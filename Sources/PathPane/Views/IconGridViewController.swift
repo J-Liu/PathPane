@@ -460,8 +460,8 @@ class IconGridItem: NSCollectionViewItem {
     // MARK: - Configuration
     
     func configure(with item: FileItem) {
-        nameLabel.stringValue = item.name
-        
+        nameLabel.stringValue = FileNameFormatter.format(item.name, maxLength: 20)
+
         let icon = NSWorkspace.shared.icon(forFile: item.url.path)
         icon.size = NSSize(width: 64, height: 64)
         iconView.image = icon

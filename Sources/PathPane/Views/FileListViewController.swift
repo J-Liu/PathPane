@@ -590,7 +590,7 @@ extension FileListViewController: NSTableViewDelegate {
             ])
         }
         
-        cell?.textField?.stringValue = item.name
+        cell?.textField?.stringValue = FileNameFormatter.format(item.name)
         cell?.imageView?.image = NSWorkspace.shared.icon(forFile: item.url.path)
         cell?.imageView?.image?.size = NSSize(width: 16, height: 16)
         

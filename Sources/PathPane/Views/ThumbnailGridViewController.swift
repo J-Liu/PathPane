@@ -518,8 +518,8 @@ class ThumbnailGridItem: NSCollectionViewItem {
     // MARK: - Configuration
     
     func configure(with item: FileItem, thumbnailProvider: ThumbnailProvider?) {
-        nameLabel.stringValue = item.name
-        
+        nameLabel.stringValue = FileNameFormatter.format(item.name, maxLength: 20)
+
         // Start with placeholder icon
         let placeholderIcon = NSWorkspace.shared.icon(forFile: item.url.path)
         placeholderIcon.size = NSSize(width: 64, height: 64)
