@@ -15,6 +15,7 @@ class MainWindowController: NSWindowController {
     private var dualPaneContainer: DualPaneContainerView?
     private var sidebarView: SidebarView?
     private var sidebarSplitView: NSSplitView?
+    private var sidebarWidthConstraint: NSLayoutConstraint?
     private var contentSplitView: NSSplitView?
 
     // Sidebar visibility
@@ -45,7 +46,7 @@ class MainWindowController: NSWindowController {
     
     init() {
         // Restore saved window size or use default
-        let savedSize = SettingsManager.shared.windowSize ?? NSSize(width: 800, height: 600)
+        let savedSize = SettingsManager.shared.windowSize ?? NSSize(width: 1000, height: 600)
         
         // Create window with minimum size
         let window = NSWindow(
@@ -56,7 +57,7 @@ class MainWindowController: NSWindowController {
         )
         
         // Set minimum size
-        window.minSize = NSSize(width: 600, height: 400)
+        window.minSize = NSSize(width: 800, height: 400)
         
         // Set window title
         window.title = "PathPane"
@@ -70,12 +71,6 @@ class MainWindowController: NSWindowController {
         
         super.init(window: window)
         
-        // Setup content view with tab bar
-        setupContentView(for: window)
-        
-        // Setup toolbar
-        setupToolbar(for: window)
-        
         // Set window delegate
         window.delegate = self
 
@@ -88,6 +83,9 @@ class MainWindowController: NSWindowController {
         // Setup split view with sidebar
         setupSplitView(for: window)
 
+        // Setup toolbar
+        setupToolbar(for: window)
+
         // Load initial tab
         updateActiveTab()
     }
@@ -98,8 +96,25 @@ class MainWindowController: NSWindowController {
     
     // MARK: - View Setup
 
-    private func setupContentView(for window: NSWindow) {
+    private func setupSplitView(for window: NSWindow) {
         guard let contentView = window.contentView else { return }
+
+        // Create sidebar
+        let sidebar = SidebarView()
+        sidebar.translatesAutoresizingMaskIntoConstraints = false
+        sidebar.onItemSelect = { [weak self] url in
+            self?.navigateToURL(url)
+        }
+        self.sidebarView = sidebar
+
+        // Set sidebar width constraint
+        let sidebarWidthConstraint = sidebar.widthAnchor.constraint(equalToConstant: 180)
+        sidebarWidthConstraint.isActive = true
+        self.sidebarWidthConstraint = sidebarWidthConstraint
+
+        // Create content container
+        let contentContainer = NSView()
+        contentContainer.translatesAutoresizingMaskIntoConstraints = false
 
         // Create tab bar
         let tabBar = TabBarView()
@@ -110,51 +125,30 @@ class MainWindowController: NSWindowController {
         let dualPane = DualPaneContainerView()
         dualPane.translatesAutoresizingMaskIntoConstraints = false
 
-        contentView.addSubview(tabBar)
-        contentView.addSubview(dualPane)
+        contentContainer.addSubview(tabBar)
+        contentContainer.addSubview(dualPane)
 
         NSLayoutConstraint.activate([
-            tabBar.topAnchor.constraint(equalTo: contentView.topAnchor),
-            tabBar.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            tabBar.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            tabBar.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+            tabBar.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+            tabBar.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
             tabBar.heightAnchor.constraint(equalToConstant: 28),
 
             dualPane.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
-            dualPane.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            dualPane.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            dualPane.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
+            dualPane.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+            dualPane.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+            dualPane.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor)
         ])
 
         self.tabBarView = tabBar
         self.dualPaneContainer = dualPane
-
-        // Update tab bar
-        updateTabBar()
-    }
-
-    private func setupSplitView(for window: NSWindow) {
-        guard let contentView = window.contentView else { return }
-        contentView.subviews.forEach { $0.removeFromSuperview() }
-
-        // Create sidebar
-        let sidebar = SidebarView()
-        sidebar.translatesAutoresizingMaskIntoConstraints = false
-        sidebar.onItemSelect = { [weak self] url in
-            self?.navigateToURL(url)
-        }
-        self.sidebarView = sidebar
-
-        // Create content view with tab bar
-        let contentContainer = NSView()
-        contentContainer.translatesAutoresizingMaskIntoConstraints = false
-
-        setupContentView(for: window)
 
         // Create split view
         let splitView = NSSplitView()
         splitView.translatesAutoresizingMaskIntoConstraints = false
         splitView.dividerStyle = .thin
         splitView.isVertical = true
+
         splitView.addArrangedSubview(sidebar)
         splitView.addArrangedSubview(contentContainer)
 
@@ -169,14 +163,16 @@ class MainWindowController: NSWindowController {
 
         self.sidebarSplitView = splitView
 
+        // Update tab bar
+        updateTabBar()
+
         // Set initial sidebar visibility
         updateSidebarVisibility()
     }
 
     private func updateSidebarVisibility() {
-        guard let splitView = sidebarSplitView else { return }
-        let sidebarWidth: CGFloat = isSidebarVisible ? 180 : 0
-        splitView.setPosition(sidebarWidth, ofDividerAt: 0)
+        guard let constraint = sidebarWidthConstraint else { return }
+        constraint.constant = isSidebarVisible ? 180 : 0
     }
     
     // MARK: - Window Management
