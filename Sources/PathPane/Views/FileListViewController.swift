@@ -99,8 +99,8 @@ class FileListViewController: NSViewController {
         
         // Kind column
         kindColumn.title = "Kind"
-        kindColumn.width = 120
-        kindColumn.minWidth = 80
+        kindColumn.width = 150
+        kindColumn.minWidth = 100
         tableView.addTableColumn(kindColumn)
         
         // Set data source and delegate
