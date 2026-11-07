@@ -84,6 +84,11 @@ class SidebarView: NSView {
         tableView.headerView = nil
         tableView.registerForDraggedTypes([.fileURL])
 
+        // Setup context menu
+        let menu = NSMenu()
+        menu.delegate = self
+        tableView.menu = menu
+
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Item"))
         column.width = 200
         tableView.addTableColumn(column)
@@ -295,21 +300,32 @@ extension SidebarView: NSTableViewDelegate {
             onItemSelect?(item.url)
         }
     }
+}
 
-    // MARK: - Context Menu
+// MARK: - NSMenuDelegate
 
-    func tableView(_ tableView: NSTableView, menuForTableColumn tableColumn: NSTableColumn?, row: Int) -> NSMenu? {
+extension SidebarView: NSMenuDelegate {
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        // Clear existing items
+        menu.removeAllItems()
+
+        // Get the row under mouse
+        let point = tableView.window?.mouseLocationOutsideOfEventStream ?? NSPoint.zero
+        let tablePoint = tableView.convert(point, from: nil)
+        let row = tableView.row(at: tablePoint)
+
+        guard row >= 0 && row < items.count else { return }
+
         let item = items[row]
         if item.isSeparator || !item.isShortcut {
-            return nil
+            return
         }
 
-        let menu = NSMenu()
+        // Add remove item
         let removeItem = NSMenuItem(title: "Remove", action: #selector(removeShortcut(_:)), keyEquivalent: "")
         removeItem.representedObject = item.url
         menu.addItem(removeItem)
-
-        return menu
     }
 
     @objc private func removeShortcut(_ sender: NSMenuItem) {

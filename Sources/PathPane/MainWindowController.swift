@@ -332,7 +332,18 @@ class MainWindowController: NSWindowController {
     }
 
     func showWindow() {
-        window?.center()
+        // Reset window position to screen center
+        if let window = window {
+            let screen = NSScreen.main ?? NSScreen.screens[0]
+            let screenRect = screen.visibleFrame
+            let windowSize = window.frame.size
+
+            // Calculate center position
+            let x = screenRect.origin.x + (screenRect.width - windowSize.width) / 2
+            let y = screenRect.origin.y + (screenRect.height - windowSize.height) / 2
+
+            window.setFrameOrigin(NSPoint(x: x, y: y))
+        }
         window?.makeKeyAndOrderFront(nil)
     }
     
@@ -596,8 +607,17 @@ class MainWindowController: NSWindowController {
                 self.activateBreadcrumbEditing()
                 return nil
             }
+            if event.modifierFlags.contains(.command) && event.keyCode == 45 { // Cmd+N
+                self.createNewWindow()
+                return nil
+            }
             return event
         }
+    }
+
+    @objc private func createNewWindow() {
+        let newWindowController = MainWindowController()
+        newWindowController.showWindow()
     }
 
     private func activateBreadcrumbEditing() {

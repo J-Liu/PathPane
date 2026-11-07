@@ -519,7 +519,10 @@ extension FileListViewController {
     
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 51 { // Delete key
-            moveToTrash()
+            if event.modifierFlags.contains(.command) {
+                // Cmd+Delete - move to trash
+                moveToTrash()
+            }
         } else if event.keyCode == 36 { // Return key
             let selectedRow = tableView.selectedRow
             if selectedRow >= 0 {
