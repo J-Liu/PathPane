@@ -25,11 +25,11 @@ class IconGridViewController: NSViewController {
     private lazy var collectionView: NSCollectionView = {
         let layout = NSCollectionViewFlowLayout()
         layout.scrollDirection = .vertical
-        layout.itemSize = NSSize(width: 80, height: 80)
+        layout.itemSize = NSSize(width: 100, height: 100)
         layout.minimumInteritemSpacing = 16
         layout.minimumLineSpacing = 16
         layout.sectionInset = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
-        
+
         let collectionView = NSCollectionView()
         collectionView.collectionViewLayout = layout
         collectionView.isSelectable = true
@@ -432,16 +432,16 @@ extension IconGridViewController: NSCollectionViewDelegate {
 // MARK: - Icon Grid Item
 
 class IconGridItem: NSCollectionViewItem {
-    
+
     // MARK: - UI Elements
-    
+
     private lazy var iconView: NSImageView = {
         let imageView = NSImageView()
         imageView.imageScaling = .scaleProportionallyUpOrDown
         imageView.translatesAutoresizingMaskIntoConstraints = false
         return imageView
     }()
-    
+
     private lazy var nameLabel: NSTextField = {
         let label = NSTextField()
         label.isEditable = false
@@ -450,36 +450,37 @@ class IconGridItem: NSCollectionViewItem {
         label.alignment = .center
         label.lineBreakMode = .byTruncatingMiddle
         label.maximumNumberOfLines = 2
+        label.cell?.wraps = true
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
     }()
-    
+
     // MARK: - Lifecycle
-    
+
     override func loadView() {
         let containerView = NSView()
         containerView.wantsLayer = true
-        
+
         containerView.addSubview(iconView)
         containerView.addSubview(nameLabel)
-        
+
         NSLayoutConstraint.activate([
             iconView.topAnchor.constraint(equalTo: containerView.topAnchor),
             iconView.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
             iconView.widthAnchor.constraint(equalToConstant: 64),
             iconView.heightAnchor.constraint(equalToConstant: 64),
-            
+
             nameLabel.topAnchor.constraint(equalTo: iconView.bottomAnchor, constant: 4),
             nameLabel.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 4),
             nameLabel.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -4),
-            nameLabel.bottomAnchor.constraint(lessThanOrEqualTo: containerView.bottomAnchor)
+            nameLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 28)
         ])
-        
+
         view = containerView
     }
-    
+
     // MARK: - Configuration
-    
+
     func configure(with item: FileItem) {
         nameLabel.stringValue = FileNameFormatter.format(item.name, maxLength: 20)
 

@@ -28,11 +28,11 @@ class ThumbnailGridViewController: NSViewController {
     private lazy var collectionView: NSCollectionView = {
         let layout = NSCollectionViewFlowLayout()
         layout.scrollDirection = .vertical
-        layout.itemSize = NSSize(width: 140, height: 140)
+        layout.itemSize = NSSize(width: 160, height: 140)
         layout.minimumInteritemSpacing = 16
         layout.minimumLineSpacing = 16
         layout.sectionInset = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
-        
+
         let collectionView = NSCollectionView()
         collectionView.collectionViewLayout = layout
         collectionView.isSelectable = true
@@ -486,9 +486,9 @@ extension ThumbnailGridViewController: ThumbnailProvider {}
 // MARK: - Thumbnail Grid Item
 
 class ThumbnailGridItem: NSCollectionViewItem {
-    
+
     // MARK: - UI Elements
-    
+
     private lazy var thumbnailView: NSImageView = {
         let imageView = NSImageView()
         imageView.imageScaling = .scaleProportionallyUpOrDown
@@ -499,7 +499,7 @@ class ThumbnailGridItem: NSCollectionViewItem {
         imageView.translatesAutoresizingMaskIntoConstraints = false
         return imageView
     }()
-    
+
     private lazy var nameLabel: NSTextField = {
         let label = NSTextField()
         label.isEditable = false
@@ -508,36 +508,37 @@ class ThumbnailGridItem: NSCollectionViewItem {
         label.alignment = .center
         label.lineBreakMode = .byTruncatingMiddle
         label.maximumNumberOfLines = 2
+        label.cell?.wraps = true
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
     }()
-    
+
     // MARK: - Lifecycle
-    
+
     override func loadView() {
         let containerView = NSView()
         containerView.wantsLayer = true
-        
+
         containerView.addSubview(thumbnailView)
         containerView.addSubview(nameLabel)
-        
+
         NSLayoutConstraint.activate([
             thumbnailView.topAnchor.constraint(equalTo: containerView.topAnchor),
             thumbnailView.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
             thumbnailView.widthAnchor.constraint(equalToConstant: 96),
             thumbnailView.heightAnchor.constraint(equalToConstant: 96),
-            
+
             nameLabel.topAnchor.constraint(equalTo: thumbnailView.bottomAnchor, constant: 4),
             nameLabel.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 4),
             nameLabel.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -4),
-            nameLabel.bottomAnchor.constraint(lessThanOrEqualTo: containerView.bottomAnchor)
+            nameLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 28)
         ])
-        
+
         view = containerView
     }
-    
+
     // MARK: - Configuration
-    
+
     func configure(with item: FileItem, thumbnailProvider: ThumbnailProvider?) {
         nameLabel.stringValue = FileNameFormatter.format(item.name, maxLength: 20)
 
@@ -545,7 +546,7 @@ class ThumbnailGridItem: NSCollectionViewItem {
         let placeholderIcon = NSWorkspace.shared.icon(forFile: item.url.path)
         placeholderIcon.size = NSSize(width: 64, height: 64)
         thumbnailView.image = placeholderIcon
-        
+
         // Generate thumbnail for images, videos, PDFs
         if isThumbnailable(item) {
             thumbnailProvider?.generateThumbnail(for: item) { [weak self] image in
@@ -555,7 +556,7 @@ class ThumbnailGridItem: NSCollectionViewItem {
             }
         }
     }
-    
+
     private func isThumbnailable(_ item: FileItem) -> Bool {
         let thumbnailExtensions = ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "heic", "pdf", "mp4", "mov", "avi", "mkv"]
         return thumbnailExtensions.contains(item.fileExtension.lowercased())

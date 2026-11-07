@@ -6,7 +6,7 @@ import AppKit
 // MARK: - Main Window Controller
 
 class MainWindowController: NSWindowController {
-    
+
     // MARK: - Properties
 
     private let tabManager = TabManager.shared
@@ -18,6 +18,11 @@ class MainWindowController: NSWindowController {
     private var sidebarSplitView: NSSplitView?
     private var sidebarWidthConstraint: NSLayoutConstraint?
     private var contentSplitView: NSSplitView?
+
+    // View mode buttons for toggle behavior
+    private var iconViewButton: NSButton?
+    private var listViewButton: NSButton?
+    private var thumbnailViewButton: NSButton?
 
     // Sidebar visibility
     var isSidebarVisible: Bool {
@@ -35,7 +40,7 @@ class MainWindowController: NSWindowController {
             // TODO: Update right sidebar visibility when implemented
         }
     }
-    
+
     // Dual pane support
     var isDualPaneMode: Bool = false {
         didSet {
@@ -45,7 +50,7 @@ class MainWindowController: NSWindowController {
     private var leftContentViewController: ContentViewController?
     private var rightContentViewController: ContentViewController?
     private var activePane: PanePosition = .left
-    
+
     enum PanePosition {
         case left
         case right
@@ -238,6 +243,14 @@ class MainWindowController: NSWindowController {
         let listButton = createToolbarButton(symbol: "list.bullet", tooltip: "List View", action: #selector(switchToListView))
         let thumbnailButton = createToolbarButton(symbol: "square.grid.2x2", tooltip: "Thumbnail View", action: #selector(switchToThumbnailView))
 
+        // Store references for toggle behavior
+        iconViewButton = iconButton
+        listViewButton = listButton
+        thumbnailViewButton = thumbnailButton
+
+        // Set initial state based on default view mode
+        updateViewModeButtonState()
+
         stackView.addArrangedSubview(iconButton)
         stackView.addArrangedSubview(listButton)
         stackView.addArrangedSubview(thumbnailButton)
@@ -275,7 +288,8 @@ class MainWindowController: NSWindowController {
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         button.imagePosition = .imageOnly
         button.bezelStyle = .rounded
-        button.isBordered = false
+        button.isBordered = true
+        button.setButtonType(.toggle)
         button.toolTip = tooltip
         button.translatesAutoresizingMaskIntoConstraints = false
         if let action = action {
@@ -285,6 +299,25 @@ class MainWindowController: NSWindowController {
         button.widthAnchor.constraint(equalToConstant: 28).isActive = true
         button.heightAnchor.constraint(equalToConstant: 28).isActive = true
         return button
+    }
+
+    private func updateViewModeButtonState() {
+        let currentMode = SettingsManager.shared.viewMode
+
+        // Reset all buttons
+        iconViewButton?.state = .off
+        listViewButton?.state = .off
+        thumbnailViewButton?.state = .off
+
+        // Set the active button
+        switch currentMode {
+        case .icon:
+            iconViewButton?.state = .on
+        case .list:
+            listViewButton?.state = .on
+        case .thumbnail:
+            thumbnailViewButton?.state = .on
+        }
     }
 
     private func createSeparator() -> NSView {
@@ -515,16 +548,19 @@ class MainWindowController: NSWindowController {
     @objc func switchToListView(_ sender: Any?) {
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.list)
+        updateViewModeButtonState()
     }
 
     @objc func switchToIconView(_ sender: Any?) {
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.icon)
+        updateViewModeButtonState()
     }
 
     @objc func switchToThumbnailView(_ sender: Any?) {
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.thumbnail)
+        updateViewModeButtonState()
     }
 
     // MARK: - Hidden Files
