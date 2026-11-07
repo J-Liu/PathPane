@@ -105,7 +105,7 @@ struct MenuBuilder {
         fileMenu.addItem(
             NSMenuItem(
                 title: "New Window",
-                action: nil,
+                action: #selector(AppDelegate.createMainWindow),
                 keyEquivalent: "n"
             )
         )

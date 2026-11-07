@@ -20,8 +20,8 @@ class TabManager {
     // MARK: - Initialization
     
     private init() {
-        // Restore last visited directory or use default new tab location
-        let initialURL = SettingsManager.shared.lastVisitedDirectory ?? SettingsManager.shared.newTabURL
+        // Use default new tab location
+        let initialURL = SettingsManager.shared.newTabURL
         let initialTab = Tab(initialURL: initialURL)
         tabs = [initialTab]
     }

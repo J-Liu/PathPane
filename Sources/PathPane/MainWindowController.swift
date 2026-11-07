@@ -59,12 +59,15 @@ class MainWindowController: NSWindowController {
     // MARK: - Initialization
     
     init() {
-        // Restore saved window size or use default
-        let savedSize = SettingsManager.shared.windowSize ?? NSSize(width: 1000, height: 600)
+        // Get default location from settings
+        let defaultURL = SettingsManager.shared.newTabURL
+        
+        // Create window with default size
+        let windowSize = NSSize(width: 1000, height: 600)
         
         // Create window with minimum size
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: savedSize.width, height: savedSize.height),
+            contentRect: NSRect(x: 0, y: 0, width: windowSize.width, height: windowSize.height),
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -97,7 +100,8 @@ class MainWindowController: NSWindowController {
         // Setup split view with sidebar
         setupSplitView(for: window)
 
-        // Load initial tab
+        // Load initial tab with default URL
+        tabManager.createNewTab(url: defaultURL)
         updateActiveTab()
     }
     
@@ -607,17 +611,8 @@ class MainWindowController: NSWindowController {
                 self.activateBreadcrumbEditing()
                 return nil
             }
-            if event.modifierFlags.contains(.command) && event.keyCode == 45 { // Cmd+N
-                self.createNewWindow()
-                return nil
-            }
             return event
         }
-    }
-
-    @objc private func createNewWindow() {
-        let newWindowController = MainWindowController()
-        newWindowController.showWindow()
     }
 
     private func activateBreadcrumbEditing() {

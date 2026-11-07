@@ -18,19 +18,20 @@ struct PathPaneApp {
 
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
-    private var windowController: MainWindowController?
+    private var windowControllers: [MainWindowController] = []
     private var viewMenuDelegate: ViewMenuDelegate?
     private var settingsWindowController: SettingsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        createMainWindow()
         setupMainMenu()
+        setupKeyHandlers()
+        createMainWindow()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         // If there are no visible windows, show the main window
         if !flag {
-            windowController?.showWindow()
+            createMainWindow()
             NSApp.activate(ignoringOtherApps: true)
         }
         return true
@@ -41,17 +42,38 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApplication.shared.mainMenu = mainMenu
 
         // Set up View menu delegate
-        viewMenuDelegate = ViewMenuDelegate(mainWindowController: windowController)
+        viewMenuDelegate = ViewMenuDelegate(mainWindowController: windowControllers.first)
         if let viewMenuItem = mainMenu.items.first(where: { $0.title == "View" }),
            let viewMenu = viewMenuItem.submenu {
             viewMenu.delegate = viewMenuDelegate
         }
     }
 
-    private func createMainWindow() {
+    private func setupKeyHandlers() {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if event.modifierFlags.contains(.command) && event.keyCode == 45 { // Cmd+N
+                self?.createMainWindow()
+                return nil
+            }
+            return event
+        }
+    }
+
+    @objc func createMainWindow() {
         let windowController = MainWindowController()
         windowController.showWindow()
-        self.windowController = windowController
+        windowControllers.append(windowController)
+
+        // Clean up closed windows
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: windowController.window,
+            queue: nil
+        ) { [weak self] notification in
+            if let window = notification.object as? NSWindow {
+                self?.windowControllers.removeAll { $0.window == window }
+            }
+        }
     }
 
     // MARK: - Settings and About
