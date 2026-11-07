@@ -13,16 +13,18 @@ class TabManager {
     private(set) var tabs: [Tab] = []
     private(set) var activeTabIndex: Int = 0
     
-    // MARK: - Singleton
-    
-    static let shared = TabManager()
-    
     // MARK: - Initialization
     
-    private init() {
+    init() {
         // Use default new tab location
         let initialURL = SettingsManager.shared.newTabURL
         let initialTab = Tab(initialURL: initialURL)
+        tabs = [initialTab]
+    }
+    
+    init(url: URL, provider: FileSystemProvider? = nil) {
+        // Initialize with specific URL
+        let initialTab = Tab(initialURL: url, provider: provider)
         tabs = [initialTab]
     }
     

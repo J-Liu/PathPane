@@ -9,7 +9,7 @@ class MainWindowController: NSWindowController {
 
     // MARK: - Properties
 
-    private let tabManager = TabManager.shared
+    private let tabManager = TabManager()
     private var toolbar: NSToolbar?
     private var customToolbarView: NSView?
     private var tabBarView: TabBarView?
@@ -100,8 +100,7 @@ class MainWindowController: NSWindowController {
         // Setup split view with sidebar
         setupSplitView(for: window)
 
-        // Load initial tab with default URL
-        tabManager.createNewTab(url: defaultURL)
+        // Load initial tab
         updateActiveTab()
     }
     
