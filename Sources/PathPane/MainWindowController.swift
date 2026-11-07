@@ -27,6 +27,14 @@ class MainWindowController: NSWindowController {
             updateSidebarVisibility()
         }
     }
+
+    var isRightSidebarVisible: Bool {
+        get { SettingsManager.shared.rightSidebarVisible }
+        set {
+            SettingsManager.shared.rightSidebarVisible = newValue
+            // TODO: Update right sidebar visibility when implemented
+        }
+    }
     
     // Dual pane support
     var isDualPaneMode: Bool = false {
@@ -241,9 +249,11 @@ class MainWindowController: NSWindowController {
 
         // Sidebar and search buttons
         let sidebarButton = createToolbarButton(symbol: "sidebar.left", action: #selector(toggleSidebar))
+        let rightSidebarButton = createToolbarButton(symbol: "sidebar.right", action: #selector(toggleRightSidebar))
         let searchButton = createToolbarButton(symbol: "magnifyingglass", action: #selector(showSearch))
 
         stackView.addArrangedSubview(sidebarButton)
+        stackView.addArrangedSubview(rightSidebarButton)
         stackView.addArrangedSubview(searchButton)
 
         container.addSubview(stackView)
@@ -404,6 +414,11 @@ class MainWindowController: NSWindowController {
 
     @objc func toggleSidebar(_ sender: Any?) {
         isSidebarVisible.toggle()
+    }
+
+    @objc func toggleRightSidebar(_ sender: Any?) {
+        isRightSidebarVisible.toggle()
+        // TODO: Implement right sidebar view
     }
 
     @objc func showSearch(_ sender: Any?) {
