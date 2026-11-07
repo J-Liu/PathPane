@@ -27,7 +27,7 @@ class ThumbnailGridViewController: NSViewController {
     private lazy var collectionView: NSCollectionView = {
         let layout = NSCollectionViewFlowLayout()
         layout.scrollDirection = .vertical
-        layout.itemSize = NSSize(width: 120, height: 120)
+        layout.itemSize = NSSize(width: 80, height: 80)
         layout.minimumInteritemSpacing = 16
         layout.minimumLineSpacing = 16
         layout.sectionInset = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
