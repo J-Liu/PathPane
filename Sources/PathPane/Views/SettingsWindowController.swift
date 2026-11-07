@@ -193,6 +193,11 @@ class SettingsWindowController: NSWindowController {
         let currentLocation = SettingsManager.shared.defaultNewTabLocation
         if let index = DefaultNewTabLocation.allCases.firstIndex(of: currentLocation) {
             locationPopup.selectItem(at: index)
+            // If custom location, show the actual folder name
+            if currentLocation == .custom, let customPath = SettingsManager.shared.customNewTabPath {
+                let url = URL(fileURLWithPath: customPath)
+                locationPopup.selectedItem?.title = url.lastPathComponent
+            }
         }
         locationPopup.target = self
         locationPopup.action = #selector(newTabLocationChanged(_:))
@@ -240,6 +245,11 @@ class SettingsWindowController: NSWindowController {
             if panel.runModal() == .OK, let url = panel.url {
                 SettingsManager.shared.defaultNewTabLocation = .custom
                 SettingsManager.shared.customNewTabPath = url.path
+
+                // Update the popup button title to show the selected folder name
+                if let item = sender.selectedItem {
+                    item.title = url.lastPathComponent
+                }
             } else {
                 // Cancelled, revert to previous selection
                 let currentLocation = SettingsManager.shared.defaultNewTabLocation
