@@ -28,7 +28,7 @@ enum DefaultNewTabLocation: String, CaseIterable {
         case .documents:
             return "Documents"
         case .home:
-            return "Home"
+            return "User Home"
         case .custom:
             return "Other..."
         }
