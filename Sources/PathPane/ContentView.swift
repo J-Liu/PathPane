@@ -19,19 +19,13 @@ class ContentViewController: NSViewController {
     private var currentViewMode: ViewMode = .list
     
     // MARK: - UI Elements
-    
-    private lazy var pathBarView: PathBarView = {
-        let view = PathBarView()
-        view.currentURL = directoryState.currentURL
-        return view
-    }()
-    
+
     private lazy var breadcrumbView: BreadcrumbView = {
         let view = BreadcrumbView()
         view.currentURL = directoryState.currentURL
         return view
     }()
-    
+
     private var containerView: NSView = {
         let view = NSView()
         view.translatesAutoresizingMaskIntoConstraints = false
@@ -70,7 +64,7 @@ class ContentViewController: NSViewController {
     }
     
     // MARK: - Setup
-    
+
     private func setupSubviews() {
         // Add breadcrumb view
         view.addSubview(breadcrumbView)
@@ -78,29 +72,21 @@ class ContentViewController: NSViewController {
         breadcrumbView.onBreadcrumbClick = { [weak self] url in
             self?.navigateToURL(url)
         }
-        
-        // Add path bar
-        view.addSubview(pathBarView)
-        pathBarView.translatesAutoresizingMaskIntoConstraints = false
-        pathBarView.onPathSubmit = { [weak self] url in
+        breadcrumbView.onPathSubmit = { [weak self] url in
             self?.navigateToURL(url)
         }
-        
+
         // Add container for file views
         view.addSubview(containerView)
     }
-    
+
     private func setupConstraints() {
         NSLayoutConstraint.activate([
             breadcrumbView.topAnchor.constraint(equalTo: view.topAnchor),
             breadcrumbView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             breadcrumbView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            
-            pathBarView.topAnchor.constraint(equalTo: breadcrumbView.bottomAnchor),
-            pathBarView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            pathBarView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            
-            containerView.topAnchor.constraint(equalTo: pathBarView.bottomAnchor),
+
+            containerView.topAnchor.constraint(equalTo: breadcrumbView.bottomAnchor),
             containerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             containerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             containerView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
@@ -146,14 +132,13 @@ class ContentViewController: NSViewController {
     }
     
     // MARK: - Public Methods
-    
+
     func updatePathBar() {
-        pathBarView.currentURL = directoryState.currentURL
         breadcrumbView.currentURL = directoryState.currentURL
     }
-    
+
     func activatePathBarForEditing() {
-        pathBarView.activateForEditing()
+        breadcrumbView.activateForEditing()
     }
     
     // MARK: - Navigation
