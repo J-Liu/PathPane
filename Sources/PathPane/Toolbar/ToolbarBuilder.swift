@@ -13,7 +13,12 @@ enum ToolbarItemIdentifier: String {
     case copy = "copy"
     case paste = "paste"
     case cut = "cut"
-    
+    case listView = "listView"
+    case iconView = "iconView"
+    case thumbnailView = "thumbnailView"
+    case toggleSidebar = "toggleSidebar"
+    case search = "search"
+
     var identifier: NSToolbarItem.Identifier {
         NSToolbarItem.Identifier(rawValue)
     }

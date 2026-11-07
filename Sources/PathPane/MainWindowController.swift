@@ -11,6 +11,7 @@ class MainWindowController: NSWindowController {
 
     private let tabManager = TabManager.shared
     private var toolbar: NSToolbar?
+    private var customToolbarView: NSView?
     private var tabBarView: TabBarView?
     private var dualPaneContainer: DualPaneContainerView?
     private var sidebarView: SidebarView?
@@ -83,9 +84,6 @@ class MainWindowController: NSWindowController {
         // Setup split view with sidebar
         setupSplitView(for: window)
 
-        // Setup toolbar
-        setupToolbar(for: window)
-
         // Load initial tab
         updateActiveTab()
     }
@@ -116,6 +114,10 @@ class MainWindowController: NSWindowController {
         let contentContainer = NSView()
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
 
+        // Create toolbar
+        let toolbarView = createToolbarView()
+        toolbarView.translatesAutoresizingMaskIntoConstraints = false
+
         // Create tab bar
         let tabBar = TabBarView()
         tabBar.delegate = self
@@ -125,11 +127,17 @@ class MainWindowController: NSWindowController {
         let dualPane = DualPaneContainerView()
         dualPane.translatesAutoresizingMaskIntoConstraints = false
 
+        contentContainer.addSubview(toolbarView)
         contentContainer.addSubview(tabBar)
         contentContainer.addSubview(dualPane)
 
         NSLayoutConstraint.activate([
-            tabBar.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+            toolbarView.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+            toolbarView.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+            toolbarView.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+            toolbarView.heightAnchor.constraint(equalToConstant: 32),
+
+            tabBar.topAnchor.constraint(equalTo: toolbarView.bottomAnchor),
             tabBar.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
             tabBar.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
             tabBar.heightAnchor.constraint(equalToConstant: 28),
@@ -139,6 +147,8 @@ class MainWindowController: NSWindowController {
             dualPane.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
             dualPane.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor)
         ])
+
+        self.customToolbarView = toolbarView
 
         self.tabBarView = tabBar
         self.dualPaneContainer = dualPane
@@ -176,7 +186,106 @@ class MainWindowController: NSWindowController {
     }
     
     // MARK: - Window Management
-    
+
+    private func createToolbarView() -> NSView {
+        let container = NSView()
+        container.wantsLayer = true
+        container.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+
+        let stackView = NSStackView()
+        stackView.orientation = .horizontal
+        stackView.spacing = 4
+        stackView.alignment = .centerY
+        stackView.translatesAutoresizingMaskIntoConstraints = false
+        stackView.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
+
+        // Navigation buttons
+        let backButton = createToolbarButton(symbol: "chevron.backward", action: #selector(goBack))
+        let forwardButton = createToolbarButton(symbol: "chevron.forward", action: #selector(goForward))
+        let upButton = createToolbarButton(symbol: "chevron.up", action: #selector(goUp))
+
+        stackView.addArrangedSubview(backButton)
+        stackView.addArrangedSubview(forwardButton)
+        stackView.addArrangedSubview(upButton)
+
+        // Separator
+        let separator1 = createSeparator()
+        stackView.addArrangedSubview(separator1)
+
+        // Edit buttons
+        let copyButton = createToolbarButton(symbol: "doc.on.doc", action: nil)
+        let cutButton = createToolbarButton(symbol: "scissors", action: nil)
+        let pasteButton = createToolbarButton(symbol: "doc.on.clipboard", action: nil)
+
+        stackView.addArrangedSubview(copyButton)
+        stackView.addArrangedSubview(cutButton)
+        stackView.addArrangedSubview(pasteButton)
+
+        // Separator
+        let separator2 = createSeparator()
+        stackView.addArrangedSubview(separator2)
+
+        // View mode buttons
+        let iconButton = createToolbarButton(symbol: "square.grid.2x2", action: #selector(switchToIconView))
+        let listButton = createToolbarButton(symbol: "list.bullet", action: #selector(switchToListView))
+        let thumbnailButton = createToolbarButton(symbol: "square.grid.3x3", action: #selector(switchToThumbnailView))
+
+        stackView.addArrangedSubview(iconButton)
+        stackView.addArrangedSubview(listButton)
+        stackView.addArrangedSubview(thumbnailButton)
+
+        // Flexible space
+        let space = NSView()
+        space.translatesAutoresizingMaskIntoConstraints = false
+        stackView.addArrangedSubview(space)
+
+        // Sidebar and search buttons
+        let sidebarButton = createToolbarButton(symbol: "sidebar.left", action: #selector(toggleSidebar))
+        let searchButton = createToolbarButton(symbol: "magnifyingglass", action: #selector(showSearch))
+
+        stackView.addArrangedSubview(sidebarButton)
+        stackView.addArrangedSubview(searchButton)
+
+        container.addSubview(stackView)
+
+        NSLayoutConstraint.activate([
+            stackView.topAnchor.constraint(equalTo: container.topAnchor),
+            stackView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            stackView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            stackView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+
+            space.widthAnchor.constraint(greaterThanOrEqualToConstant: 20)
+        ])
+
+        return container
+    }
+
+    private func createToolbarButton(symbol: String, action: Selector?) -> NSButton {
+        let button = NSButton()
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        button.imagePosition = .imageOnly
+        button.bezelStyle = .rounded
+        button.isBordered = false
+        button.translatesAutoresizingMaskIntoConstraints = false
+        if let action = action {
+            button.target = self
+            button.action = action
+        }
+        button.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        return button
+    }
+
+    private func createSeparator() -> NSView {
+        let separator = NSView()
+        separator.wantsLayer = true
+        separator.layer?.backgroundColor = NSColor.separatorColor.cgColor
+        separator.translatesAutoresizingMaskIntoConstraints = false
+        separator.widthAnchor.constraint(equalToConstant: 1).isActive = true
+        separator.heightAnchor.constraint(equalToConstant: 20).isActive = true
+        return separator
+    }
+
     func showWindow() {
         window?.center()
         window?.makeKeyAndOrderFront(nil)
@@ -295,6 +404,10 @@ class MainWindowController: NSWindowController {
 
     @objc func toggleSidebar(_ sender: Any?) {
         isSidebarVisible.toggle()
+    }
+
+    @objc func showSearch(_ sender: Any?) {
+        // TODO: Implement search
     }
 
     private func navigateToURL(_ url: URL) {
@@ -460,7 +573,7 @@ extension MainWindowController: NSToolbarDelegate {
         guard let identifier = ToolbarItemIdentifier(rawValue: itemIdentifier.rawValue) else {
             return nil
         }
-        
+
         switch identifier {
         case .back:
             let item = ToolbarBuilder.createToolbarItem(identifier: .back, label: "Back", symbol: "chevron.backward")
@@ -491,6 +604,31 @@ extension MainWindowController: NSToolbarDelegate {
         case .cut:
             let item = ToolbarBuilder.createToolbarItem(identifier: .cut, label: "Cut", symbol: "scissors")
             return item
+        case .listView:
+            let item = ToolbarBuilder.createToolbarItem(identifier: .listView, label: "List", symbol: "list.bullet")
+            item.target = self
+            item.action = #selector(switchToListView)
+            return item
+        case .iconView:
+            let item = ToolbarBuilder.createToolbarItem(identifier: .iconView, label: "Icons", symbol: "square.grid.2x2")
+            item.target = self
+            item.action = #selector(switchToIconView)
+            return item
+        case .thumbnailView:
+            let item = ToolbarBuilder.createToolbarItem(identifier: .thumbnailView, label: "Thumbnails", symbol: "square.grid.3x3")
+            item.target = self
+            item.action = #selector(switchToThumbnailView)
+            return item
+        case .toggleSidebar:
+            let item = ToolbarBuilder.createToolbarItem(identifier: .toggleSidebar, label: "Sidebar", symbol: "sidebar.left")
+            item.target = self
+            item.action = #selector(toggleSidebar)
+            return item
+        case .search:
+            let item = ToolbarBuilder.createToolbarItem(identifier: .search, label: "Search", symbol: "magnifyingglass")
+            item.target = self
+            item.action = #selector(showSearch)
+            return item
         }
     }
     
@@ -500,11 +638,16 @@ extension MainWindowController: NSToolbarDelegate {
             ToolbarItemIdentifier.forward.identifier,
             ToolbarItemIdentifier.up.identifier,
             .space,
-            ToolbarItemIdentifier.refresh.identifier,
-            .flexibleSpace,
-            ToolbarItemIdentifier.cut.identifier,
             ToolbarItemIdentifier.copy.identifier,
-            ToolbarItemIdentifier.paste.identifier
+            ToolbarItemIdentifier.cut.identifier,
+            ToolbarItemIdentifier.paste.identifier,
+            .space,
+            ToolbarItemIdentifier.iconView.identifier,
+            ToolbarItemIdentifier.listView.identifier,
+            ToolbarItemIdentifier.thumbnailView.identifier,
+            .flexibleSpace,
+            ToolbarItemIdentifier.toggleSidebar.identifier,
+            ToolbarItemIdentifier.search.identifier
         ]
     }
     
