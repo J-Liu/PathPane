@@ -608,8 +608,8 @@ extension FileListViewController: NSTableViewDelegate {
     }
 
     func tableView(_ tableView: NSTableView, shouldEdit tableColumn: NSTableColumn?, row: Int) -> Bool {
-        // Allow editing for all rows
-        return true
+        // Only allow editing if the row is already selected
+        return tableView.selectedRow == row
     }
 
     func tableView(_ tableView: NSTableView, setObjectValue object: Any?, for tableColumn: NSTableColumn?, row: Int) {
@@ -645,6 +645,11 @@ extension FileListViewController: NSTableViewDelegate {
             print("Error renaming \(item.url): \(error)")
             NSSound.beep()
         }
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        // When editing ends, deselect all rows
+        tableView.deselectAll(nil)
     }
     
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
