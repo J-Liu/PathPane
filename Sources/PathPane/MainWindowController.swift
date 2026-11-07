@@ -688,14 +688,11 @@ extension MainWindowController: NSWindowDelegate {
         if let window = window {
             SettingsManager.shared.windowSize = window.frame.size
         }
-        
+
         // Save dual pane mode
         SettingsManager.shared.dualPaneMode = isDualPaneMode
-        
-        // Save last visited directory
-        if let activeTab = tabManager.activeTab {
-            SettingsManager.shared.lastVisitedDirectory = activeTab.directoryState.currentURL
-        }
+
+        // Do NOT save last visited directory - always start with default
     }
 }
 

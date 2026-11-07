@@ -518,12 +518,14 @@ class FileListViewController: NSViewController {
 extension FileListViewController {
     
     override func keyDown(with event: NSEvent) {
-        // Handle Enter key
-        if event.keyCode == 36 { // Return key
-            openSelectedItem()
-        } else if event.keyCode == 51 { // Delete key
-            // Will be handled later for move to trash
-            super.keyDown(with: event)
+        if event.keyCode == 51 { // Delete key
+            moveToTrash()
+        } else if event.keyCode == 36 { // Return key
+            let selectedRow = tableView.selectedRow
+            if selectedRow >= 0 {
+                // Start inline editing
+                tableView.editColumn(0, row: selectedRow, with: nil, select: true)
+            }
         } else {
             super.keyDown(with: event)
         }
@@ -531,6 +533,19 @@ extension FileListViewController {
     
     @objc private func handleDoubleClick() {
         openSelectedItem()
+    }
+
+    @objc private func handleTableDoubleClick() {
+        let clickedRow = tableView.clickedRow
+        let selectedRow = tableView.selectedRow
+
+        // If clicked on already selected row, start editing
+        if clickedRow >= 0 && clickedRow == selectedRow {
+            tableView.editColumn(0, row: clickedRow, with: nil, select: true)
+        } else {
+            // Otherwise open the item
+            openSelectedItem()
+        }
     }
     
     override func mouseMoved(with event: NSEvent) {
@@ -587,6 +602,46 @@ extension FileListViewController: NSTableViewDelegate {
     
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
         return true
+    }
+
+    func tableView(_ tableView: NSTableView, shouldEdit tableColumn: NSTableColumn?, row: Int) -> Bool {
+        // Allow editing for all rows
+        return true
+    }
+
+    func tableView(_ tableView: NSTableView, setObjectValue object: Any?, for tableColumn: NSTableColumn?, row: Int) {
+        guard row >= 0 && row < directoryState.items.count else { return }
+        guard let newName = object as? String else { return }
+
+        let item = directoryState.items[row]
+
+        // Validate name
+        let trimmedName = newName.trimmingCharacters(in: .whitespaces)
+        guard !trimmedName.isEmpty else {
+            NSSound.beep()
+            return
+        }
+
+        guard !trimmedName.contains("/") else {
+            NSSound.beep()
+            return
+        }
+
+        let newURL = item.url.deletingLastPathComponent().appendingPathComponent(trimmedName)
+
+        guard !FileManager.default.fileExists(atPath: newURL.path) else {
+            NSSound.beep()
+            return
+        }
+
+        do {
+            try FileManager.default.moveItem(at: item.url, to: newURL)
+            directoryState.reload()
+            tableView.reloadData()
+        } catch {
+            print("Error renaming \(item.url): \(error)")
+            NSSound.beep()
+        }
     }
     
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {

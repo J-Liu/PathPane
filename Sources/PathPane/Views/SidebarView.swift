@@ -10,12 +10,14 @@ struct SidebarItem {
     let url: URL
     let icon: NSImage?
     let isSeparator: Bool
+    let isShortcut: Bool
 
-    init(title: String, url: URL, icon: NSImage? = nil) {
+    init(title: String, url: URL, icon: NSImage? = nil, isShortcut: Bool = false) {
         self.title = title
         self.url = url
         self.icon = icon
         self.isSeparator = false
+        self.isShortcut = isShortcut
     }
 
     private init(separator: Bool) {
@@ -23,6 +25,7 @@ struct SidebarItem {
         self.url = URL(fileURLWithPath: "/__separator__")
         self.icon = nil
         self.isSeparator = true
+        self.isShortcut = false
     }
 
     static func separator() -> SidebarItem {
@@ -45,6 +48,7 @@ class SidebarView: NSView {
 
     private var items: [SidebarItem] = []
     private let tableView = NSTableView()
+    private let settings = SettingsManager.shared
 
     // MARK: - Initialization
 
@@ -78,6 +82,7 @@ class SidebarView: NSView {
         tableView.selectionHighlightStyle = .regular
         tableView.allowsEmptySelection = true
         tableView.headerView = nil
+        tableView.registerForDraggedTypes([.fileURL])
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Item"))
         column.width = 200
@@ -92,6 +97,9 @@ class SidebarView: NSView {
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
+
+        // Enable drag and drop on the view itself
+        registerForDraggedTypes([.fileURL])
     }
 
     // MARK: - Load Items
@@ -132,6 +140,19 @@ class SidebarView: NSView {
         let rootURL = URL(fileURLWithPath: "/")
         items.append(SidebarItem(title: "Root", url: rootURL, icon: NSImage(systemSymbolName: "internaldrive", accessibilityDescription: nil)))
 
+        // Separator before shortcuts
+        let shortcuts = settings.sidebarShortcuts
+        if !shortcuts.isEmpty {
+            items.append(SidebarItem.separator())
+
+            // Add shortcuts
+            for url in shortcuts {
+                let icon = NSWorkspace.shared.icon(forFile: url.path)
+                icon.size = NSSize(width: 16, height: 16)
+                items.append(SidebarItem(title: url.lastPathComponent, url: url, icon: icon, isShortcut: true))
+            }
+        }
+
         tableView.reloadData()
     }
 
@@ -142,6 +163,30 @@ class SidebarView: NSView {
             tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         }
     }
+
+    // MARK: - Drag and Drop
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if sender.draggingPasteboard.canReadItem(withDataConformingToTypes: [NSPasteboard.PasteboardType.fileURL.rawValue]) {
+            return .copy
+        }
+        return []
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let pasteboard = sender.draggingPasteboard
+        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
+            return false
+        }
+
+        for url in urls {
+            // Add to shortcuts
+            settings.addSidebarShortcut(url)
+        }
+
+        loadItems()
+        return true
+    }
 }
 
 // MARK: - NSTableViewDataSource
@@ -150,6 +195,25 @@ extension SidebarView: NSTableViewDataSource {
 
     func numberOfRows(in tableView: NSTableView) -> Int {
         return items.count
+    }
+
+    func tableView(_ tableView: NSTableView, validateDrop info: NSDraggingInfo, proposedRow row: Int, proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
+        // Allow dropping to create shortcuts
+        return .copy
+    }
+
+    func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
+        let pasteboard = info.draggingPasteboard
+        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
+            return false
+        }
+
+        for url in urls {
+            settings.addSidebarShortcut(url)
+        }
+
+        loadItems()
+        return true
     }
 }
 
@@ -230,5 +294,27 @@ extension SidebarView: NSTableViewDelegate {
         if !item.isSeparator {
             onItemSelect?(item.url)
         }
+    }
+
+    // MARK: - Context Menu
+
+    func tableView(_ tableView: NSTableView, menuForTableColumn tableColumn: NSTableColumn?, row: Int) -> NSMenu? {
+        let item = items[row]
+        if item.isSeparator || !item.isShortcut {
+            return nil
+        }
+
+        let menu = NSMenu()
+        let removeItem = NSMenuItem(title: "Remove", action: #selector(removeShortcut(_:)), keyEquivalent: "")
+        removeItem.representedObject = item.url
+        menu.addItem(removeItem)
+
+        return menu
+    }
+
+    @objc private func removeShortcut(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        settings.removeSidebarShortcut(url)
+        loadItems()
     }
 }

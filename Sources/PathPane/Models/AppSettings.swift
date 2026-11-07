@@ -84,6 +84,7 @@ enum SettingsKey {
     static let rightSidebarVisible = "rightSidebarVisible"
     static let directoryViewModes = "directoryViewModes"
     static let openBehavior = "openBehavior"
+    static let sidebarShortcuts = "sidebarShortcuts"
 }
 
 // MARK: - Settings Manager
@@ -284,5 +285,34 @@ class SettingsManager {
             return false
         }
         return modes[path] != nil
+    }
+
+    // MARK: - Sidebar Shortcuts
+
+    var sidebarShortcuts: [URL] {
+        get {
+            guard let paths = defaults.array(forKey: SettingsKey.sidebarShortcuts) as? [String] else {
+                return []
+            }
+            return paths.map { URL(fileURLWithPath: $0) }
+        }
+        set {
+            let paths = newValue.map { $0.path }
+            defaults.set(paths, forKey: SettingsKey.sidebarShortcuts)
+        }
+    }
+
+    func addSidebarShortcut(_ url: URL) {
+        var shortcuts = sidebarShortcuts
+        if !shortcuts.contains(url) {
+            shortcuts.append(url)
+            sidebarShortcuts = shortcuts
+        }
+    }
+
+    func removeSidebarShortcut(_ url: URL) {
+        var shortcuts = sidebarShortcuts
+        shortcuts.removeAll { $0 == url }
+        sidebarShortcuts = shortcuts
     }
 }
