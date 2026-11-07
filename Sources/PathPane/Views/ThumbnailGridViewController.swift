@@ -12,6 +12,7 @@ class ThumbnailGridViewController: NSViewController {
     // MARK: - Properties
     
     let directoryState: DirectoryState
+    private let settings = SettingsManager.shared
     private var thumbnailRequests: [URL: QLThumbnailGenerator.Request] = [:]
     
     // MARK: - UI Elements
@@ -27,7 +28,7 @@ class ThumbnailGridViewController: NSViewController {
     private lazy var collectionView: NSCollectionView = {
         let layout = NSCollectionViewFlowLayout()
         layout.scrollDirection = .vertical
-        layout.itemSize = NSSize(width: 80, height: 80)
+        layout.itemSize = NSSize(width: 140, height: 140)
         layout.minimumInteritemSpacing = 16
         layout.minimumLineSpacing = 16
         layout.sectionInset = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
@@ -214,6 +215,21 @@ class ThumbnailGridViewController: NSViewController {
             } else {
                 NSWorkspace.shared.open(item.url)
             }
+        }
+    }
+
+    private func openSelectedItem(at index: Int) {
+        guard index >= 0 && index < directoryState.items.count else { return }
+        let item = directoryState.items[index]
+
+        if item.isDirectory {
+            directoryState.load(url: item.url) { [weak self] result in
+                Task { @MainActor in
+                    self?.collectionView.reloadData()
+                }
+            }
+        } else {
+            NSWorkspace.shared.open(item.url)
         }
     }
 
@@ -451,6 +467,10 @@ extension ThumbnailGridViewController: NSCollectionViewDelegate {
     
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
         // Selection handling
+        // If open behavior is single click, open the selected item
+        if settings.openBehavior == .singleClick, let indexPath = indexPaths.first {
+            openSelectedItem(at: indexPath.item)
+        }
     }
 }
 

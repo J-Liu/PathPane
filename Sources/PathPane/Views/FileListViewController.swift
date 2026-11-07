@@ -575,6 +575,14 @@ extension FileListViewController: NSTableViewDelegate {
         }
 
         updateStatusBar()
+
+        // If open behavior is single click, open the selected item
+        if settings.openBehavior == .singleClick {
+            let selectedRow = tableView.selectedRow
+            if selectedRow >= 0 && selectedRow < directoryState.items.count {
+                openSelectedItem()
+            }
+        }
     }
     
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
