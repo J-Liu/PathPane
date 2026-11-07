@@ -63,13 +63,13 @@ class TabBarView: NSView {
         addSubview(newTabButton)
 
         NSLayoutConstraint.activate([
-            stackView.topAnchor.constraint(equalTo: topAnchor, constant: 4),
-            stackView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            stackView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            stackView.topAnchor.constraint(equalTo: topAnchor),
+            stackView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            stackView.bottomAnchor.constraint(equalTo: bottomAnchor),
 
-            newTabButton.leadingAnchor.constraint(equalTo: stackView.trailingAnchor, constant: 8),
+            newTabButton.leadingAnchor.constraint(equalTo: stackView.trailingAnchor, constant: 4),
             newTabButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            newTabButton.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8)
+            newTabButton.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -4)
         ])
     }
 
@@ -148,7 +148,7 @@ class TabItemView: NSView {
 
     private lazy var titleLabel: NSTextField = {
         let label = NSTextField(labelWithString: "")
-        label.font = .systemFont(ofSize: 11)
+        label.font = .systemFont(ofSize: 10)
         label.textColor = .labelColor
         label.translatesAutoresizingMaskIntoConstraints = false
         label.lineBreakMode = .byTruncatingTail
@@ -209,13 +209,13 @@ class TabItemView: NSView {
         addSubview(containerStack)
 
         NSLayoutConstraint.activate([
-            containerStack.topAnchor.constraint(equalTo: topAnchor, constant: 4),
-            containerStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-            containerStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            containerStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            containerStack.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            containerStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            containerStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            containerStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
 
-            widthAnchor.constraint(greaterThanOrEqualToConstant: 100),
-            widthAnchor.constraint(lessThanOrEqualToConstant: 200)
+            widthAnchor.constraint(greaterThanOrEqualToConstant: 80),
+            widthAnchor.constraint(lessThanOrEqualToConstant: 180)
         ])
 
         // Click gesture
@@ -226,11 +226,11 @@ class TabItemView: NSView {
     private func updateAppearance() {
         if isActive {
             layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
-            titleLabel.font = .systemFont(ofSize: 11, weight: .medium)
+            titleLabel.font = .systemFont(ofSize: 10, weight: .medium)
             closeButton.isHidden = false
         } else {
             layer?.backgroundColor = NSColor.clear.cgColor
-            titleLabel.font = .systemFont(ofSize: 11)
+            titleLabel.font = .systemFont(ofSize: 10)
             closeButton.isHidden = true
         }
     }

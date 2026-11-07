@@ -80,13 +80,13 @@ class BreadcrumbView: NSView {
 
     private func setupConstraints() {
         NSLayoutConstraint.activate([
-            stackView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            stackView.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
-            stackView.topAnchor.constraint(equalTo: topAnchor, constant: 4),
-            stackView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            stackView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            stackView.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -4),
+            stackView.topAnchor.constraint(equalTo: topAnchor),
+            stackView.bottomAnchor.constraint(equalTo: bottomAnchor),
 
-            pathTextField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            pathTextField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            pathTextField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            pathTextField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
             pathTextField.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
     }
@@ -137,7 +137,7 @@ class BreadcrumbView: NSView {
     private func addEllipsisButton() {
         let ellipsis = NSTextField(labelWithString: "…")
         ellipsis.textColor = .secondaryLabelColor
-        ellipsis.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        ellipsis.font = NSFont.systemFont(ofSize: 12)
         stackView.addArrangedSubview(ellipsis)
 
         addSeparator()
@@ -146,7 +146,7 @@ class BreadcrumbView: NSView {
     private func addSeparator() {
         let separator = NSTextField(labelWithString: "›")
         separator.textColor = .tertiaryLabelColor
-        separator.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        separator.font = NSFont.systemFont(ofSize: 10)
         separator.alignment = .center
         stackView.addArrangedSubview(separator)
     }
@@ -154,7 +154,7 @@ class BreadcrumbView: NSView {
     private func addButton(name: String, url: URL, isLast: Bool) {
         let button = BreadcrumbButton(title: name, target: nil, action: nil)
         button.isBordered = false
-        button.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        button.font = NSFont.systemFont(ofSize: 12)
         button.bezelStyle = .inline
         button.target = self
         button.action = #selector(handleBreadcrumbClick(_:))
@@ -164,7 +164,7 @@ class BreadcrumbView: NSView {
         let color: NSColor = isLast ? .labelColor : .secondaryLabelColor
         let attrs: [NSAttributedString.Key: Any] = [
             .foregroundColor: color,
-            .font: NSFont.systemFont(ofSize: NSFont.systemFontSize)
+            .font: NSFont.systemFont(ofSize: 12)
         ]
         button.attributedTitle = NSAttributedString(string: name, attributes: attrs)
 
