@@ -208,9 +208,9 @@ class MainWindowController: NSWindowController {
         stackView.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
 
         // Navigation buttons
-        let backButton = createToolbarButton(symbol: "chevron.backward", action: #selector(goBack))
-        let forwardButton = createToolbarButton(symbol: "chevron.forward", action: #selector(goForward))
-        let upButton = createToolbarButton(symbol: "chevron.up", action: #selector(goUp))
+        let backButton = createToolbarButton(symbol: "chevron.backward", tooltip: "Go Back", action: #selector(goBack))
+        let forwardButton = createToolbarButton(symbol: "chevron.forward", tooltip: "Go Forward", action: #selector(goForward))
+        let upButton = createToolbarButton(symbol: "chevron.up", tooltip: "Go to Parent Folder", action: #selector(goUp))
 
         stackView.addArrangedSubview(backButton)
         stackView.addArrangedSubview(forwardButton)
@@ -221,9 +221,9 @@ class MainWindowController: NSWindowController {
         stackView.addArrangedSubview(separator1)
 
         // Edit buttons
-        let copyButton = createToolbarButton(symbol: "doc.on.doc", action: nil)
-        let cutButton = createToolbarButton(symbol: "scissors", action: nil)
-        let pasteButton = createToolbarButton(symbol: "doc.on.clipboard", action: nil)
+        let copyButton = createToolbarButton(symbol: "doc.on.doc", tooltip: "Copy", action: #selector(copySelectedItems))
+        let cutButton = createToolbarButton(symbol: "scissors", tooltip: "Cut", action: #selector(cutSelectedItems))
+        let pasteButton = createToolbarButton(symbol: "doc.on.clipboard", tooltip: "Paste", action: #selector(pasteItems))
 
         stackView.addArrangedSubview(copyButton)
         stackView.addArrangedSubview(cutButton)
@@ -234,9 +234,9 @@ class MainWindowController: NSWindowController {
         stackView.addArrangedSubview(separator2)
 
         // View mode buttons
-        let iconButton = createToolbarButton(symbol: "square.grid.2x2", action: #selector(switchToIconView))
-        let listButton = createToolbarButton(symbol: "list.bullet", action: #selector(switchToListView))
-        let thumbnailButton = createToolbarButton(symbol: "square.grid.3x3", action: #selector(switchToThumbnailView))
+        let iconButton = createToolbarButton(symbol: "square.grid.2x2", tooltip: "Icon View", action: #selector(switchToIconView))
+        let listButton = createToolbarButton(symbol: "list.bullet", tooltip: "List View", action: #selector(switchToListView))
+        let thumbnailButton = createToolbarButton(symbol: "square.grid.3x3", tooltip: "Thumbnail View", action: #selector(switchToThumbnailView))
 
         stackView.addArrangedSubview(iconButton)
         stackView.addArrangedSubview(listButton)
@@ -248,9 +248,9 @@ class MainWindowController: NSWindowController {
         stackView.addArrangedSubview(space)
 
         // Sidebar and search buttons
-        let sidebarButton = createToolbarButton(symbol: "sidebar.left", action: #selector(toggleSidebar))
-        let rightSidebarButton = createToolbarButton(symbol: "sidebar.right", action: #selector(toggleRightSidebar))
-        let searchButton = createToolbarButton(symbol: "magnifyingglass", action: #selector(showSearch))
+        let sidebarButton = createToolbarButton(symbol: "sidebar.left", tooltip: "Toggle Left Sidebar", action: #selector(toggleSidebar))
+        let rightSidebarButton = createToolbarButton(symbol: "sidebar.right", tooltip: "Toggle Right Sidebar (Info)", action: #selector(toggleRightSidebar))
+        let searchButton = createToolbarButton(symbol: "magnifyingglass", tooltip: "Search", action: #selector(showSearch))
 
         stackView.addArrangedSubview(sidebarButton)
         stackView.addArrangedSubview(rightSidebarButton)
@@ -270,12 +270,13 @@ class MainWindowController: NSWindowController {
         return container
     }
 
-    private func createToolbarButton(symbol: String, action: Selector?) -> NSButton {
+    private func createToolbarButton(symbol: String, tooltip: String, action: Selector?) -> NSButton {
         let button = NSButton()
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         button.imagePosition = .imageOnly
         button.bezelStyle = .rounded
         button.isBordered = false
+        button.toolTip = tooltip
         button.translatesAutoresizingMaskIntoConstraints = false
         if let action = action {
             button.target = self
@@ -422,7 +423,75 @@ class MainWindowController: NSWindowController {
     }
 
     @objc func showSearch(_ sender: Any?) {
-        // TODO: Implement search
+        // Activate search in current content view
+        if let contentVC = leftContentViewController {
+            contentVC.activateSearch()
+        }
+    }
+
+    // MARK: - Clipboard Actions
+
+    @objc func copySelectedItems(_ sender: Any?) {
+        guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController,
+              let selectedItems = contentVC.fileListViewController?.selectedItems else { return }
+
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        let urls = selectedItems.map { $0.url }
+        pasteboard.writeObjects(urls as [NSURL])
+    }
+
+    @objc func cutSelectedItems(_ sender: Any?) {
+        guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController,
+              let selectedItems = contentVC.fileListViewController?.selectedItems else { return }
+
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        let urls = selectedItems.map { $0.url }
+        pasteboard.writeObjects(urls as [NSURL])
+
+        // Mark as cut operation using custom type
+        let cutType = NSPasteboard.PasteboardType("com.qoder.pathpane.cut")
+        pasteboard.setData(Data(), forType: cutType)
+    }
+
+    @objc func pasteItems(_ sender: Any?) {
+        guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else { return }
+
+        let pasteboard = NSPasteboard.general
+        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else { return }
+
+        let destinationURL = contentVC.directoryState.currentURL
+        let cutType = NSPasteboard.PasteboardType("com.qoder.pathpane.cut")
+        let isCut = pasteboard.data(forType: cutType) != nil
+
+        for sourceURL in urls {
+            let destURL = destinationURL.appendingPathComponent(sourceURL.lastPathComponent)
+
+            do {
+                if isCut {
+                    try FileManager.default.moveItem(at: sourceURL, to: destURL)
+                } else {
+                    try FileManager.default.copyItem(at: sourceURL, to: destURL)
+                }
+            } catch {
+                let alert = NSAlert()
+                alert.messageText = "Error"
+                alert.informativeText = "Failed to \(isCut ? "move" : "copy") \(sourceURL.lastPathComponent): \(error.localizedDescription)"
+                alert.alertStyle = .warning
+                alert.addButton(withTitle: "OK")
+                if let window = window {
+                    alert.beginSheetModal(for: window)
+                }
+            }
+        }
+
+        // Clear pasteboard after cut operation
+        if isCut {
+            pasteboard.clearContents()
+        }
+
+        contentVC.directoryState.reload()
     }
 
     private func navigateToURL(_ url: URL) {

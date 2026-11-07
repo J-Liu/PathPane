@@ -9,10 +9,15 @@ import UniformTypeIdentifiers
 class FileListViewController: NSViewController {
     
     // MARK: - Properties
-    
+
     let directoryState: DirectoryState
     private let settings = SettingsManager.shared
     private var trackingArea: NSTrackingArea?
+
+    var selectedItems: [FileItem] {
+        let selectedRows = tableView.selectedRowIndexes
+        return selectedRows.compactMap { $0 < directoryState.items.count ? directoryState.items[$0] : nil }
+    }
     
     // MARK: - UI Elements
     
@@ -569,10 +574,11 @@ extension FileListViewController: NSTableViewDelegate {
             textField.isEditable = false
             textField.isBordered = false
             textField.backgroundColor = .clear
+            textField.lineBreakMode = .byTruncatingTail
             textField.translatesAutoresizingMaskIntoConstraints = false
             cell?.addSubview(textField)
             cell?.textField = textField
-            
+
             let imageView = NSImageView()
             imageView.translatesAutoresizingMaskIntoConstraints = false
             cell?.addSubview(imageView)
@@ -610,6 +616,7 @@ extension FileListViewController: NSTableViewDelegate {
             textField.isBordered = false
             textField.backgroundColor = .clear
             textField.alignment = .right
+            textField.lineBreakMode = .byTruncatingTail
             textField.translatesAutoresizingMaskIntoConstraints = false
             cell?.addSubview(textField)
             cell?.textField = textField
@@ -637,15 +644,16 @@ extension FileListViewController: NSTableViewDelegate {
     private func createModifiedCell(for item: FileItem, row: Int) -> NSView? {
         let cellIdentifier = NSUserInterfaceItemIdentifier("ModifiedCell")
         var cell = tableView.makeView(withIdentifier: cellIdentifier, owner: nil) as? NSTableCellView
-        
+
         if cell == nil {
             cell = NSTableCellView()
             cell?.identifier = cellIdentifier
-            
+
             let textField = NSTextField()
             textField.isEditable = false
             textField.isBordered = false
             textField.backgroundColor = .clear
+            textField.lineBreakMode = .byTruncatingTail
             textField.translatesAutoresizingMaskIntoConstraints = false
             cell?.addSubview(textField)
             cell?.textField = textField
@@ -673,15 +681,16 @@ extension FileListViewController: NSTableViewDelegate {
     private func createKindCell(for item: FileItem, row: Int) -> NSView? {
         let cellIdentifier = NSUserInterfaceItemIdentifier("KindCell")
         var cell = tableView.makeView(withIdentifier: cellIdentifier, owner: nil) as? NSTableCellView
-        
+
         if cell == nil {
             cell = NSTableCellView()
             cell?.identifier = cellIdentifier
-            
+
             let textField = NSTextField()
             textField.isEditable = false
             textField.isBordered = false
             textField.backgroundColor = .clear
+            textField.lineBreakMode = .byTruncatingTail
             textField.translatesAutoresizingMaskIntoConstraints = false
             cell?.addSubview(textField)
             cell?.textField = textField

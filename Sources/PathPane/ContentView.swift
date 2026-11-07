@@ -8,8 +8,8 @@ import AppKit
 class ContentViewController: NSViewController {
     
     // MARK: - Properties
-    
-    private let directoryState: DirectoryState
+
+    let directoryState: DirectoryState
     private let settings = SettingsManager.shared
     
     var fileListViewController: FileListViewController?
@@ -140,7 +140,13 @@ class ContentViewController: NSViewController {
     func activatePathBarForEditing() {
         breadcrumbView.activateForEditing()
     }
-    
+
+    func activateSearch() {
+        // TODO: Implement search functionality
+        // For now, focus on breadcrumb path editing as fallback
+        breadcrumbView.activateForEditing()
+    }
+
     // MARK: - Navigation
 
     private func navigateToURL(_ url: URL) {
