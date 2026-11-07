@@ -5,8 +5,19 @@ import AppKit
 
 // MARK: - View Mode
 
-enum ViewMode: String {
+enum ViewMode: String, CaseIterable {
     case list = "list"
     case icon = "icon"
     case thumbnail = "thumbnail"
+
+    var displayName: String {
+        switch self {
+        case .list:
+            return "List"
+        case .icon:
+            return "Icon"
+        case .thumbnail:
+            return "Thumbnail"
+        }
+    }
 }

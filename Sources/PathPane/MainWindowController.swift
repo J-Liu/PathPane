@@ -238,9 +238,9 @@ class MainWindowController: NSWindowController {
         let listButton = createToolbarButton(symbol: "list.bullet", tooltip: "List View", action: #selector(switchToListView))
         let thumbnailButton = createToolbarButton(symbol: "square.grid.3x3", tooltip: "Thumbnail View", action: #selector(switchToThumbnailView))
 
-        stackView.addArrangedSubview(iconButton)
-        stackView.addArrangedSubview(listButton)
         stackView.addArrangedSubview(thumbnailButton)
+        stackView.addArrangedSubview(listButton)
+        stackView.addArrangedSubview(iconButton)
 
         // Flexible space
         let space = NSView()

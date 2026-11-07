@@ -184,6 +184,21 @@ class SettingsWindowController: NSWindowController {
         languagePopup.widthAnchor.constraint(equalToConstant: controlWidth).isActive = true
         stack.addArrangedSubview(makeRow(label: L("settings.language"), control: languagePopup))
 
+        // Row: Default View Mode
+        let viewModePopup = NSPopUpButton()
+        for mode in ViewMode.allCases {
+            viewModePopup.addItem(withTitle: mode.displayName)
+            viewModePopup.lastItem?.representedObject = mode
+        }
+        let currentMode = SettingsManager.shared.viewMode
+        if let index = ViewMode.allCases.firstIndex(of: currentMode) {
+            viewModePopup.selectItem(at: index)
+        }
+        viewModePopup.target = self
+        viewModePopup.action = #selector(viewModeChanged(_:))
+        viewModePopup.widthAnchor.constraint(equalToConstant: controlWidth).isActive = true
+        stack.addArrangedSubview(makeRow(label: L("settings.viewmode"), control: viewModePopup))
+
         // Row: Default New Tab Location
         let locationPopup = NSPopUpButton()
         // Add standard locations (excluding custom)
@@ -245,6 +260,11 @@ class SettingsWindowController: NSWindowController {
     @objc private func languageChanged(_ sender: NSPopUpButton) {
         guard let selected = sender.selectedItem?.representedObject as? AppLanguage else { return }
         LocalizationManager.shared.setLanguage(selected)
+    }
+
+    @objc private func viewModeChanged(_ sender: NSPopUpButton) {
+        guard let selected = sender.selectedItem?.representedObject as? ViewMode else { return }
+        SettingsManager.shared.viewMode = selected
     }
 
     @objc private func newTabLocationChanged(_ sender: NSPopUpButton) {
