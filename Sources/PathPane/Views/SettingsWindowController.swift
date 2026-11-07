@@ -186,19 +186,28 @@ class SettingsWindowController: NSWindowController {
 
         // Row: Default New Tab Location
         let locationPopup = NSPopUpButton()
-        for location in DefaultNewTabLocation.allCases {
+        // Add standard locations (excluding custom)
+        for location in DefaultNewTabLocation.allCases where location != .custom {
             locationPopup.addItem(withTitle: location.displayName)
             locationPopup.lastItem?.representedObject = location
         }
+
+        // Add custom location item if exists
         let currentLocation = SettingsManager.shared.defaultNewTabLocation
-        if let index = DefaultNewTabLocation.allCases.firstIndex(of: currentLocation) {
-            locationPopup.selectItem(at: index)
-            // If custom location, show the actual folder name
-            if currentLocation == .custom, let customPath = SettingsManager.shared.customNewTabPath {
-                let url = URL(fileURLWithPath: customPath)
-                locationPopup.selectedItem?.title = url.lastPathComponent
+        if currentLocation == .custom, let customPath = SettingsManager.shared.customNewTabPath {
+            let url = URL(fileURLWithPath: customPath)
+            locationPopup.addItem(withTitle: url.lastPathComponent)
+            locationPopup.lastItem?.representedObject = DefaultNewTabLocation.custom
+        }
+
+        // Select current location
+        for (index, menuItem) in locationPopup.itemArray.enumerated() {
+            if let loc = menuItem.representedObject as? DefaultNewTabLocation, loc == currentLocation {
+                locationPopup.selectItem(at: index)
+                break
             }
         }
+
         locationPopup.target = self
         locationPopup.action = #selector(newTabLocationChanged(_:))
         locationPopup.widthAnchor.constraint(equalToConstant: controlWidth).isActive = true
@@ -246,15 +255,26 @@ class SettingsWindowController: NSWindowController {
                 SettingsManager.shared.defaultNewTabLocation = .custom
                 SettingsManager.shared.customNewTabPath = url.path
 
-                // Update the popup button title to show the selected folder name
-                if let item = sender.selectedItem {
-                    item.title = url.lastPathComponent
+                // Check if custom item already exists
+                if let existingCustomItem = sender.itemArray.first(where: { ($0.representedObject as? DefaultNewTabLocation) == .custom }) {
+                    // Update existing custom item
+                    existingCustomItem.title = url.lastPathComponent
+                    sender.select(existingCustomItem)
+                } else {
+                    // Add new custom item before "Other..."
+                    let customIndex = sender.numberOfItems - 1 // Before "Other..." which is last
+                    sender.insertItem(withTitle: url.lastPathComponent, at: customIndex)
+                    sender.itemArray[customIndex].representedObject = DefaultNewTabLocation.custom
+                    sender.selectItem(at: customIndex)
                 }
             } else {
                 // Cancelled, revert to previous selection
                 let currentLocation = SettingsManager.shared.defaultNewTabLocation
-                if let index = DefaultNewTabLocation.allCases.firstIndex(of: currentLocation) {
-                    sender.selectItem(at: index)
+                for (index, menuItem) in sender.itemArray.enumerated() {
+                    if let loc = menuItem.representedObject as? DefaultNewTabLocation, loc == currentLocation {
+                        sender.selectItem(at: index)
+                        break
+                    }
                 }
             }
         } else {
