@@ -234,4 +234,8 @@ class ContentViewController: NSViewController {
             thumbnailGridViewController?.reloadData()
         }
     }
+
+    func activateBreadcrumbEditing() {
+        breadcrumbView.activateForEditing()
+    }
 }

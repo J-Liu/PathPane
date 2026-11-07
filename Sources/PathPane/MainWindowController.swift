@@ -592,8 +592,17 @@ class MainWindowController: NSWindowController {
                 self.createNewTab()
                 return nil
             }
+            if event.modifierFlags.contains(.command) && event.keyCode == 37 { // Cmd+L
+                self.activateBreadcrumbEditing()
+                return nil
+            }
             return event
         }
+    }
+
+    private func activateBreadcrumbEditing() {
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.activateBreadcrumbEditing()
     }
 
     // MARK: - Network Connections
