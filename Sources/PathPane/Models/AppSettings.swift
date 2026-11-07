@@ -10,6 +10,22 @@ enum SelectionBehavior: String {
     case hoverSelect = "hoverSelect"
 }
 
+// MARK: - Open Behavior
+
+enum OpenBehavior: String, CaseIterable {
+    case doubleClick = "doubleClick"
+    case singleClick = "singleClick"
+
+    var displayName: String {
+        switch self {
+        case .doubleClick:
+            return "Double Click"
+        case .singleClick:
+            return "Single Click"
+        }
+    }
+}
+
 // MARK: - Default New Tab Location
 
 enum DefaultNewTabLocation: String, CaseIterable {
@@ -67,6 +83,7 @@ enum SettingsKey {
     static let sidebarVisible = "sidebarVisible"
     static let rightSidebarVisible = "rightSidebarVisible"
     static let directoryViewModes = "directoryViewModes"
+    static let openBehavior = "openBehavior"
 }
 
 // MARK: - Settings Manager
@@ -109,6 +126,21 @@ class SettingsManager {
         }
         set {
             defaults.set(newValue.rawValue, forKey: SettingsKey.viewMode)
+        }
+    }
+
+    // MARK: - Open Behavior
+
+    var openBehavior: OpenBehavior {
+        get {
+            if let rawValue = defaults.string(forKey: SettingsKey.openBehavior),
+               let behavior = OpenBehavior(rawValue: rawValue) {
+                return behavior
+            }
+            return .doubleClick
+        }
+        set {
+            defaults.set(newValue.rawValue, forKey: SettingsKey.openBehavior)
         }
     }
 

@@ -40,6 +40,12 @@ class FileListViewController: NSViewController {
         return tableView
     }()
     
+    private let statusLabel: NSTextField = {
+        let label = NSTextField(labelWithString: "")
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+    
     private let nameColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
     private let sizeColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("size"))
     private let modifiedColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("modified"))
@@ -83,26 +89,26 @@ class FileListViewController: NSViewController {
         nameColumn.width = 300
         nameColumn.minWidth = 150
         tableView.addTableColumn(nameColumn)
-        
+
         // Size column
         sizeColumn.title = "Size"
         sizeColumn.width = 100
         sizeColumn.minWidth = 80
         sizeColumn.maxWidth = 150
         tableView.addTableColumn(sizeColumn)
-        
+
         // Modified column
         modifiedColumn.title = "Modified"
         modifiedColumn.width = 180
         modifiedColumn.minWidth = 120
         tableView.addTableColumn(modifiedColumn)
-        
+
         // Kind column
         kindColumn.title = "Kind"
         kindColumn.width = 150
         kindColumn.minWidth = 100
         tableView.addTableColumn(kindColumn)
-        
+
         // Set data source and delegate
         tableView.dataSource = self
         tableView.delegate = self
@@ -117,6 +123,25 @@ class FileListViewController: NSViewController {
         view.addSubview(scrollView)
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
+        // Add status bar
+        let statusBar = NSView()
+        statusBar.wantsLayer = true
+        statusBar.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        statusBar.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(statusBar)
+        statusBar.addSubview(statusLabel)
+
+        NSLayoutConstraint.activate([
+            statusBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            statusBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            statusBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            statusBar.heightAnchor.constraint(equalToConstant: 24),
+
+            statusLabel.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: 8),
+            statusLabel.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor, constant: -8),
+            statusLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor)
+        ])
+
         // Register for drag and drop on the view
         view.registerForDraggedTypes([.fileURL])
     }
@@ -126,7 +151,7 @@ class FileListViewController: NSViewController {
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            scrollView.bottomAnchor.constraint(equalTo: statusLabel.superview!.topAnchor)
         ])
     }
     
@@ -139,9 +164,21 @@ class FileListViewController: NSViewController {
     }
     
     // MARK: - Public Methods
-    
+
     func reloadData() {
         tableView.reloadData()
+        updateStatusBar()
+    }
+
+    private func updateStatusBar() {
+        let totalCount = directoryState.items.count
+        let selectedCount = tableView.selectedRowIndexes.count
+
+        if selectedCount == 0 {
+            statusLabel.stringValue = "\(totalCount) items"
+        } else {
+            statusLabel.stringValue = "\(selectedCount) of \(totalCount) selected"
+        }
     }
     
     private func setupTrackingArea() {
@@ -536,6 +573,8 @@ extension FileListViewController: NSTableViewDelegate {
             // Handle single click in click mode
             // For now, selection is handled automatically
         }
+
+        updateStatusBar()
     }
     
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {

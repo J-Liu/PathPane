@@ -144,6 +144,11 @@ extension LocalizationManager {
                 .simplifiedChinese: "默认视图模式",
                 .traditionalChinese: "預設視圖模式"
             ],
+            "settings.openbehavior": [
+                .english: "Open Behavior",
+                .simplifiedChinese: "打开方式",
+                .traditionalChinese: "開啟方式"
+            ],
             "settings.about.version": [
                 .english: "Version",
                 .simplifiedChinese: "版本",

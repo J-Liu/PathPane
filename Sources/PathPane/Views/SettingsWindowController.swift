@@ -199,6 +199,21 @@ class SettingsWindowController: NSWindowController {
         viewModePopup.widthAnchor.constraint(equalToConstant: controlWidth).isActive = true
         stack.addArrangedSubview(makeRow(label: L("settings.viewmode"), control: viewModePopup))
 
+        // Row: Open Behavior
+        let openBehaviorPopup = NSPopUpButton()
+        for behavior in OpenBehavior.allCases {
+            openBehaviorPopup.addItem(withTitle: behavior.displayName)
+            openBehaviorPopup.lastItem?.representedObject = behavior
+        }
+        let currentBehavior = SettingsManager.shared.openBehavior
+        if let index = OpenBehavior.allCases.firstIndex(of: currentBehavior) {
+            openBehaviorPopup.selectItem(at: index)
+        }
+        openBehaviorPopup.target = self
+        openBehaviorPopup.action = #selector(openBehaviorChanged(_:))
+        openBehaviorPopup.widthAnchor.constraint(equalToConstant: controlWidth).isActive = true
+        stack.addArrangedSubview(makeRow(label: L("settings.openbehavior"), control: openBehaviorPopup))
+
         // Row: Default New Tab Location
         let locationPopup = NSPopUpButton()
         // Add standard locations (excluding custom)
@@ -268,6 +283,11 @@ class SettingsWindowController: NSWindowController {
 
         // Notify all content views to update if they're using default view mode
         NotificationCenter.default.post(name: .globalViewModeDidChange, object: nil)
+    }
+
+    @objc private func openBehaviorChanged(_ sender: NSPopUpButton) {
+        guard let selected = sender.selectedItem?.representedObject as? OpenBehavior else { return }
+        SettingsManager.shared.openBehavior = selected
     }
 
     @objc private func newTabLocationChanged(_ sender: NSPopUpButton) {

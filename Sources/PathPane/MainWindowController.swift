@@ -234,9 +234,9 @@ class MainWindowController: NSWindowController {
         stackView.addArrangedSubview(separator2)
 
         // View mode buttons
-        let iconButton = createToolbarButton(symbol: "square.grid.2x2", tooltip: "Icon View", action: #selector(switchToIconView))
+        let iconButton = createToolbarButton(symbol: "square.grid.3x3", tooltip: "Icon View", action: #selector(switchToIconView))
         let listButton = createToolbarButton(symbol: "list.bullet", tooltip: "List View", action: #selector(switchToListView))
-        let thumbnailButton = createToolbarButton(symbol: "square.grid.3x3", tooltip: "Thumbnail View", action: #selector(switchToThumbnailView))
+        let thumbnailButton = createToolbarButton(symbol: "square.grid.2x2", tooltip: "Thumbnail View", action: #selector(switchToThumbnailView))
 
         stackView.addArrangedSubview(iconButton)
         stackView.addArrangedSubview(listButton)
@@ -621,8 +621,13 @@ extension MainWindowController: TabBarViewDelegate {
     }
     
     func tabBarView(_ view: TabBarView, didRequestCloseTabAt index: Int) {
-        tabManager.closeTab(at: index)
-        updateActiveTab()
+        if tabManager.tabs.count <= 1 {
+            // Close window if only one tab
+            window?.close()
+        } else {
+            tabManager.closeTab(at: index)
+            updateActiveTab()
+        }
     }
 }
 
