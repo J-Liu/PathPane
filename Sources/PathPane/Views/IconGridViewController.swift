@@ -462,6 +462,8 @@ class IconGridItem: NSCollectionViewItem {
         return label
     }()
 
+    private var selectionView: NSView?
+
     // MARK: - Lifecycle
 
     override func loadView() {
@@ -484,6 +486,36 @@ class IconGridItem: NSCollectionViewItem {
         ])
 
         view = containerView
+    }
+
+    // MARK: - Selection State
+
+    override var isSelected: Bool {
+        didSet {
+            updateSelectionAppearance()
+        }
+    }
+
+    private func updateSelectionAppearance() {
+        selectionView?.removeFromSuperview()
+
+        if isSelected {
+            let selection = NSView()
+            selection.wantsLayer = true
+            selection.layer?.backgroundColor = NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3).cgColor
+            selection.layer?.cornerRadius = 8
+            selection.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(selection, positioned: .below, relativeTo: iconView)
+
+            NSLayoutConstraint.activate([
+                selection.topAnchor.constraint(equalTo: iconView.topAnchor, constant: -4),
+                selection.leadingAnchor.constraint(equalTo: iconView.leadingAnchor, constant: -4),
+                selection.trailingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 4),
+                selection.bottomAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 4)
+            ])
+
+            selectionView = selection
+        }
     }
 
     // MARK: - Configuration

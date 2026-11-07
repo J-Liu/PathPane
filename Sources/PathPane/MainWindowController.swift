@@ -547,18 +547,21 @@ class MainWindowController: NSWindowController {
     // MARK: - View Mode Actions
 
     @objc func switchToListView(_ sender: Any?) {
+        SettingsManager.shared.viewMode = .list
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.list)
         updateViewModeButtonState()
     }
 
     @objc func switchToIconView(_ sender: Any?) {
+        SettingsManager.shared.viewMode = .icon
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.icon)
         updateViewModeButtonState()
     }
 
     @objc func switchToThumbnailView(_ sender: Any?) {
+        SettingsManager.shared.viewMode = .thumbnail
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.thumbnail)
         updateViewModeButtonState()

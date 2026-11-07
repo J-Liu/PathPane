@@ -520,6 +520,8 @@ class ThumbnailGridItem: NSCollectionViewItem {
         return label
     }()
 
+    private var selectionView: NSView?
+
     // MARK: - Lifecycle
 
     override func loadView() {
@@ -542,6 +544,36 @@ class ThumbnailGridItem: NSCollectionViewItem {
         ])
 
         view = containerView
+    }
+
+    // MARK: - Selection State
+
+    override var isSelected: Bool {
+        didSet {
+            updateSelectionAppearance()
+        }
+    }
+
+    private func updateSelectionAppearance() {
+        selectionView?.removeFromSuperview()
+
+        if isSelected {
+            let selection = NSView()
+            selection.wantsLayer = true
+            selection.layer?.backgroundColor = NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3).cgColor
+            selection.layer?.cornerRadius = 8
+            selection.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(selection, positioned: .below, relativeTo: thumbnailView)
+
+            NSLayoutConstraint.activate([
+                selection.topAnchor.constraint(equalTo: thumbnailView.topAnchor, constant: -4),
+                selection.leadingAnchor.constraint(equalTo: thumbnailView.leadingAnchor, constant: -4),
+                selection.trailingAnchor.constraint(equalTo: thumbnailView.trailingAnchor, constant: 4),
+                selection.bottomAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 4)
+            ])
+
+            selectionView = selection
+        }
     }
 
     // MARK: - Configuration
