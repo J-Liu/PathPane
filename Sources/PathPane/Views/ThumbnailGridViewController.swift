@@ -91,6 +91,17 @@ class ThumbnailGridViewController: NSViewController {
 
         // Register for drag and drop
         view.registerForDraggedTypes([.fileURL])
+
+        // Add double-click gesture
+        let doubleClickGesture = NSClickGestureRecognizer(target: self, action: #selector(handleDoubleClick(_:)))
+        doubleClickGesture.numberOfClicksRequired = 2
+        collectionView.addGestureRecognizer(doubleClickGesture)
+    }
+
+    @objc private func handleDoubleClick(_ gesture: NSClickGestureRecognizer) {
+        let point = gesture.location(in: collectionView)
+        guard let indexPath = collectionView.indexPathForItem(at: point) else { return }
+        openSelectedItem(at: indexPath.item)
     }
     
     private func setupConstraints() {
@@ -464,13 +475,9 @@ extension ThumbnailGridViewController: NSCollectionViewDataSource {
 // MARK: - NSCollectionViewDelegate
 
 extension ThumbnailGridViewController: NSCollectionViewDelegate {
-    
+
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
-        // Selection handling
-        // If open behavior is single click, open the selected item
-        if settings.openBehavior == .singleClick, let indexPath = indexPaths.first {
-            openSelectedItem(at: indexPath.item)
-        }
+        // Selection is automatic
     }
 }
 

@@ -288,8 +288,8 @@ class MainWindowController: NSWindowController {
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         button.imagePosition = .imageOnly
         button.bezelStyle = .rounded
-        button.isBordered = true
-        button.setButtonType(.toggle)
+        button.isBordered = false
+        button.wantsLayer = true
         button.toolTip = tooltip
         button.translatesAutoresizingMaskIntoConstraints = false
         if let action = action {
@@ -304,19 +304,20 @@ class MainWindowController: NSWindowController {
     private func updateViewModeButtonState() {
         let currentMode = SettingsManager.shared.viewMode
 
-        // Reset all buttons
-        iconViewButton?.state = .off
-        listViewButton?.state = .off
-        thumbnailViewButton?.state = .off
+        // Reset all buttons to unpressed state
+        iconViewButton?.layer?.backgroundColor = NSColor.clear.cgColor
+        listViewButton?.layer?.backgroundColor = NSColor.clear.cgColor
+        thumbnailViewButton?.layer?.backgroundColor = NSColor.clear.cgColor
 
-        // Set the active button
+        // Set the active button to pressed state
+        let pressedColor = NSColor.controlAccentColor.withAlphaComponent(0.3).cgColor
         switch currentMode {
         case .icon:
-            iconViewButton?.state = .on
+            iconViewButton?.layer?.backgroundColor = pressedColor
         case .list:
-            listViewButton?.state = .on
+            listViewButton?.layer?.backgroundColor = pressedColor
         case .thumbnail:
-            thumbnailViewButton?.state = .on
+            thumbnailViewButton?.layer?.backgroundColor = pressedColor
         }
     }
 
