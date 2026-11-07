@@ -64,6 +64,7 @@ enum SettingsKey {
     static let lastVisitedDirectory = "lastVisitedDirectory"
     static let defaultNewTabLocation = "defaultNewTabLocation"
     static let customNewTabPath = "customNewTabPath"
+    static let sidebarVisible = "sidebarVisible"
 }
 
 // MARK: - Settings Manager
@@ -191,5 +192,20 @@ class SettingsManager {
     var newTabURL: URL {
         let location = defaultNewTabLocation
         return location.resolvedURL(customPath: customNewTabPath)
+    }
+
+    // MARK: - Sidebar Visibility
+
+    var sidebarVisible: Bool {
+        get {
+            // Default to true if not set
+            if defaults.object(forKey: SettingsKey.sidebarVisible) == nil {
+                return true
+            }
+            return defaults.bool(forKey: SettingsKey.sidebarVisible)
+        }
+        set {
+            defaults.set(newValue, forKey: SettingsKey.sidebarVisible)
+        }
     }
 }

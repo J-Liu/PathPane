@@ -221,6 +221,17 @@ struct MenuBuilder {
     private static func buildViewMenu() -> NSMenuItem {
         let viewMenu = NSMenu(title: "View")
 
+        // Toggle Sidebar
+        let toggleSidebarItem = NSMenuItem(
+            title: "Toggle Sidebar",
+            action: #selector(MainWindowController.toggleSidebar),
+            keyEquivalent: "s"
+        )
+        toggleSidebarItem.keyEquivalentModifierMask = [.command, .control]
+        viewMenu.addItem(toggleSidebarItem)
+
+        viewMenu.addItem(NSMenuItem.separator())
+
         let showHiddenItem = NSMenuItem(
             title: "Show Hidden Files",
             action: #selector(MainWindowController.toggleHiddenFiles),

@@ -8,11 +8,23 @@ import AppKit
 class MainWindowController: NSWindowController {
     
     // MARK: - Properties
-    
+
     private let tabManager = TabManager.shared
     private var toolbar: NSToolbar?
     private var tabBarView: TabBarView?
     private var dualPaneContainer: DualPaneContainerView?
+    private var sidebarView: SidebarView?
+    private var sidebarSplitView: NSSplitView?
+    private var contentSplitView: NSSplitView?
+
+    // Sidebar visibility
+    var isSidebarVisible: Bool {
+        get { SettingsManager.shared.sidebarVisible }
+        set {
+            SettingsManager.shared.sidebarVisible = newValue
+            updateSidebarVisibility()
+        }
+    }
     
     // Dual pane support
     var isDualPaneMode: Bool = false {
@@ -72,7 +84,10 @@ class MainWindowController: NSWindowController {
 
         // Restore dual pane mode
         isDualPaneMode = SettingsManager.shared.dualPaneMode
-        
+
+        // Setup split view with sidebar
+        setupSplitView(for: window)
+
         // Load initial tab
         updateActiveTab()
     }
@@ -82,39 +97,86 @@ class MainWindowController: NSWindowController {
     }
     
     // MARK: - View Setup
-    
+
     private func setupContentView(for window: NSWindow) {
         guard let contentView = window.contentView else { return }
-        
+
         // Create tab bar
         let tabBar = TabBarView()
         tabBar.delegate = self
         tabBar.translatesAutoresizingMaskIntoConstraints = false
-        
+
         // Create dual pane container
         let dualPane = DualPaneContainerView()
         dualPane.translatesAutoresizingMaskIntoConstraints = false
-        
+
         contentView.addSubview(tabBar)
         contentView.addSubview(dualPane)
-        
+
         NSLayoutConstraint.activate([
             tabBar.topAnchor.constraint(equalTo: contentView.topAnchor),
             tabBar.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             tabBar.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            tabBar.heightAnchor.constraint(equalToConstant: 32),
-            
+            tabBar.heightAnchor.constraint(equalToConstant: 28),
+
             dualPane.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
             dualPane.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             dualPane.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
             dualPane.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
         ])
-        
+
         self.tabBarView = tabBar
         self.dualPaneContainer = dualPane
-        
+
         // Update tab bar
         updateTabBar()
+    }
+
+    private func setupSplitView(for window: NSWindow) {
+        guard let contentView = window.contentView else { return }
+        contentView.subviews.forEach { $0.removeFromSuperview() }
+
+        // Create sidebar
+        let sidebar = SidebarView()
+        sidebar.translatesAutoresizingMaskIntoConstraints = false
+        sidebar.onItemSelect = { [weak self] url in
+            self?.navigateToURL(url)
+        }
+        self.sidebarView = sidebar
+
+        // Create content view with tab bar
+        let contentContainer = NSView()
+        contentContainer.translatesAutoresizingMaskIntoConstraints = false
+
+        setupContentView(for: window)
+
+        // Create split view
+        let splitView = NSSplitView()
+        splitView.translatesAutoresizingMaskIntoConstraints = false
+        splitView.dividerStyle = .thin
+        splitView.isVertical = true
+        splitView.addArrangedSubview(sidebar)
+        splitView.addArrangedSubview(contentContainer)
+
+        contentView.addSubview(splitView)
+
+        NSLayoutConstraint.activate([
+            splitView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            splitView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            splitView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            splitView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
+        ])
+
+        self.sidebarSplitView = splitView
+
+        // Set initial sidebar visibility
+        updateSidebarVisibility()
+    }
+
+    private func updateSidebarVisibility() {
+        guard let splitView = sidebarSplitView else { return }
+        let sidebarWidth: CGFloat = isSidebarVisible ? 180 : 0
+        splitView.setPosition(sidebarWidth, ofDividerAt: 0)
     }
     
     // MARK: - Window Management
@@ -208,30 +270,50 @@ class MainWindowController: NSWindowController {
     }
     
     // MARK: - Toolbar Actions
-    
+
     @objc func goBack(_ sender: Any?) {
         tabManager.activeTab?.directoryState.goBack()
         reloadCurrentView()
     }
-    
+
     @objc func goForward(_ sender: Any?) {
         tabManager.activeTab?.directoryState.goForward()
         reloadCurrentView()
     }
-    
+
     @objc func goUp(_ sender: Any?) {
         tabManager.activeTab?.directoryState.goUp()
         reloadCurrentView()
     }
-    
+
     @objc func refresh(_ sender: Any?) {
         tabManager.activeTab?.directoryState.reload()
         reloadCurrentView()
     }
-    
+
     @objc func goToFolder(_ sender: Any?) {
         if let fileVC = contentViewController as? ContentViewController {
             fileVC.activatePathBarForEditing()
+        }
+    }
+
+    @objc func toggleSidebar(_ sender: Any?) {
+        isSidebarVisible.toggle()
+    }
+
+    private func navigateToURL(_ url: URL) {
+        tabManager.activeTab?.directoryState.load(url: url) { [weak self] result in
+            DispatchQueue.main.async {
+                self?.updateActiveTab()
+                self?.updateSidebarSelection()
+            }
+        }
+    }
+
+    private func updateSidebarSelection() {
+        guard let sidebar = sidebarView else { return }
+        if let activeTab = tabManager.activeTab {
+            sidebar.selectItem(for: activeTab.directoryState.currentURL)
         }
     }
     
