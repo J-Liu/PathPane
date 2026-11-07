@@ -8,6 +8,7 @@ import Foundation
 extension Notification.Name {
     static let directoryStateItemsDidChange = Notification.Name("DirectoryStateItemsDidChange")
     static let directoryStateURLDidChange = Notification.Name("DirectoryStateURLDidChange")
+    static let globalViewModeDidChange = Notification.Name("GlobalViewModeDidChange")
 }
 
 // MARK: - Directory State

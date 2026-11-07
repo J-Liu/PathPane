@@ -265,6 +265,9 @@ class SettingsWindowController: NSWindowController {
     @objc private func viewModeChanged(_ sender: NSPopUpButton) {
         guard let selected = sender.selectedItem?.representedObject as? ViewMode else { return }
         SettingsManager.shared.viewMode = selected
+
+        // Notify all content views to update if they're using default view mode
+        NotificationCenter.default.post(name: .globalViewModeDidChange, object: nil)
     }
 
     @objc private func newTabLocationChanged(_ sender: NSPopUpButton) {

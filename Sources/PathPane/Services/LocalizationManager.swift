@@ -139,6 +139,11 @@ extension LocalizationManager {
                 .simplifiedChinese: "语言",
                 .traditionalChinese: "語言"
             ],
+            "settings.viewmode": [
+                .english: "Default View Mode",
+                .simplifiedChinese: "默认视图模式",
+                .traditionalChinese: "預設視圖模式"
+            ],
             "settings.about.version": [
                 .english: "Version",
                 .simplifiedChinese: "版本",

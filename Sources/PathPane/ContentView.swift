@@ -11,12 +11,13 @@ class ContentViewController: NSViewController {
 
     let directoryState: DirectoryState
     private let settings = SettingsManager.shared
-    
+
     var fileListViewController: FileListViewController?
     private var iconGridViewController: IconGridViewController?
     private var thumbnailGridViewController: ThumbnailGridViewController?
-    
+
     private var currentViewMode: ViewMode = .list
+    private var usesCustomViewMode: Bool = false
     
     // MARK: - UI Elements
 
@@ -52,7 +53,17 @@ class ContentViewController: NSViewController {
 
         setupSubviews()
         setupConstraints()
-        switchToViewMode(settings.viewMode)
+
+        // Check if directory has custom view mode
+        let currentPath = directoryState.currentURL.path
+        if let customMode = settings.viewMode(for: currentPath) {
+            currentViewMode = customMode
+            usesCustomViewMode = true
+        } else {
+            currentViewMode = settings.viewMode
+            usesCustomViewMode = false
+        }
+        switchToViewMode(currentViewMode)
 
         // Observe directory changes
         NotificationCenter.default.addObserver(
@@ -60,6 +71,22 @@ class ContentViewController: NSViewController {
             selector: #selector(directoryItemsDidChange),
             name: .directoryStateItemsDidChange,
             object: directoryState
+        )
+
+        // Observe directory URL changes to load custom view mode
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(directoryURLDidChange),
+            name: .directoryStateURLDidChange,
+            object: directoryState
+        )
+
+        // Observe global view mode changes
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(globalViewModeDidChange),
+            name: .globalViewModeDidChange,
+            object: nil
         )
     }
     
@@ -94,15 +121,25 @@ class ContentViewController: NSViewController {
     }
     
     // MARK: - View Mode Switching
-    
+
     func switchToViewMode(_ mode: ViewMode) {
         currentViewMode = mode
-        settings.viewMode = mode
-        
+
+        // Save custom view mode if different from global default
+        let currentPath = directoryState.currentURL.path
+        if mode != settings.viewMode {
+            settings.setViewMode(mode, for: currentPath)
+            usesCustomViewMode = true
+        } else if usesCustomViewMode {
+            // User switched back to default, remove custom setting
+            settings.removeViewMode(for: currentPath)
+            usesCustomViewMode = false
+        }
+
         // Remove current view
         containerView.subviews.forEach { $0.removeFromSuperview() }
         children.forEach { $0.removeFromParent() }
-        
+
         // Create and add appropriate view controller
         switch mode {
         case .list:
@@ -112,7 +149,7 @@ class ContentViewController: NSViewController {
             listVC.view.frame = containerView.bounds
             listVC.view.autoresizingMask = [.width, .height]
             self.fileListViewController = listVC
-            
+
         case .icon:
             let iconVC = IconGridViewController(directoryState: directoryState)
             addChild(iconVC)
@@ -120,7 +157,7 @@ class ContentViewController: NSViewController {
             iconVC.view.frame = containerView.bounds
             iconVC.view.autoresizingMask = [.width, .height]
             self.iconGridViewController = iconVC
-            
+
         case .thumbnail:
             let thumbnailVC = ThumbnailGridViewController(directoryState: directoryState)
             addChild(thumbnailVC)
@@ -145,6 +182,30 @@ class ContentViewController: NSViewController {
         // TODO: Implement search functionality
         // For now, focus on breadcrumb path editing as fallback
         breadcrumbView.activateForEditing()
+    }
+
+    // MARK: - Notification Handlers
+
+    @objc private func directoryURLDidChange() {
+        // Directory changed, check if it has custom view mode
+        let currentPath = directoryState.currentURL.path
+        if let customMode = settings.viewMode(for: currentPath) {
+            currentViewMode = customMode
+            usesCustomViewMode = true
+        } else {
+            currentViewMode = settings.viewMode
+            usesCustomViewMode = false
+        }
+        switchToViewMode(currentViewMode)
+        updatePathBar()
+    }
+
+    @objc private func globalViewModeDidChange() {
+        // Global view mode changed, update if we're using the default
+        if !usesCustomViewMode {
+            currentViewMode = settings.viewMode
+            switchToViewMode(currentViewMode)
+        }
     }
 
     // MARK: - Navigation

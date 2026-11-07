@@ -66,6 +66,7 @@ enum SettingsKey {
     static let customNewTabPath = "customNewTabPath"
     static let sidebarVisible = "sidebarVisible"
     static let rightSidebarVisible = "rightSidebarVisible"
+    static let directoryViewModes = "directoryViewModes"
 }
 
 // MARK: - Settings Manager
@@ -217,5 +218,39 @@ class SettingsManager {
         set {
             defaults.set(newValue, forKey: SettingsKey.rightSidebarVisible)
         }
+    }
+
+    // MARK: - Directory View Modes
+
+    /// Get view mode for a specific directory
+    func viewMode(for path: String) -> ViewMode? {
+        guard let modes = defaults.dictionary(forKey: SettingsKey.directoryViewModes) as? [String: String],
+              let rawValue = modes[path],
+              let viewMode = ViewMode(rawValue: rawValue) else {
+            return nil
+        }
+        return viewMode
+    }
+
+    /// Set view mode for a specific directory
+    func setViewMode(_ mode: ViewMode, for path: String) {
+        var modes = defaults.dictionary(forKey: SettingsKey.directoryViewModes) as? [String: String] ?? [:]
+        modes[path] = mode.rawValue
+        defaults.set(modes, forKey: SettingsKey.directoryViewModes)
+    }
+
+    /// Remove custom view mode for a directory
+    func removeViewMode(for path: String) {
+        var modes = defaults.dictionary(forKey: SettingsKey.directoryViewModes) as? [String: String] ?? [:]
+        modes.removeValue(forKey: path)
+        defaults.set(modes, forKey: SettingsKey.directoryViewModes)
+    }
+
+    /// Check if directory has custom view mode
+    func hasCustomViewMode(for path: String) -> Bool {
+        guard let modes = defaults.dictionary(forKey: SettingsKey.directoryViewModes) as? [String: String] else {
+            return false
+        }
+        return modes[path] != nil
     }
 }
