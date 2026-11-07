@@ -192,13 +192,20 @@ class SettingsWindowController: NSWindowController {
             locationPopup.lastItem?.representedObject = location
         }
 
-        // Add custom location item if exists
+        // Add custom location item if already configured
         let currentLocation = SettingsManager.shared.defaultNewTabLocation
-        if currentLocation == .custom, let customPath = SettingsManager.shared.customNewTabPath {
-            let url = URL(fileURLWithPath: customPath)
-            locationPopup.addItem(withTitle: url.lastPathComponent)
-            locationPopup.lastItem?.representedObject = DefaultNewTabLocation.custom
+        let customPath = SettingsManager.shared.customNewTabPath
+        if let path = customPath {
+            let url = URL(fileURLWithPath: path)
+            // Insert custom item before "Other..."
+            let customIndex = locationPopup.numberOfItems
+            locationPopup.insertItem(withTitle: url.lastPathComponent, at: customIndex)
+            locationPopup.itemArray[customIndex].representedObject = DefaultNewTabLocation.custom
         }
+
+        // Always add "Other..." at the end
+        locationPopup.addItem(withTitle: DefaultNewTabLocation.custom.displayName)
+        locationPopup.lastItem?.representedObject = "Other" // Special marker for "Other..."
 
         // Select current location
         for (index, menuItem) in locationPopup.itemArray.enumerated() {
@@ -241,9 +248,8 @@ class SettingsWindowController: NSWindowController {
     }
 
     @objc private func newTabLocationChanged(_ sender: NSPopUpButton) {
-        guard let selected = sender.selectedItem?.representedObject as? DefaultNewTabLocation else { return }
-
-        if selected == .custom {
+        // Check if "Other..." was selected
+        if let selected = sender.selectedItem?.representedObject as? String, selected == "Other" {
             // Show open panel
             let panel = NSOpenPanel()
             panel.canChooseFiles = false
@@ -255,7 +261,7 @@ class SettingsWindowController: NSWindowController {
                 SettingsManager.shared.defaultNewTabLocation = .custom
                 SettingsManager.shared.customNewTabPath = url.path
 
-                // Check if custom item already exists
+                // Check if custom item already exists (before "Other...")
                 if let existingCustomItem = sender.itemArray.first(where: { ($0.representedObject as? DefaultNewTabLocation) == .custom }) {
                     // Update existing custom item
                     existingCustomItem.title = url.lastPathComponent
@@ -277,7 +283,7 @@ class SettingsWindowController: NSWindowController {
                     }
                 }
             }
-        } else {
+        } else if let selected = sender.selectedItem?.representedObject as? DefaultNewTabLocation {
             SettingsManager.shared.defaultNewTabLocation = selected
         }
     }
