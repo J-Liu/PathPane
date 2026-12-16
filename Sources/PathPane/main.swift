@@ -18,6 +18,11 @@ struct PathPaneApp {
 
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
+    
+    static var shared: AppDelegate {
+        NSApp.delegate as! AppDelegate
+    }
+    
     private var windowControllers: [MainWindowController] = []
     private var viewMenuDelegate: ViewMenuDelegate?
     private var settingsWindowController: SettingsWindowController?
@@ -68,12 +73,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification,
             object: windowController.window,
-            queue: nil
+            queue: .main
         ) { [weak self] notification in
-            if let window = notification.object as? NSWindow {
+            guard let window = notification.object as? NSWindow else { return }
+            Task { @MainActor in
                 self?.windowControllers.removeAll { $0.window == window }
             }
         }
+    }
+    
+    @objc func createWindow() {
+        createMainWindow()
     }
 
     // MARK: - Settings and About
