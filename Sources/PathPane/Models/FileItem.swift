@@ -5,14 +5,32 @@ import Foundation
 
 // MARK: - File Item Model
 
-struct FileItem {
+struct FileItem: Identifiable, Hashable {
+    let id: UUID
     let url: URL
     let name: String
     let isDirectory: Bool
     let isHidden: Bool
-    let fileSize: UInt64
-    let modificationDate: Date?
+    let size: UInt64
+    let modifiedDate: Date
+    let createdDate: Date
     let isSymlink: Bool
+    let kind: String
+    
+    // MARK: - Initialization
+    
+    init(url: URL, name: String, isDirectory: Bool, isHidden: Bool, size: UInt64, modifiedDate: Date, createdDate: Date, isSymlink: Bool, kind: String) {
+        self.id = UUID()
+        self.url = url
+        self.name = name
+        self.isDirectory = isDirectory
+        self.isHidden = isHidden
+        self.size = size
+        self.modifiedDate = modifiedDate
+        self.createdDate = createdDate
+        self.isSymlink = isSymlink
+        self.kind = kind
+    }
     
     // MARK: - Convenience Properties
     
@@ -24,5 +42,42 @@ struct FileItem {
     /// Whether the item is a package (directory that appears as a file)
     var isPackage: Bool {
         isDirectory && !url.pathExtension.isEmpty
+    }
+    
+    /// Formatted file size
+    var formattedSize: String {
+        if isDirectory {
+            return "--"
+        }
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useBytes, .useKB, .useMB, .useGB, .useTB]
+        formatter.countStyle = .file
+        return formatter.string(fromByteCount: Int64(size))
+    }
+    
+    /// Formatted modification date
+    var formattedModifiedDate: String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: modifiedDate)
+    }
+    
+    /// Formatted creation date
+    var formattedCreatedDate: String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: createdDate)
+    }
+    
+    // MARK: - Hashable
+    
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(url)
+    }
+    
+    static func == (lhs: FileItem, rhs: FileItem) -> Bool {
+        lhs.url == rhs.url
     }
 }
