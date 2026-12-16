@@ -2,6 +2,7 @@
 // Copyright © 2026 Jia Liu
 
 import AppKit
+import UniformTypeIdentifiers
 
 // MARK: - Drop Target View
 
@@ -10,21 +11,56 @@ protocol DropTargetViewDelegate: AnyObject {
     func dropTargetView(_ view: DropTargetView, performDragOperation sender: NSDraggingInfo) -> Bool
     func dropTargetView(_ view: DropTargetView, draggingEntered sender: NSDraggingInfo) -> NSDragOperation
     func dropTargetView(_ view: DropTargetView, draggingUpdated sender: NSDraggingInfo) -> NSDragOperation
+    func dropTargetView(_ view: DropTargetView, draggingExited sender: NSDraggingInfo?)
+}
+
+extension DropTargetViewDelegate {
+    func dropTargetView(_ view: DropTargetView, draggingExited sender: NSDraggingInfo?) {}
 }
 
 class DropTargetView: NSView {
 
     weak var delegate: DropTargetViewDelegate?
+    
+    // Whether this drop target is currently being targeted
+    private(set) var isTargeted: Bool = false {
+        didSet {
+            updateAppearance()
+        }
+    }
+    
+    // Whether to show highlight when targeted
+    var showHighlight: Bool = true
+    
+    // Highlight color
+    var highlightColor: NSColor = .controlAccentColor
+    
+    // Background color when not targeted
+    var normalBackgroundColor: NSColor? = NSColor.textBackgroundColor
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        setupView()
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
+        setupView()
+    }
+    
+    private func setupView() {
+        wantsLayer = true
+        if let bgColor = normalBackgroundColor {
+            layer?.backgroundColor = bgColor.cgColor
+        }
+    }
+
+    override var acceptsFirstResponder: Bool {
+        return true
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        isTargeted = true
         guard let delegate = delegate else { return [] }
         return delegate.dropTargetView(self, draggingEntered: sender)
     }
@@ -33,13 +69,231 @@ class DropTargetView: NSView {
         guard let delegate = delegate else { return [] }
         return delegate.dropTargetView(self, draggingUpdated: sender)
     }
+    
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        isTargeted = false
+        delegate?.dropTargetView(self, draggingExited: sender)
+    }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        isTargeted = false
         guard let delegate = delegate else { return false }
         return delegate.dropTargetView(self, performDragOperation: sender)
     }
 
     override func concludeDragOperation(_ sender: NSDraggingInfo?) {
-        // Clean up after drag operation
+        isTargeted = false
+    }
+    
+    // MARK: - Appearance
+    
+    private func updateAppearance() {
+        if showHighlight && isTargeted {
+            // Show highlight border
+            layer?.borderWidth = 2
+            layer?.borderColor = highlightColor.cgColor
+            layer?.backgroundColor = highlightColor.withAlphaComponent(0.1).cgColor
+        } else {
+            // Remove highlight
+            layer?.borderWidth = 0
+            layer?.borderColor = nil
+            if let bgColor = normalBackgroundColor {
+                layer?.backgroundColor = bgColor.cgColor
+            }
+        }
+    }
+}
+
+// MARK: - Folder Drop Target View
+
+/// A specialized drop target for folders in collection views
+class FolderDropTargetView: NSView {
+    
+    // MARK: - Properties
+    
+    var folderURL: URL?
+    weak var directoryState: DirectoryState?
+    
+    private(set) var isTargeted: Bool = false {
+        didSet {
+            updateAppearance()
+        }
+    }
+    
+    // MARK: - Initialization
+    
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setupView()
+    }
+    
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setupView()
+    }
+    
+    private func setupView() {
+        wantsLayer = true
+        registerForDraggedTypes([.fileURL])
+    }
+    
+    // MARK: - Drag and Drop
+    
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard folderURL != nil else { return [] }
+        isTargeted = true
+        return FileDragOperations.dragOperation(for: sender)
+    }
+    
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        return FileDragOperations.dragOperation(for: sender)
+    }
+    
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        isTargeted = false
+    }
+    
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        isTargeted = false
+        guard let folderURL = folderURL else { return false }
+        
+        let pasteboard = sender.draggingPasteboard
+        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
+            return false
+        }
+        
+        let isCopy = NSEvent.modifierFlags.contains(.option)
+        
+        var success = false
+        for sourceURL in urls {
+            let destURL = folderURL.appendingPathComponent(sourceURL.lastPathComponent)
+            let finalDestURL = uniqueURL(for: destURL)
+            
+            do {
+                if isCopy {
+                    try FileManager.default.copyItem(at: sourceURL, to: finalDestURL)
+                } else {
+                    try FileManager.default.moveItem(at: sourceURL, to: finalDestURL)
+                }
+                success = true
+            } catch {
+                print("Error dragging file: \(error)")
+            }
+        }
+        
+        directoryState?.reload()
+        return success
+    }
+    
+    // MARK: - Appearance
+    
+    private func updateAppearance() {
+        if isTargeted {
+            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+            layer?.borderWidth = 2
+            layer?.borderColor = NSColor.controlAccentColor.cgColor
+            layer?.cornerRadius = 5
+        } else {
+            layer?.backgroundColor = nil
+            layer?.borderWidth = 0
+            layer?.cornerRadius = 0
+        }
+    }
+    
+    // MARK: - Helpers
+    
+    private func uniqueURL(for url: URL) -> URL {
+        let directory = url.deletingLastPathComponent()
+        let fileName = url.deletingPathExtension().lastPathComponent
+        let fileExtension = url.pathExtension
+        
+        var newURL = url
+        var counter = 1
+        
+        while FileManager.default.fileExists(atPath: newURL.path) {
+            let newFileName = counter == 1 ? "\(fileName) copy" : "\(fileName) copy \(counter)"
+            newURL = directory.appendingPathComponent(newFileName).appendingPathExtension(fileExtension)
+            counter += 1
+        }
+        
+        return newURL
+    }
+}
+
+// MARK: - Background Drop Handler
+
+/// Handles drops on the background of a view (not on specific items)
+@MainActor
+class BackgroundDropHandler {
+    
+    private weak var view: NSView?
+    private weak var directoryState: DirectoryState?
+    
+    init(view: NSView, directoryState: DirectoryState) {
+        self.view = view
+        self.directoryState = directoryState
+        view.registerForDraggedTypes([.fileURL])
+    }
+    
+    func handleDragEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard directoryState?.currentURL != nil else { return [] }
+        return FileDragOperations.dragOperation(for: sender)
+    }
+    
+    func handleDragUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        return FileDragOperations.dragOperation(for: sender)
+    }
+    
+    func handleDragExited(_ sender: NSDraggingInfo?) {
+        // Nothing to do
+    }
+    
+    func handlePerformDrag(_ sender: NSDraggingInfo) -> Bool {
+        guard let directoryState = directoryState else { return false }
+        let destination = directoryState.currentURL
+        
+        let pasteboard = sender.draggingPasteboard
+        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
+            return false
+        }
+        
+        let isCopy = NSEvent.modifierFlags.contains(.option)
+        
+        var success = false
+        for sourceURL in urls {
+            let destURL = destination.appendingPathComponent(sourceURL.lastPathComponent)
+            let finalDestURL = uniqueURL(for: destURL)
+            
+            do {
+                if isCopy {
+                    try FileManager.default.copyItem(at: sourceURL, to: finalDestURL)
+                } else {
+                    try FileManager.default.moveItem(at: sourceURL, to: finalDestURL)
+                }
+                success = true
+            } catch {
+                print("Error dragging file to background: \(error)")
+            }
+        }
+        
+        directoryState.reload()
+        return success
+    }
+    
+    private func uniqueURL(for url: URL) -> URL {
+        let directory = url.deletingLastPathComponent()
+        let fileName = url.deletingPathExtension().lastPathComponent
+        let fileExtension = url.pathExtension
+        
+        var newURL = url
+        var counter = 1
+        
+        while FileManager.default.fileExists(atPath: newURL.path) {
+            let newFileName = counter == 1 ? "\(fileName) copy" : "\(fileName) copy \(counter)"
+            newURL = directory.appendingPathComponent(newFileName).appendingPathExtension(fileExtension)
+            counter += 1
+        }
+        
+        return newURL
     }
 }
