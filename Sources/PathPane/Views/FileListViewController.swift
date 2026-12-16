@@ -2,6 +2,7 @@
 // Copyright © 2026 Jia Liu
 
 import AppKit
+import Quartz
 import UniformTypeIdentifiers
 
 // MARK: - File List View Controller
@@ -16,8 +17,11 @@ class FileListViewController: NSViewController {
 
     var selectedItems: [FileItem] {
         let selectedRows = tableView.selectedRowIndexes
-        return selectedRows.compactMap { $0 < directoryState.items.count ? directoryState.items[$0] : nil }
+        return selectedRows.compactMap { $0 < directoryState.filteredItems.count ? directoryState.filteredItems[$0] : nil }
     }
+    
+    // Drop tracking
+    private var targetedRow: Int = -1
     
     // MARK: - UI Elements
     
@@ -68,12 +72,21 @@ class FileListViewController: NSViewController {
         let dropTargetView = DropTargetView()
         dropTargetView.delegate = self
         dropTargetView.wantsLayer = true
+        dropTargetView.showHighlight = false
         view = dropTargetView
 
         setupSubviews()
         setupConstraints()
         setupTrackingArea()
         loadInitialData()
+        
+        // Observe clipboard changes for cut appearance
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(clipboardDidChange),
+            name: FileClipboard.didChange,
+            object: nil
+        )
     }
     
     override func viewDidAppear() {
@@ -169,9 +182,35 @@ class FileListViewController: NSViewController {
         tableView.reloadData()
         updateStatusBar()
     }
+    
+    func startRenamingSelected() {
+        let selectedRow = tableView.selectedRow
+        guard selectedRow >= 0 && selectedRow < directoryState.filteredItems.count else { return }
+        
+        // Start editing the name column
+        tableView.editColumn(0, row: selectedRow, with: nil, select: true)
+    }
+    
+    func clearSelection() {
+        tableView.deselectAll(nil)
+    }
+    
+    func startRenamingFile(at url: URL) {
+        // Find the index for this URL
+        for (index, item) in directoryState.filteredItems.enumerated() {
+            if item.url == url {
+                tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+                tableView.scrollRowToVisible(index)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    self.tableView.editColumn(0, row: index, with: nil, select: true)
+                }
+                return
+            }
+        }
+    }
 
     private func updateStatusBar() {
-        let totalCount = directoryState.items.count
+        let totalCount = directoryState.filteredItems.count
         let selectedCount = tableView.selectedRowIndexes.count
 
         if selectedCount == 0 {
@@ -208,68 +247,164 @@ class FileListViewController: NSViewController {
         }
     }
     
+    // MARK: - Clipboard
+    
+    @objc private func clipboardDidChange() {
+        // Update cut appearance for visible rows
+        tableView.reloadData()
+    }
+
     // MARK: - Context Menu
     
     private func buildContextMenu() -> NSMenu {
         let menu = NSMenu()
         menu.delegate = self
+        menu.autoenablesItems = false
 
+        // Open
         menu.addItem(
             NSMenuItem(
                 title: "Open",
                 action: #selector(openSelectedItems),
-                keyEquivalent: "o"
+                keyEquivalent: ""
             )
         )
-        menu.items.last?.keyEquivalentModifierMask = .command
 
+        // Open With submenu
         let openWithItem = NSMenuItem(
             title: "Open With",
             action: nil,
             keyEquivalent: ""
         )
         openWithItem.submenu = NSMenu()
+        openWithItem.submenu?.autoenablesItems = false
         menu.addItem(openWithItem)
 
+        // Open in New Tab
+        menu.addItem(
+            NSMenuItem(
+                title: "Open in New Tab",
+                action: #selector(openInNewTab),
+                keyEquivalent: ""
+            )
+        )
+
+        // Quick Look
+        menu.addItem(
+            NSMenuItem(
+                title: "Quick Look",
+                action: #selector(quickLookSelectedItem),
+                keyEquivalent: ""
+            )
+        )
+
+        // Open Enclosing Folder
+        menu.addItem(
+            NSMenuItem(
+                title: "Open Enclosing Folder",
+                action: #selector(openEnclosingFolder),
+                keyEquivalent: ""
+            )
+        )
+
         menu.addItem(NSMenuItem.separator())
 
+        // Get Info
         menu.addItem(
             NSMenuItem(
-                title: "Cut",
-                action: #selector(cutSelectedItems),
-                keyEquivalent: "x"
+                title: "Get Info",
+                action: #selector(getInfoForSelectedItem),
+                keyEquivalent: ""
             )
         )
-        menu.items.last?.keyEquivalentModifierMask = .command
 
+        // Rename
         menu.addItem(
             NSMenuItem(
-                title: "Copy",
-                action: #selector(copySelectedItems),
-                keyEquivalent: "c"
-            )
-        )
-        menu.items.last?.keyEquivalentModifierMask = .command
-
-        menu.addItem(
-            NSMenuItem(
-                title: "Paste",
-                action: #selector(pasteItems),
-                keyEquivalent: "v"
-            )
-        )
-        menu.items.last?.keyEquivalentModifierMask = .command
-
-        menu.addItem(NSMenuItem.separator())
-
-        menu.addItem(
-            NSMenuItem(
-                title: "Rename",
+                title: "Rename…",
                 action: #selector(renameSelectedItem),
                 keyEquivalent: ""
             )
         )
 
+        // Compress
+        menu.addItem(
+            NSMenuItem(
+                title: "Compress",
+                action: #selector(compressSelectedItems),
+                keyEquivalent: ""
+            )
+        )
+
+        // Extract ZIP
+        menu.addItem(
+            NSMenuItem(
+                title: "Extract ZIP",
+                action: #selector(extractZip),
+                keyEquivalent: ""
+            )
+        )
+
+        // Duplicate
+        menu.addItem(
+            NSMenuItem(
+                title: "Duplicate",
+                action: #selector(duplicateSelectedItems),
+                keyEquivalent: ""
+            )
+        )
+
+        menu.addItem(NSMenuItem.separator())
+
+        // Cut
+        menu.addItem(
+            NSMenuItem(
+                title: "Cut",
+                action: #selector(cutSelectedItems),
+                keyEquivalent: ""
+            )
+        )
+
+        // Copy
+        menu.addItem(
+            NSMenuItem(
+                title: "Copy",
+                action: #selector(copySelectedItems),
+                keyEquivalent: ""
+            )
+        )
+
+        // Copy Path
+        menu.addItem(
+            NSMenuItem(
+                title: "Copy Path",
+                action: #selector(copyPath),
+                keyEquivalent: ""
+            )
+        )
+
+        // Tags submenu
+        let tagsItem = NSMenuItem(
+            title: "Tags",
+            action: nil,
+            keyEquivalent: ""
+        )
+        tagsItem.submenu = NSMenu()
+        tagsItem.submenu?.autoenablesItems = false
+        for (name, _) in SidebarTags.values {
+            let tagMenuItem = NSMenuItem(
+                title: name,
+                action: #selector(tagSelectedItems(_:)),
+                keyEquivalent: ""
+            )
+            tagMenuItem.target = self
+            tagsItem.submenu?.addItem(tagMenuItem)
+        }
+        menu.addItem(tagsItem)
+
+        menu.addItem(NSMenuItem.separator())
+
+        // Move to Trash
         menu.addItem(
             NSMenuItem(
                 title: "Move to Trash",
@@ -278,18 +413,169 @@ class FileListViewController: NSViewController {
             )
         )
 
-        menu.addItem(NSMenuItem.separator())
-
-        menu.addItem(
-            NSMenuItem(
-                title: "Get Info",
-                action: #selector(getInfoForSelectedItem),
-                keyEquivalent: "i"
-            )
-        )
-        menu.items.last?.keyEquivalentModifierMask = .command
-
         return menu
+    }
+
+    @objc private func openInNewTab() {
+        let selectedRow = tableView.selectedRow
+        guard selectedRow >= 0 && selectedRow < directoryState.filteredItems.count else { return }
+        let item = directoryState.filteredItems[selectedRow]
+        if item.isDirectory {
+            // TODO: Implement new tab functionality
+            directoryState.load(url: item.url) { [weak self] result in
+                DispatchQueue.main.async {
+                    self?.tableView.reloadData()
+                }
+            }
+        }
+    }
+
+    @objc private func quickLookSelectedItem() {
+        if view.window != nil {
+            updatePreviewURLs()
+            if QLPreviewPanel.shared().isVisible {
+                QLPreviewPanel.shared().reloadData()
+            } else {
+                QLPreviewPanel.shared().makeKeyAndOrderFront(nil)
+            }
+        }
+    }
+    
+    private func updatePreviewURLs() {
+        let selectedRows = tableView.selectedRowIndexes
+        previewURLs = selectedRows.compactMap { row in
+            guard row < directoryState.filteredItems.count else { return nil }
+            return directoryState.filteredItems[row].url
+        }
+    }
+    
+    private var previewURLs: [URL] = []
+
+    @objc private func openEnclosingFolder() {
+        let parentURL = directoryState.currentURL.deletingLastPathComponent()
+        directoryState.load(url: parentURL) { [weak self] result in
+            DispatchQueue.main.async {
+                self?.tableView.reloadData()
+            }
+        }
+    }
+
+    @objc private func compressSelectedItems() {
+        let selectedRows = tableView.selectedRowIndexes
+        guard !selectedRows.isEmpty else { return }
+        
+        var urls: [URL] = []
+        for row in selectedRows {
+            guard row < directoryState.filteredItems.count else { continue }
+            urls.append(directoryState.filteredItems[row].url)
+        }
+        
+        // Create zip file
+        let currentURL = directoryState.currentURL
+        let zipName = urls.count == 1
+            ? urls[0].lastPathComponent
+            : "Archive"
+        var zipURL = currentURL.appendingPathComponent(zipName + ".zip")
+        
+        // Handle name conflicts
+        var counter = 1
+        while FileManager.default.fileExists(atPath: zipURL.path) {
+            zipURL = currentURL.appendingPathComponent("\(zipName) \(counter).zip")
+            counter += 1
+        }
+        
+        // Use ditto to create zip
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent"]
+            + urls.map { $0.path }
+            + [zipURL.path]
+        
+        do {
+            try process.run()
+            process.waitUntilExit()
+            directoryState.reload()
+        } catch {
+            print("Error creating zip: \(error)")
+        }
+    }
+
+    @objc private func extractZip() {
+        let selectedRows = tableView.selectedRowIndexes
+        for row in selectedRows {
+            guard row < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[row]
+            guard item.fileExtension.lowercased() == "zip" else { continue }
+            
+            // Create extraction directory
+            let zipName = item.name.replacingOccurrences(of: ".zip", with: "", options: [.caseInsensitive, .anchored])
+            var destURL = directoryState.currentURL.appendingPathComponent(zipName)
+            
+            // Handle name conflicts
+            var counter = 1
+            while FileManager.default.fileExists(atPath: destURL.path) {
+                destURL = directoryState.currentURL.appendingPathComponent("\(zipName) \(counter)")
+                counter += 1
+            }
+            
+            // Use ditto to extract
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            process.arguments = ["-x", "-k", item.url.path, "-d", directoryState.currentURL.path]
+            
+            do {
+                try process.run()
+                process.waitUntilExit()
+                directoryState.reload()
+            } catch {
+                print("Error extracting zip: \(error)")
+            }
+        }
+    }
+
+    @objc private func duplicateSelectedItems() {
+        let selectedRows = tableView.selectedRowIndexes
+        for row in selectedRows {
+            guard row < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[row]
+            let destinationURL = uniqueURL(for: item.url)
+            do {
+                try FileManager.default.copyItem(at: item.url, to: destinationURL)
+            } catch {
+                print("Error duplicating \(item.url): \(error)")
+            }
+        }
+        directoryState.reload()
+        tableView.reloadData()
+    }
+
+    @objc private func copyPath() {
+        let selectedRows = tableView.selectedRowIndexes
+        guard let row = selectedRows.first, row < directoryState.filteredItems.count else { return }
+        let item = directoryState.filteredItems[row]
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(item.url.path, forType: .string)
+    }
+
+    @objc private func tagSelectedItems(_ sender: NSMenuItem) {
+        let tagName = sender.title
+        let selectedRows = tableView.selectedRowIndexes
+        
+        for row in selectedRows {
+            guard row < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[row]
+            
+            // Use xattr to set Finder tags
+            setFinderTag(url: item.url, tagName: tagName)
+        }
+        
+        directoryState.reload()
+    }
+    
+    private func setFinderTag(url: URL, tagName: String) {
+        // For now, just print the tag
+        print("Setting tag '\(tagName)' for \(url.path)")
     }
     
     @objc private func openSelectedItems() {
@@ -297,8 +583,8 @@ class FileListViewController: NSViewController {
         guard !selectedRows.isEmpty else { return }
         
         for row in selectedRows {
-            guard row < directoryState.items.count else { continue }
-            let item = directoryState.items[row]
+            guard row < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[row]
             
             if item.isDirectory {
                 directoryState.load(url: item.url) { [weak self] result in
@@ -314,88 +600,60 @@ class FileListViewController: NSViewController {
     }
     
     @objc private func cutSelectedItems() {
-        copySelectedItems()
-        // Mark as cut operation - will be handled in paste
-        UserDefaults.standard.set(true, forKey: "PathPane_IsCutOperation")
+        let selectedRows = tableView.selectedRowIndexes
+        var urls: [URL] = []
+        for row in selectedRows {
+            guard row < directoryState.filteredItems.count else { continue }
+            urls.append(directoryState.filteredItems[row].url)
+        }
+        FileClipboard.shared.write(urls, cut: true)
+        tableView.reloadData()
     }
     
     @objc private func copySelectedItems() {
         let selectedRows = tableView.selectedRowIndexes
-        guard !selectedRows.isEmpty else { return }
-        
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        
         var urls: [URL] = []
         for row in selectedRows {
-            guard row < directoryState.items.count else { continue }
-            urls.append(directoryState.items[row].url)
+            guard row < directoryState.filteredItems.count else { continue }
+            urls.append(directoryState.filteredItems[row].url)
         }
-        
-        pasteboard.writeObjects(urls as [NSURL])
-        UserDefaults.standard.set(false, forKey: "PathPane_IsCutOperation")
+        FileClipboard.shared.write(urls, cut: false)
     }
     
     @objc private func pasteItems() {
-        let pasteboard = NSPasteboard.general
-        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
-            return
-        }
-
-        let isCut = UserDefaults.standard.bool(forKey: "PathPane_IsCutOperation")
+        let clipboard = FileClipboard.shared
+        guard !clipboard.urls.isEmpty else { return }
+        
         let destinationDir = directoryState.currentURL
-
-        for sourceURL in urls {
-            var destinationURL = destinationDir.appendingPathComponent(sourceURL.lastPathComponent)
-
-            // Handle name conflicts
-            if FileManager.default.fileExists(atPath: destinationURL.path) {
-                destinationURL = uniqueURL(for: destinationURL)
-            }
-
-            do {
-                if isCut {
-                    try FileManager.default.moveItem(at: sourceURL, to: destinationURL)
-                } else {
-                    try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
-                }
-            } catch {
-                print("Error pasting \(sourceURL): \(error)")
-            }
+        clipboard.transfer(clipboard.urls, to: destinationDir, move: clipboard.isCut) { _ in
+            clipboard.finish(true, changeCount: clipboard.pasteboard.changeCount)
+            self.directoryState.reload()
+            self.tableView.reloadData()
         }
-
-        // Clear pasteboard after cut operation
-        if isCut {
-            pasteboard.clearContents()
-            UserDefaults.standard.set(false, forKey: "PathPane_IsCutOperation")
-        }
-
-        directoryState.reload()
-        tableView.reloadData()
     }
-
+    
     private func uniqueURL(for url: URL) -> URL {
         let directory = url.deletingLastPathComponent()
         let fileName = url.deletingPathExtension().lastPathComponent
         let fileExtension = url.pathExtension
-
+        
         var newURL = url
         var counter = 1
-
+        
         while FileManager.default.fileExists(atPath: newURL.path) {
             let newFileName = counter == 1 ? "\(fileName) copy" : "\(fileName) copy \(counter)"
             newURL = directory.appendingPathComponent(newFileName).appendingPathExtension(fileExtension)
             counter += 1
         }
-
+        
         return newURL
     }
 
     @objc private func renameSelectedItem() {
         let selectedRow = tableView.selectedRow
-        guard selectedRow >= 0, selectedRow < directoryState.items.count else { return }
+        guard selectedRow >= 0, selectedRow < directoryState.filteredItems.count else { return }
 
-        let item = directoryState.items[selectedRow]
+        let item = directoryState.filteredItems[selectedRow]
 
         let alert = NSAlert()
         alert.messageText = "Rename"
@@ -449,8 +707,8 @@ class FileListViewController: NSViewController {
         var errors: [String] = []
 
         for row in selectedRows {
-            guard row < directoryState.items.count else { continue }
-            let item = directoryState.items[row]
+            guard row < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[row]
 
             do {
                 var resultURL: NSURL?
@@ -474,21 +732,38 @@ class FileListViewController: NSViewController {
     
     @objc private func getInfoForSelectedItem() {
         let selectedRow = tableView.selectedRow
-        guard selectedRow >= 0, selectedRow < directoryState.items.count else { return }
+        guard selectedRow >= 0, selectedRow < directoryState.filteredItems.count else { return }
 
-        let item = directoryState.items[selectedRow]
+        let item = directoryState.filteredItems[selectedRow]
         let infoWindow = InfoWindowController(fileItem: item)
         infoWindow.showWindow(nil)
         infoWindow.window?.center()
     }
-    
+
+    @objc private func createNewFolder() {
+        let currentURL = directoryState.currentURL
+        var name = "untitled folder"
+        var counter = 1
+        while FileManager.default.fileExists(atPath: currentURL.appendingPathComponent(name).path) {
+            name = "untitled folder \(counter)"
+            counter += 1
+        }
+        let newFolderURL = currentURL.appendingPathComponent(name)
+        do {
+            try FileManager.default.createDirectory(at: newFolderURL, withIntermediateDirectories: false)
+            directoryState.reload()
+        } catch {
+            print("Failed to create folder: \(error)")
+        }
+    }
+
     // MARK: - Navigation
     
     private func openSelectedItem() {
         let selectedRow = tableView.selectedRow
-        guard selectedRow >= 0, selectedRow < directoryState.items.count else { return }
+        guard selectedRow >= 0 && selectedRow < directoryState.filteredItems.count else { return }
         
-        let item = directoryState.items[selectedRow]
+        let item = directoryState.filteredItems[selectedRow]
         
         if item.isDirectory {
             // Navigate into directory
@@ -539,16 +814,8 @@ extension FileListViewController {
     }
 
     @objc private func handleTableDoubleClick() {
-        let clickedRow = tableView.clickedRow
-        let selectedRow = tableView.selectedRow
-
-        // If clicked on already selected row, start editing
-        if clickedRow >= 0 && clickedRow == selectedRow {
-            tableView.editColumn(0, row: clickedRow, with: nil, select: true)
-        } else {
-            // Otherwise open the item
-            openSelectedItem()
-        }
+        // Double-click always opens the item
+        openSelectedItem()
     }
     
     override func mouseMoved(with event: NSEvent) {
@@ -559,7 +826,7 @@ extension FileListViewController {
         let row = tableView.row(at: point)
         
         // Select row if valid
-        if row >= 0 && row < directoryState.items.count {
+        if row >= 0 && row < directoryState.filteredItems.count {
             tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         }
     }
@@ -570,12 +837,12 @@ extension FileListViewController {
 extension FileListViewController: NSTableViewDataSource {
 
     func numberOfRows(in tableView: NSTableView) -> Int {
-        directoryState.items.count
+        directoryState.filteredItems.count
     }
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        guard row >= 0 && row < directoryState.items.count else { return nil }
-        let item = directoryState.items[row]
+        guard row >= 0 && row < directoryState.filteredItems.count else { return nil }
+        let item = directoryState.filteredItems[row]
         return item.url as NSURL
     }
 }
@@ -597,7 +864,7 @@ extension FileListViewController: NSTableViewDelegate {
         // If open behavior is single click, open the selected item
         if settings.openBehavior == .singleClick {
             let selectedRow = tableView.selectedRow
-            if selectedRow >= 0 && selectedRow < directoryState.items.count {
+            if selectedRow >= 0 && selectedRow < directoryState.filteredItems.count {
                 openSelectedItem()
             }
         }
@@ -613,10 +880,10 @@ extension FileListViewController: NSTableViewDelegate {
     }
 
     func tableView(_ tableView: NSTableView, setObjectValue object: Any?, for tableColumn: NSTableColumn?, row: Int) {
-        guard row >= 0 && row < directoryState.items.count else { return }
+        guard row >= 0 && row < directoryState.filteredItems.count else { return }
         guard let newName = object as? String else { return }
 
-        let item = directoryState.items[row]
+        let item = directoryState.filteredItems[row]
 
         // Validate name
         let trimmedName = newName.trimmingCharacters(in: .whitespaces)
@@ -653,8 +920,8 @@ extension FileListViewController: NSTableViewDelegate {
     }
     
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard row < directoryState.items.count else { return nil }
-        let item = directoryState.items[row]
+        guard row < directoryState.filteredItems.count else { return nil }
+        let item = directoryState.filteredItems[row]
         
         // Determine which column
         if tableColumn == nameColumn {
@@ -710,6 +977,10 @@ extension FileListViewController: NSTableViewDelegate {
         cell?.imageView?.image = NSWorkspace.shared.icon(forFile: item.url.path)
         cell?.imageView?.image?.size = NSSize(width: 16, height: 16)
         
+        // Apply cut appearance
+        let opacity = FileClipboard.shared.opacity(for: item.url.path)
+        cell?.layer?.opacity = Float(opacity)
+        
         return cell
     }
     
@@ -745,7 +1016,7 @@ extension FileListViewController: NSTableViewDelegate {
             let formatter = ByteCountFormatter()
             formatter.allowedUnits = [.useBytes, .useKB, .useMB, .useGB]
             formatter.countStyle = .file
-            cell?.textField?.stringValue = formatter.string(fromByteCount: Int64(item.fileSize))
+            cell?.textField?.stringValue = formatter.string(fromByteCount: Int64(item.size))
         }
         
         return cell
@@ -776,7 +1047,8 @@ extension FileListViewController: NSTableViewDelegate {
         }
         
         // Format date
-        if let date = item.modificationDate {
+        let date = item.modifiedDate
+        if date != Date.distantPast {
             let formatter = DateFormatter()
             formatter.dateStyle = .medium
             formatter.timeStyle = .short
@@ -831,17 +1103,11 @@ extension FileListViewController: NSTableViewDelegate {
 extension FileListViewController: DropTargetViewDelegate {
 
     func dropTargetView(_ view: DropTargetView, draggingEntered sender: NSDraggingInfo) -> NSDragOperation {
-        if sender.draggingSourceOperationMask.contains(.copy) || sender.draggingSourceOperationMask.contains(.move) {
-            return .copy
-        }
-        return []
+        return FileDragOperations.dragOperation(for: sender)
     }
 
     func dropTargetView(_ view: DropTargetView, draggingUpdated sender: NSDraggingInfo) -> NSDragOperation {
-        if sender.draggingSourceOperationMask.contains(.copy) || sender.draggingSourceOperationMask.contains(.move) {
-            return .copy
-        }
-        return []
+        return FileDragOperations.dragOperation(for: sender)
     }
 
     func dropTargetView(_ view: DropTargetView, performDragOperation sender: NSDraggingInfo) -> Bool {
@@ -850,8 +1116,7 @@ extension FileListViewController: DropTargetViewDelegate {
             return false
         }
 
-        let isCopy = !sender.draggingSourceOperationMask.contains(.move) ||
-                     sender.draggingSourceOperationMask.contains(.copy)
+        let isCopy = NSEvent.modifierFlags.contains(.option)
 
         let destinationDir = directoryState.currentURL
 
@@ -870,7 +1135,7 @@ extension FileListViewController: DropTargetViewDelegate {
                     try FileManager.default.moveItem(at: sourceURL, to: destinationURL)
                 }
             } catch {
-                print("Error dragging \(sourceURL): \(error)")
+                print("Error pasting \(sourceURL): \(error)")
             }
         }
 
@@ -888,6 +1153,9 @@ extension FileListViewController: NSMenuDelegate {
         let selectedRows = tableView.selectedRowIndexes
         let hasSelection = !selectedRows.isEmpty
         let hasSingleSelection = selectedRows.count == 1
+        let selectedItems = selectedRows.compactMap { $0 < directoryState.filteredItems.count ? directoryState.filteredItems[$0] : nil }
+        let hasFolder = selectedItems.contains { $0.isDirectory }
+        let hasZip = selectedItems.contains { $0.fileExtension.lowercased() == "zip" }
         
         // Update menu items based on selection
         for item in menu.items {
@@ -895,26 +1163,37 @@ extension FileListViewController: NSMenuDelegate {
             case "Open":
                 item.isEnabled = hasSelection
             case "Open With":
-                item.isEnabled = hasSingleSelection && !selectedRows.contains(where: { $0 < directoryState.items.count && directoryState.items[$0].isDirectory })
+                item.isEnabled = hasSingleSelection && !hasFolder
                 // Build "Open With" submenu if single file selected
                 if item.isEnabled, let submenu = item.submenu {
                     submenu.removeAllItems()
-                    if let row = selectedRows.first, row < directoryState.items.count {
-                        let fileItem = directoryState.items[row]
+                    if let row = selectedRows.first, row < directoryState.filteredItems.count {
+                        let fileItem = directoryState.filteredItems[row]
                         buildOpenWithMenu(for: fileItem, in: submenu)
                     }
                 }
-            case "Cut", "Copy":
+            case "Open in New Tab":
+                item.isEnabled = hasSingleSelection && hasFolder
+            case "Quick Look":
                 item.isEnabled = hasSelection
-            case "Paste":
-                let pasteboard = NSPasteboard.general
-                item.isEnabled = pasteboard.canReadItem(withDataConformingToTypes: [NSPasteboard.PasteboardType.fileURL.rawValue])
-            case "Rename":
-                item.isEnabled = hasSingleSelection
+            case "Open Enclosing Folder":
+                item.isEnabled = true
+            case "Get Info":
+                item.isEnabled = hasSelection
+            case "Rename…":
+                item.isEnabled = hasSelection
+            case "Compress":
+                item.isEnabled = hasSelection
+            case "Extract ZIP":
+                item.isEnabled = hasZip
+            case "Duplicate":
+                item.isEnabled = hasSelection
+            case "Cut", "Copy", "Copy Path":
+                item.isEnabled = hasSelection
+            case "Tags":
+                item.isEnabled = hasSelection
             case "Move to Trash":
                 item.isEnabled = hasSelection
-            case "Get Info":
-                item.isEnabled = hasSingleSelection
             default:
                 break
             }
@@ -928,9 +1207,9 @@ extension FileListViewController: NSMenuDelegate {
         let urls = NSWorkspace.shared.urlsForApplications(toOpen: item.url)
         
         if urls.isEmpty {
-            let item = NSMenuItem(title: "No Applications Available", action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            menu.addItem(item)
+            let menuItem = NSMenuItem(title: "No Applications Available", action: nil, keyEquivalent: "")
+            menuItem.isEnabled = false
+            menu.addItem(menuItem)
         } else {
             for appURL in urls {
                 let appName = appURL.deletingLastPathComponent().lastPathComponent
@@ -943,6 +1222,15 @@ extension FileListViewController: NSMenuDelegate {
                 menu.addItem(menuItem)
             }
         }
+        
+        menu.addItem(NSMenuItem.separator())
+        let otherItem = NSMenuItem(
+            title: "Other…",
+            action: #selector(chooseApplication(_:)),
+            keyEquivalent: ""
+        )
+        otherItem.representedObject = item.url
+        menu.addItem(otherItem)
     }
     
     @objc private func openWithApplication(_ sender: NSMenuItem) {
@@ -950,9 +1238,23 @@ extension FileListViewController: NSMenuDelegate {
         
         let selectedRows = tableView.selectedRowIndexes
         for row in selectedRows {
-            guard row < directoryState.items.count else { continue }
-            let item = directoryState.items[row]
+            guard row < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[row]
             NSWorkspace.shared.open([item.url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
+    @objc private func chooseApplication(_ sender: NSMenuItem) {
+        guard let fileURL = sender.representedObject as? URL else { return }
+        let openPanel = NSOpenPanel()
+        openPanel.title = "Choose Application"
+        openPanel.message = "Choose an application to open the selected file."
+        openPanel.allowedContentTypes = [.application]
+        openPanel.directoryURL = URL(fileURLWithPath: "/Applications")
+        openPanel.allowsOtherFileTypes = true
+        
+        if openPanel.runModal() == .OK, let appURL = openPanel.url {
+            NSWorkspace.shared.open([fileURL], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
         }
     }
 }
