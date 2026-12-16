@@ -2,6 +2,7 @@
 // Copyright © 2026 Jia Liu
 
 import AppKit
+import Quartz
 @preconcurrency import QuickLookThumbnailing
 
 // MARK: - Thumbnail Grid View Controller
@@ -14,6 +15,20 @@ class ThumbnailGridViewController: NSViewController {
     let directoryState: DirectoryState
     private let settings = SettingsManager.shared
     private var thumbnailRequests: [URL: QLThumbnailGenerator.Request] = [:]
+    
+    var iconSize: Double = 96 {
+        didSet {
+            updateLayout()
+        }
+    }
+    
+    var selectedItems: [FileItem]? {
+        let selectedIndexPaths = collectionView.selectionIndexPaths
+        return selectedIndexPaths.compactMap { indexPath in
+            guard indexPath.item < directoryState.filteredItems.count else { return nil }
+            return directoryState.filteredItems[indexPath.item]
+        }
+    }
     
     // MARK: - UI Elements
     
@@ -28,10 +43,10 @@ class ThumbnailGridViewController: NSViewController {
     private lazy var collectionView: NSCollectionView = {
         let layout = NSCollectionViewFlowLayout()
         layout.scrollDirection = .vertical
-        layout.itemSize = NSSize(width: 160, height: 140)
-        layout.minimumInteritemSpacing = 16
-        layout.minimumLineSpacing = 16
-        layout.sectionInset = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        layout.itemSize = NSSize(width: 120, height: 130)
+        layout.minimumInteritemSpacing = 14
+        layout.minimumLineSpacing = 18
+        layout.sectionInset = NSEdgeInsets(top: 18, left: 18, bottom: 18, right: 18)
 
         let collectionView = NSCollectionView()
         collectionView.collectionViewLayout = layout
@@ -59,11 +74,25 @@ class ThumbnailGridViewController: NSViewController {
         dropTargetView.delegate = self
         dropTargetView.wantsLayer = true
         dropTargetView.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
+        dropTargetView.showHighlight = false
         view = dropTargetView
 
         setupSubviews()
         setupConstraints()
         loadInitialData()
+        
+        // Observe clipboard changes for cut appearance
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(clipboardDidChange),
+            name: FileClipboard.didChange,
+            object: nil
+        )
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        view.window?.makeFirstResponder(view)
     }
     
     deinit {
@@ -96,28 +125,12 @@ class ThumbnailGridViewController: NSViewController {
         let doubleClickGesture = NSClickGestureRecognizer(target: self, action: #selector(handleDoubleClick(_:)))
         doubleClickGesture.numberOfClicksRequired = 2
         collectionView.addGestureRecognizer(doubleClickGesture)
-
-        // Add single-click gesture for editing selected item
-        let singleClickGesture = NSClickGestureRecognizer(target: self, action: #selector(handleSingleClick(_:)))
-        singleClickGesture.numberOfClicksRequired = 1
-        collectionView.addGestureRecognizer(singleClickGesture)
     }
 
     @objc private func handleDoubleClick(_ gesture: NSClickGestureRecognizer) {
         let point = gesture.location(in: collectionView)
         guard let indexPath = collectionView.indexPathForItem(at: point) else { return }
         openSelectedItem(at: indexPath.item)
-    }
-
-    @objc private func handleSingleClick(_ gesture: NSClickGestureRecognizer) {
-        let point = gesture.location(in: collectionView)
-        guard let indexPath = collectionView.indexPathForItem(at: point),
-              let item = collectionView.item(at: indexPath) as? ThumbnailGridItem else { return }
-
-        // If clicked on already selected item, start editing
-        if collectionView.selectionIndexPaths.contains(indexPath) {
-            item.startEditing()
-        }
     }
     
     private func setupConstraints() {
@@ -139,69 +152,210 @@ class ThumbnailGridViewController: NSViewController {
         cancelAllThumbnailRequests()
         collectionView.reloadData()
     }
+    
+    func updateLayout() {
+        if let layout = collectionView.collectionViewLayout as? NSCollectionViewFlowLayout {
+            let itemSize = iconSize + 24
+            layout.itemSize = NSSize(width: itemSize, height: itemSize + 34)
+            layout.invalidateLayout()
+        }
+        for item in collectionView.visibleItems() {
+            if let thumbnailItem = item as? ThumbnailGridItem {
+                thumbnailItem.updateThumbnailSize(iconSize)
+            }
+        }
+    }
+    
+    func startRenamingSelected() {
+        let selectedIndexPaths = collectionView.selectionIndexPaths
+        guard let indexPath = selectedIndexPaths.first else { return }
+        if let item = collectionView.item(at: indexPath) as? ThumbnailGridItem {
+            item.startEditing()
+        }
+    }
+    
+    func clearSelection() {
+        collectionView.deselectAll(nil)
+    }
+    
+    func startRenamingFile(at url: URL) {
+        // Find the index for this URL
+        for (index, item) in directoryState.filteredItems.enumerated() {
+            if item.url == url {
+                let indexPath = IndexPath(item: index, section: 0)
+                collectionView.selectItems(at: [indexPath], scrollPosition: .centeredVertically)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    if let item = self.collectionView.item(at: indexPath) as? ThumbnailGridItem {
+                        item.startEditing()
+                    }
+                }
+                return
+            }
+        }
+    }
+    
+    // MARK: - Clipboard
+    
+    @objc private func clipboardDidChange() {
+        // Update cut appearance for visible items
+        for item in collectionView.visibleItems() {
+            if let thumbnailItem = item as? ThumbnailGridItem {
+                thumbnailItem.updateCutAppearance()
+            }
+        }
+    }
 
     // MARK: - Context Menu
 
     private func buildContextMenu() -> NSMenu {
         let menu = NSMenu()
         menu.delegate = self
+        menu.autoenablesItems = false
 
+        // Open
         menu.addItem(
             NSMenuItem(
                 title: "Open",
                 action: #selector(openSelectedItems),
-                keyEquivalent: "o"
+                keyEquivalent: ""
             )
         )
-        menu.items.last?.keyEquivalentModifierMask = .command
 
+        // Open With submenu
         let openWithItem = NSMenuItem(
             title: "Open With",
             action: nil,
             keyEquivalent: ""
         )
         openWithItem.submenu = NSMenu()
+        openWithItem.submenu?.autoenablesItems = false
         menu.addItem(openWithItem)
 
+        // Open in New Tab
+        menu.addItem(
+            NSMenuItem(
+                title: "Open in New Tab",
+                action: #selector(openInNewTab),
+                keyEquivalent: ""
+            )
+        )
+
+        // Quick Look
+        menu.addItem(
+            NSMenuItem(
+                title: "Quick Look",
+                action: #selector(quickLookSelectedItem),
+                keyEquivalent: ""
+            )
+        )
+
+        // Open Enclosing Folder
+        menu.addItem(
+            NSMenuItem(
+                title: "Open Enclosing Folder",
+                action: #selector(openEnclosingFolder),
+                keyEquivalent: ""
+            )
+        )
+
         menu.addItem(NSMenuItem.separator())
 
+        // Get Info
         menu.addItem(
             NSMenuItem(
-                title: "Cut",
-                action: #selector(cutSelectedItems),
-                keyEquivalent: "x"
+                title: "Get Info",
+                action: #selector(getInfoForSelectedItem),
+                keyEquivalent: ""
             )
         )
-        menu.items.last?.keyEquivalentModifierMask = .command
 
+        // Rename
         menu.addItem(
             NSMenuItem(
-                title: "Copy",
-                action: #selector(copySelectedItems),
-                keyEquivalent: "c"
-            )
-        )
-        menu.items.last?.keyEquivalentModifierMask = .command
-
-        menu.addItem(
-            NSMenuItem(
-                title: "Paste",
-                action: #selector(pasteItems),
-                keyEquivalent: "v"
-            )
-        )
-        menu.items.last?.keyEquivalentModifierMask = .command
-
-        menu.addItem(NSMenuItem.separator())
-
-        menu.addItem(
-            NSMenuItem(
-                title: "Rename",
+                title: "Rename…",
                 action: #selector(renameSelectedItem),
                 keyEquivalent: ""
             )
         )
 
+        // Compress
+        menu.addItem(
+            NSMenuItem(
+                title: "Compress",
+                action: #selector(compressSelectedItems),
+                keyEquivalent: ""
+            )
+        )
+
+        // Extract ZIP
+        menu.addItem(
+            NSMenuItem(
+                title: "Extract ZIP",
+                action: #selector(extractZip),
+                keyEquivalent: ""
+            )
+        )
+
+        // Duplicate
+        menu.addItem(
+            NSMenuItem(
+                title: "Duplicate",
+                action: #selector(duplicateSelectedItems),
+                keyEquivalent: ""
+            )
+        )
+
+        menu.addItem(NSMenuItem.separator())
+
+        // Cut
+        menu.addItem(
+            NSMenuItem(
+                title: "Cut",
+                action: #selector(cutSelectedItems),
+                keyEquivalent: ""
+            )
+        )
+
+        // Copy
+        menu.addItem(
+            NSMenuItem(
+                title: "Copy",
+                action: #selector(copySelectedItems),
+                keyEquivalent: ""
+            )
+        )
+
+        // Copy Path
+        menu.addItem(
+            NSMenuItem(
+                title: "Copy Path",
+                action: #selector(copyPath),
+                keyEquivalent: ""
+            )
+        )
+
+        // Tags submenu
+        let tagsItem = NSMenuItem(
+            title: "Tags",
+            action: nil,
+            keyEquivalent: ""
+        )
+        tagsItem.submenu = NSMenu()
+        tagsItem.submenu?.autoenablesItems = false
+        for (name, _) in SidebarTags.values {
+            let tagMenuItem = NSMenuItem(
+                title: name,
+                action: #selector(tagSelectedItems(_:)),
+                keyEquivalent: ""
+            )
+            tagMenuItem.target = self
+            tagsItem.submenu?.addItem(tagMenuItem)
+        }
+        menu.addItem(tagsItem)
+
+        menu.addItem(NSMenuItem.separator())
+
+        // Move to Trash
         menu.addItem(
             NSMenuItem(
                 title: "Move to Trash",
@@ -210,18 +364,186 @@ class ThumbnailGridViewController: NSViewController {
             )
         )
 
-        menu.addItem(NSMenuItem.separator())
-
-        menu.addItem(
-            NSMenuItem(
-                title: "Get Info",
-                action: #selector(getInfoForSelectedItem),
-                keyEquivalent: "i"
-            )
-        )
-        menu.items.last?.keyEquivalentModifierMask = .command
-
         return menu
+    }
+
+    @objc private func openInNewTab() {
+        guard let selectedIndexPaths = collectionView.selectionIndexPaths.first,
+              selectedIndexPaths.item < directoryState.filteredItems.count else { return }
+        let item = directoryState.filteredItems[selectedIndexPaths.item]
+        if item.isDirectory {
+            // TODO: Implement new tab functionality
+            directoryState.load(url: item.url) { [weak self] result in
+                Task { @MainActor in
+                    self?.collectionView.reloadData()
+                }
+            }
+        }
+    }
+
+    @objc private func quickLookSelectedItem() {
+        // Use Quick Look
+        if view.window != nil {
+            updatePreviewURLs()
+            if QLPreviewPanel.shared().isVisible {
+                QLPreviewPanel.shared().reloadData()
+            } else {
+                QLPreviewPanel.shared().makeKeyAndOrderFront(nil)
+            }
+        }
+    }
+    
+    private func updatePreviewURLs() {
+        let selectedIndexPaths = collectionView.selectionIndexPaths
+        previewURLs = selectedIndexPaths.compactMap { indexPath in
+            guard indexPath.item < directoryState.filteredItems.count else { return nil }
+            return directoryState.filteredItems[indexPath.item].url
+        }
+    }
+    
+    private var previewURLs: [URL] = []
+
+    @objc private func openEnclosingFolder() {
+        let parentURL = directoryState.currentURL.deletingLastPathComponent()
+        directoryState.load(url: parentURL) { [weak self] result in
+            Task { @MainActor in
+                self?.collectionView.reloadData()
+            }
+        }
+    }
+
+    @objc private func compressSelectedItems() {
+        let selectedIndexPaths = collectionView.selectionIndexPaths
+        guard !selectedIndexPaths.isEmpty else { return }
+        
+        var urls: [URL] = []
+        for indexPath in selectedIndexPaths {
+            guard indexPath.item < directoryState.filteredItems.count else { continue }
+            urls.append(directoryState.filteredItems[indexPath.item].url)
+        }
+        
+        // Create zip file
+        let currentURL = directoryState.currentURL
+        let zipName = urls.count == 1
+            ? urls[0].lastPathComponent
+            : "Archive"
+        var zipURL = currentURL.appendingPathComponent(zipName + ".zip")
+        
+        // Handle name conflicts
+        var counter = 1
+        while FileManager.default.fileExists(atPath: zipURL.path) {
+            zipURL = currentURL.appendingPathComponent("\(zipName) \(counter).zip")
+            counter += 1
+        }
+        
+        // Use ditto to create zip
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent"]
+            + urls.map { $0.path }
+            + [zipURL.path]
+        
+        do {
+            try process.run()
+            process.waitUntilExit()
+            directoryState.reload()
+        } catch {
+            print("Error creating zip: \(error)")
+        }
+    }
+
+    @objc private func extractZip() {
+        guard let selectedIndexPaths = collectionView.selectionIndexPaths.first,
+              selectedIndexPaths.item < directoryState.filteredItems.count else { return }
+        let item = directoryState.filteredItems[selectedIndexPaths.item]
+        guard item.fileExtension.lowercased() == "zip" else { return }
+        
+        // Create extraction directory
+        let zipName = item.name.replacingOccurrences(of: ".zip", with: "", options: [.caseInsensitive, .anchored])
+        var destURL = directoryState.currentURL.appendingPathComponent(zipName)
+        
+        // Handle name conflicts
+        var counter = 1
+        while FileManager.default.fileExists(atPath: destURL.path) {
+            destURL = directoryState.currentURL.appendingPathComponent("\(zipName) \(counter)")
+            counter += 1
+        }
+        
+        // Use ditto to extract
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments = ["-x", "-k", item.url.path, "-d", directoryState.currentURL.path]
+        
+        do {
+            try process.run()
+            process.waitUntilExit()
+            directoryState.reload()
+        } catch {
+            print("Error extracting zip: \(error)")
+        }
+    }
+
+    @objc private func duplicateSelectedItems() {
+        let selectedIndexPaths = collectionView.selectionIndexPaths
+        for indexPath in selectedIndexPaths {
+            guard indexPath.item < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[indexPath.item]
+            let destinationURL = uniqueURL(for: item.url)
+            do {
+                try FileManager.default.copyItem(at: item.url, to: destinationURL)
+            } catch {
+                print("Error duplicating \(item.url): \(error)")
+            }
+        }
+        directoryState.reload()
+        collectionView.reloadData()
+    }
+
+    @objc private func copyPath() {
+        let selectedIndexPaths = collectionView.selectionIndexPaths
+        guard let indexPath = selectedIndexPaths.first,
+              indexPath.item < directoryState.filteredItems.count else { return }
+        let item = directoryState.filteredItems[indexPath.item]
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(item.url.path, forType: .string)
+    }
+
+    @objc private func tagSelectedItems(_ sender: NSMenuItem) {
+        let tagName = sender.title
+        let selectedIndexPaths = collectionView.selectionIndexPaths
+        
+        for indexPath in selectedIndexPaths {
+            guard indexPath.item < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[indexPath.item]
+            
+            // Use xattr to set Finder tags
+            setFinderTag(url: item.url, tagName: tagName)
+        }
+        
+        directoryState.reload()
+    }
+    
+    private func setFinderTag(url: URL, tagName: String) {
+        // For now, just print the tag
+        print("Setting tag '\(tagName)' for \(url.path)")
+    }
+
+    @objc private func createNewFolder() {
+        let currentURL = directoryState.currentURL
+        var name = "untitled folder"
+        var counter = 1
+        while FileManager.default.fileExists(atPath: currentURL.appendingPathComponent(name).path) {
+            name = "untitled folder \(counter)"
+            counter += 1
+        }
+        let newFolderURL = currentURL.appendingPathComponent(name)
+        do {
+            try FileManager.default.createDirectory(at: newFolderURL, withIntermediateDirectories: false)
+            directoryState.reload()
+        } catch {
+            print("Failed to create folder: \(error)")
+        }
     }
 
     @objc private func openSelectedItems() {
@@ -229,8 +551,8 @@ class ThumbnailGridViewController: NSViewController {
         guard !selectedIndexPaths.isEmpty else { return }
 
         for indexPath in selectedIndexPaths {
-            guard indexPath.item < directoryState.items.count else { continue }
-            let item = directoryState.items[indexPath.item]
+            guard indexPath.item < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[indexPath.item]
 
             if item.isDirectory {
                 directoryState.load(url: item.url) { [weak self] result in
@@ -246,8 +568,8 @@ class ThumbnailGridViewController: NSViewController {
     }
 
     private func openSelectedItem(at index: Int) {
-        guard index >= 0 && index < directoryState.items.count else { return }
-        let item = directoryState.items[index]
+        guard index >= 0 && index < directoryState.filteredItems.count else { return }
+        let item = directoryState.filteredItems[index]
 
         if item.isDirectory {
             directoryState.load(url: item.url) { [weak self] result in
@@ -261,62 +583,36 @@ class ThumbnailGridViewController: NSViewController {
     }
 
     @objc private func cutSelectedItems() {
-        copySelectedItems()
-        UserDefaults.standard.set(true, forKey: "PathPane_IsCutOperation")
+        let selectedIndexPaths = collectionView.selectionIndexPaths
+        var urls: [URL] = []
+        for indexPath in selectedIndexPaths {
+            guard indexPath.item < directoryState.filteredItems.count else { continue }
+            urls.append(directoryState.filteredItems[indexPath.item].url)
+        }
+        FileClipboard.shared.write(urls, cut: true)
+        collectionView.reloadData()
     }
 
     @objc private func copySelectedItems() {
         let selectedIndexPaths = collectionView.selectionIndexPaths
-        guard !selectedIndexPaths.isEmpty else { return }
-
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-
         var urls: [URL] = []
         for indexPath in selectedIndexPaths {
-            guard indexPath.item < directoryState.items.count else { continue }
-            urls.append(directoryState.items[indexPath.item].url)
+            guard indexPath.item < directoryState.filteredItems.count else { continue }
+            urls.append(directoryState.filteredItems[indexPath.item].url)
         }
-
-        pasteboard.writeObjects(urls as [NSURL])
-        UserDefaults.standard.set(false, forKey: "PathPane_IsCutOperation")
+        FileClipboard.shared.write(urls, cut: false)
     }
 
     @objc private func pasteItems() {
-        let pasteboard = NSPasteboard.general
-        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
-            return
-        }
-
-        let isCut = UserDefaults.standard.bool(forKey: "PathPane_IsCutOperation")
+        let clipboard = FileClipboard.shared
+        guard !clipboard.urls.isEmpty else { return }
+        
         let destinationDir = directoryState.currentURL
-
-        for sourceURL in urls {
-            var destinationURL = destinationDir.appendingPathComponent(sourceURL.lastPathComponent)
-
-            // Handle name conflicts
-            if FileManager.default.fileExists(atPath: destinationURL.path) {
-                destinationURL = uniqueURL(for: destinationURL)
-            }
-
-            do {
-                if isCut {
-                    try FileManager.default.moveItem(at: sourceURL, to: destinationURL)
-                } else {
-                    try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
-                }
-            } catch {
-                print("Error pasting \(sourceURL): \(error)")
-            }
+        clipboard.transfer(clipboard.urls, to: destinationDir, move: clipboard.isCut) { _ in
+            clipboard.finish(true, changeCount: clipboard.pasteboard.changeCount)
+            self.directoryState.reload()
+            self.collectionView.reloadData()
         }
-
-        if isCut {
-            pasteboard.clearContents()
-            UserDefaults.standard.set(false, forKey: "PathPane_IsCutOperation")
-        }
-
-        directoryState.reload()
-        collectionView.reloadData()
     }
 
     private func uniqueURL(for url: URL) -> URL {
@@ -338,9 +634,9 @@ class ThumbnailGridViewController: NSViewController {
 
     @objc private func renameSelectedItem() {
         let selectedIndexPaths = collectionView.selectionIndexPaths
-        guard let indexPath = selectedIndexPaths.first, indexPath.item < directoryState.items.count else { return }
+        guard let indexPath = selectedIndexPaths.first, indexPath.item < directoryState.filteredItems.count else { return }
 
-        let item = directoryState.items[indexPath.item]
+        let item = directoryState.filteredItems[indexPath.item]
 
         let alert = NSAlert()
         alert.messageText = "Rename"
@@ -394,8 +690,8 @@ class ThumbnailGridViewController: NSViewController {
         var errors: [String] = []
 
         for indexPath in selectedIndexPaths {
-            guard indexPath.item < directoryState.items.count else { continue }
-            let item = directoryState.items[indexPath.item]
+            guard indexPath.item < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[indexPath.item]
 
             do {
                 var resultURL: NSURL?
@@ -419,9 +715,9 @@ class ThumbnailGridViewController: NSViewController {
 
     @objc private func getInfoForSelectedItem() {
         let selectedIndexPaths = collectionView.selectionIndexPaths
-        guard let indexPath = selectedIndexPaths.first, indexPath.item < directoryState.items.count else { return }
+        guard let indexPath = selectedIndexPaths.first, indexPath.item < directoryState.filteredItems.count else { return }
 
-        let item = directoryState.items[indexPath.item]
+        let item = directoryState.filteredItems[indexPath.item]
         let infoWindow = InfoWindowController(fileItem: item)
         infoWindow.showWindow(nil)
         infoWindow.window?.center()
@@ -465,7 +761,7 @@ class ThumbnailGridViewController: NSViewController {
 extension ThumbnailGridViewController: NSCollectionViewDataSource {
 
     func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int {
-        directoryState.items.count
+        directoryState.filteredItems.count
     }
 
     func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
@@ -473,8 +769,8 @@ extension ThumbnailGridViewController: NSCollectionViewDataSource {
             return NSCollectionViewItem()
         }
 
-        if indexPath.item < directoryState.items.count {
-            let fileItem = directoryState.items[indexPath.item]
+        if indexPath.item < directoryState.filteredItems.count {
+            let fileItem = directoryState.filteredItems[indexPath.item]
             item.configure(with: fileItem, thumbnailProvider: self, directoryState: directoryState)
         }
 
@@ -482,8 +778,8 @@ extension ThumbnailGridViewController: NSCollectionViewDataSource {
     }
 
     func collectionView(_ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath) -> NSPasteboardWriting? {
-        guard indexPath.item < directoryState.items.count else { return nil }
-        let item = directoryState.items[indexPath.item]
+        guard indexPath.item < directoryState.filteredItems.count else { return nil }
+        let item = directoryState.filteredItems[indexPath.item]
         return item.url as NSURL
     }
 }
@@ -548,15 +844,12 @@ class ThumbnailGridItem: NSCollectionViewItem {
         return label
     }()
 
-    private lazy var editField: NSTextField = {
-        let field = NSTextField()
-        field.isEditable = true
-        field.isBordered = true
-        field.bezelStyle = .roundedBezel
+    private lazy var editField: RenameTextField = {
+        let field = RenameTextField(labelWithString: "")
+        field.font = .systemFont(ofSize: 12)
         field.alignment = .center
         field.translatesAutoresizingMaskIntoConstraints = false
         field.isHidden = true
-        field.delegate = self
         return field
     }()
 
@@ -564,6 +857,11 @@ class ThumbnailGridItem: NSCollectionViewItem {
     private var labelSelectionView: NSView?
     private var currentURL: URL?
     private weak var directoryState: DirectoryState?
+    private var pendingSelection = false
+    private var isDirectory = false
+    
+    private var thumbnailWidthConstraint: NSLayoutConstraint?
+    private var thumbnailHeightConstraint: NSLayoutConstraint?
 
     // MARK: - Lifecycle
 
@@ -574,12 +872,15 @@ class ThumbnailGridItem: NSCollectionViewItem {
         containerView.addSubview(thumbnailView)
         containerView.addSubview(nameLabel)
         containerView.addSubview(editField)
+        
+        thumbnailWidthConstraint = thumbnailView.widthAnchor.constraint(equalToConstant: 96)
+        thumbnailHeightConstraint = thumbnailView.heightAnchor.constraint(equalToConstant: 96)
 
         NSLayoutConstraint.activate([
             thumbnailView.topAnchor.constraint(equalTo: containerView.topAnchor),
             thumbnailView.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
-            thumbnailView.widthAnchor.constraint(equalToConstant: 96),
-            thumbnailView.heightAnchor.constraint(equalToConstant: 96),
+            thumbnailWidthConstraint!,
+            thumbnailHeightConstraint!,
 
             nameLabel.topAnchor.constraint(equalTo: thumbnailView.bottomAnchor, constant: 4),
             nameLabel.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 4),
@@ -593,54 +894,60 @@ class ThumbnailGridItem: NSCollectionViewItem {
         ])
 
         view = containerView
+
+        if pendingSelection {
+            updateSelectionAppearance()
+        }
     }
 
     // MARK: - Selection State
 
     override var isSelected: Bool {
         didSet {
-            updateSelectionAppearance()
+            if isViewLoaded {
+                updateSelectionAppearance()
+            } else {
+                pendingSelection = isSelected
+            }
         }
     }
 
     private func updateSelectionAppearance() {
+        guard isViewLoaded else { return }
+
         thumbnailSelectionView?.removeFromSuperview()
         labelSelectionView?.removeFromSuperview()
+        thumbnailSelectionView = nil
+        labelSelectionView = nil
 
         if isSelected {
-            // Thumbnail selection background
-            let thumbnailSelection = NSView()
-            thumbnailSelection.wantsLayer = true
-            thumbnailSelection.layer?.backgroundColor = NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3).cgColor
-            thumbnailSelection.layer?.cornerRadius = 12
-            thumbnailSelection.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(thumbnailSelection, positioned: .below, relativeTo: thumbnailView)
+            // Unified selection background
+            let selection = NSView()
+            selection.wantsLayer = true
+            selection.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+            selection.layer?.cornerRadius = 5
+            selection.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(selection, positioned: .below, relativeTo: nil)
 
             NSLayoutConstraint.activate([
-                thumbnailSelection.topAnchor.constraint(equalTo: thumbnailView.topAnchor, constant: -4),
-                thumbnailSelection.leadingAnchor.constraint(equalTo: thumbnailView.leadingAnchor, constant: -4),
-                thumbnailSelection.trailingAnchor.constraint(equalTo: thumbnailView.trailingAnchor, constant: 4),
-                thumbnailSelection.bottomAnchor.constraint(equalTo: thumbnailView.bottomAnchor, constant: 4)
+                selection.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
+                selection.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
+                selection.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
+                selection.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4)
             ])
 
-            // Label selection background
-            let labelSelection = NSView()
-            labelSelection.wantsLayer = true
-            labelSelection.layer?.backgroundColor = NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3).cgColor
-            labelSelection.layer?.cornerRadius = 4
-            labelSelection.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(labelSelection, positioned: .below, relativeTo: nameLabel)
-
-            NSLayoutConstraint.activate([
-                labelSelection.topAnchor.constraint(equalTo: nameLabel.topAnchor, constant: -2),
-                labelSelection.leadingAnchor.constraint(equalTo: nameLabel.leadingAnchor, constant: -2),
-                labelSelection.trailingAnchor.constraint(equalTo: nameLabel.trailingAnchor, constant: 2),
-                labelSelection.bottomAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 2)
-            ])
-
-            thumbnailSelectionView = thumbnailSelection
-            labelSelectionView = labelSelection
+            thumbnailSelectionView = selection
         }
+        
+        updateCutAppearance()
+    }
+    
+    // MARK: - Cut Appearance
+    
+    func updateCutAppearance() {
+        guard let url = currentURL else { return }
+        let opacity = FileClipboard.shared.opacity(for: url.path)
+        view.layer?.opacity = Float(opacity)
     }
 
     // MARK: - Configuration
@@ -649,6 +956,7 @@ class ThumbnailGridItem: NSCollectionViewItem {
         nameLabel.stringValue = FileNameFormatter.format(item.name, maxLength: 20)
         editField.stringValue = item.name
         currentURL = item.url
+        isDirectory = item.isDirectory
         self.directoryState = directoryState
 
         // Start with placeholder icon
@@ -664,6 +972,17 @@ class ThumbnailGridItem: NSCollectionViewItem {
                 }
             }
         }
+        
+        updateCutAppearance()
+    }
+    
+    func updateThumbnailSize(_ size: Double) {
+        thumbnailWidthConstraint?.constant = size
+        thumbnailHeightConstraint?.constant = size
+        if let image = thumbnailView.image {
+            thumbnailView.image = nil
+            thumbnailView.image = image
+        }
     }
 
     private func isThumbnailable(_ item: FileItem) -> Bool {
@@ -672,44 +991,38 @@ class ThumbnailGridItem: NSCollectionViewItem {
     }
 
     func startEditing() {
+        guard let url = currentURL else { return }
         nameLabel.isHidden = true
         editField.isHidden = false
-        view.window?.makeFirstResponder(editField)
-        editField.currentEditor()?.selectAll(nil)
+        editField.begin(
+            path: url.path,
+            name: url.lastPathComponent,
+            isDirectory: isDirectory,
+            commit: { [weak self] newName in
+                guard let self, let oldURL = self.currentURL else { return false }
+                let newURL = oldURL.deletingLastPathComponent().appendingPathComponent(newName)
+                guard !newName.isEmpty,
+                      !newName.contains("/"),
+                      !FileManager.default.fileExists(atPath: newURL.path)
+                else { return false }
+                do {
+                    try FileManager.default.moveItem(at: oldURL, to: newURL)
+                    self.directoryState?.reload()
+                    return true
+                } catch {
+                    return false
+                }
+            },
+            cancel: { [weak self] in
+                self?.stopEditing()
+            }
+        )
     }
 
-    func stopEditing(save: Bool) {
-        if save && !editField.stringValue.isEmpty && !editField.stringValue.contains("/") {
-            let newURL = currentURL?.deletingLastPathComponent().appendingPathComponent(editField.stringValue)
-            if let newURL = newURL, !FileManager.default.fileExists(atPath: newURL.path) {
-                if let oldURL = currentURL {
-                    try? FileManager.default.moveItem(at: oldURL, to: newURL)
-                    directoryState?.reload()
-                }
-            }
-        }
-
+    func stopEditing() {
+        editField.end()
         nameLabel.isHidden = false
         editField.isHidden = true
-    }
-}
-
-// MARK: - NSTextFieldDelegate
-
-extension ThumbnailGridItem: NSTextFieldDelegate {
-
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        if commandSelector == #selector(cancelOperation(_:)) {
-            // Escape - cancel editing
-            stopEditing(save: false)
-            return true
-        }
-        return false
-    }
-
-    func controlTextDidEndEditing(_ obj: Notification) {
-        // Editing ended - save changes
-        stopEditing(save: true)
     }
 }
 
@@ -721,31 +1034,48 @@ extension ThumbnailGridViewController: NSMenuDelegate {
         let selectedIndexPaths = collectionView.selectionIndexPaths
         let hasSelection = !selectedIndexPaths.isEmpty
         let hasSingleSelection = selectedIndexPaths.count == 1
+        let selectedItems = selectedIndexPaths.compactMap { indexPath -> FileItem? in
+            guard indexPath.item < directoryState.filteredItems.count else { return nil }
+            return directoryState.filteredItems[indexPath.item]
+        }
+        let hasFolder = selectedItems.contains { $0.isDirectory }
+        let hasZip = selectedItems.contains { $0.fileExtension.lowercased() == "zip" }
 
         for item in menu.items {
             switch item.title {
             case "Open":
                 item.isEnabled = hasSelection
             case "Open With":
-                item.isEnabled = hasSingleSelection && !selectedIndexPaths.contains(where: { $0.item < directoryState.items.count && directoryState.items[$0.item].isDirectory })
+                item.isEnabled = hasSingleSelection && !hasFolder
                 if item.isEnabled, let submenu = item.submenu {
                     submenu.removeAllItems()
-                    if let indexPath = selectedIndexPaths.first, indexPath.item < directoryState.items.count {
-                        let fileItem = directoryState.items[indexPath.item]
+                    if let indexPath = selectedIndexPaths.first, indexPath.item < directoryState.filteredItems.count {
+                        let fileItem = directoryState.filteredItems[indexPath.item]
                         buildOpenWithMenu(for: fileItem, in: submenu)
                     }
                 }
-            case "Cut", "Copy":
+            case "Open in New Tab":
+                item.isEnabled = hasSingleSelection && hasFolder
+            case "Quick Look":
                 item.isEnabled = hasSelection
-            case "Paste":
-                let pasteboard = NSPasteboard.general
-                item.isEnabled = pasteboard.canReadItem(withDataConformingToTypes: [NSPasteboard.PasteboardType.fileURL.rawValue])
-            case "Rename":
-                item.isEnabled = hasSingleSelection
+            case "Open Enclosing Folder":
+                item.isEnabled = true
+            case "Get Info":
+                item.isEnabled = hasSelection
+            case "Rename…":
+                item.isEnabled = hasSelection
+            case "Compress":
+                item.isEnabled = hasSelection
+            case "Extract ZIP":
+                item.isEnabled = hasZip
+            case "Duplicate":
+                item.isEnabled = hasSelection
+            case "Cut", "Copy", "Copy Path":
+                item.isEnabled = hasSelection
+            case "Tags":
+                item.isEnabled = hasSelection
             case "Move to Trash":
                 item.isEnabled = hasSelection
-            case "Get Info":
-                item.isEnabled = hasSingleSelection
             default:
                 break
             }
@@ -758,9 +1088,9 @@ extension ThumbnailGridViewController: NSMenuDelegate {
         let urls = NSWorkspace.shared.urlsForApplications(toOpen: item.url)
 
         if urls.isEmpty {
-            let item = NSMenuItem(title: "No Applications Available", action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            menu.addItem(item)
+            let menuItem = NSMenuItem(title: "No Applications Available", action: nil, keyEquivalent: "")
+            menuItem.isEnabled = false
+            menu.addItem(menuItem)
         } else {
             for appURL in urls {
                 let appName = appURL.deletingLastPathComponent().lastPathComponent
@@ -773,6 +1103,15 @@ extension ThumbnailGridViewController: NSMenuDelegate {
                 menu.addItem(menuItem)
             }
         }
+        
+        menu.addItem(NSMenuItem.separator())
+        let otherItem = NSMenuItem(
+            title: "Other…",
+            action: #selector(chooseApplication(_:)),
+            keyEquivalent: ""
+        )
+        otherItem.representedObject = item.url
+        menu.addItem(otherItem)
     }
 
     @objc private func openWithApplication(_ sender: NSMenuItem) {
@@ -780,9 +1119,23 @@ extension ThumbnailGridViewController: NSMenuDelegate {
 
         let selectedIndexPaths = collectionView.selectionIndexPaths
         for indexPath in selectedIndexPaths {
-            guard indexPath.item < directoryState.items.count else { continue }
-            let item = directoryState.items[indexPath.item]
+            guard indexPath.item < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[indexPath.item]
             NSWorkspace.shared.open([item.url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
+    @objc private func chooseApplication(_ sender: NSMenuItem) {
+        guard let fileURL = sender.representedObject as? URL else { return }
+        let openPanel = NSOpenPanel()
+        openPanel.title = "Choose Application"
+        openPanel.message = "Choose an application to open the selected file."
+        openPanel.allowedContentTypes = [.application]
+        openPanel.directoryURL = URL(fileURLWithPath: "/Applications")
+        openPanel.allowsOtherFileTypes = true
+        
+        if openPanel.runModal() == .OK, let appURL = openPanel.url {
+            NSWorkspace.shared.open([fileURL], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
         }
     }
 }
@@ -792,17 +1145,11 @@ extension ThumbnailGridViewController: NSMenuDelegate {
 extension ThumbnailGridViewController: DropTargetViewDelegate {
 
     func dropTargetView(_ view: DropTargetView, draggingEntered sender: NSDraggingInfo) -> NSDragOperation {
-        if sender.draggingSourceOperationMask.contains(.copy) || sender.draggingSourceOperationMask.contains(.move) {
-            return .copy
-        }
-        return []
+        return FileDragOperations.dragOperation(for: sender)
     }
 
     func dropTargetView(_ view: DropTargetView, draggingUpdated sender: NSDraggingInfo) -> NSDragOperation {
-        if sender.draggingSourceOperationMask.contains(.copy) || sender.draggingSourceOperationMask.contains(.move) {
-            return .copy
-        }
-        return []
+        return FileDragOperations.dragOperation(for: sender)
     }
 
     func dropTargetView(_ view: DropTargetView, performDragOperation sender: NSDraggingInfo) -> Bool {
@@ -811,8 +1158,7 @@ extension ThumbnailGridViewController: DropTargetViewDelegate {
             return false
         }
 
-        let isCopy = !sender.draggingSourceOperationMask.contains(.move) ||
-                     sender.draggingSourceOperationMask.contains(.copy)
+        let isCopy = NSEvent.modifierFlags.contains(.option)
 
         let destinationDir = directoryState.currentURL
 
