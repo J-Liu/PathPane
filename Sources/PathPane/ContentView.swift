@@ -13,19 +13,16 @@ class ContentViewController: NSViewController {
     private let settings = SettingsManager.shared
 
     var fileListViewController: FileListViewController?
-    private var iconGridViewController: IconGridViewController?
-    private var thumbnailGridViewController: ThumbnailGridViewController?
-
-    private var currentViewMode: ViewMode = .list
+    var iconGridViewController: IconGridViewController?
+    var thumbnailGridViewController: ThumbnailGridViewController?
+    
+    var currentViewMode: ViewMode { _currentViewMode }
+    private var _currentViewMode: ViewMode = .list
     private var usesCustomViewMode: Bool = false
     
+    private var iconSize: Double = 64
+    
     // MARK: - UI Elements
-
-    private lazy var breadcrumbView: BreadcrumbView = {
-        let view = BreadcrumbView()
-        view.currentURL = directoryState.currentURL
-        return view
-    }()
 
     private var containerView: NSView = {
         let view = NSView()
@@ -57,10 +54,10 @@ class ContentViewController: NSViewController {
         // Check if directory has custom view mode
         let currentPath = directoryState.currentURL.path
         if let customMode = settings.viewMode(for: currentPath) {
-            currentViewMode = customMode
+            _currentViewMode = customMode
             usesCustomViewMode = true
         } else {
-            currentViewMode = settings.viewMode
+            _currentViewMode = settings.viewMode
             usesCustomViewMode = false
         }
         switchToViewMode(currentViewMode)
@@ -93,27 +90,13 @@ class ContentViewController: NSViewController {
     // MARK: - Setup
 
     private func setupSubviews() {
-        // Add breadcrumb view
-        view.addSubview(breadcrumbView)
-        breadcrumbView.translatesAutoresizingMaskIntoConstraints = false
-        breadcrumbView.onBreadcrumbClick = { [weak self] url in
-            self?.navigateToURL(url)
-        }
-        breadcrumbView.onPathSubmit = { [weak self] url in
-            self?.navigateToURL(url)
-        }
-
         // Add container for file views
         view.addSubview(containerView)
     }
 
     private func setupConstraints() {
         NSLayoutConstraint.activate([
-            breadcrumbView.topAnchor.constraint(equalTo: view.topAnchor),
-            breadcrumbView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            breadcrumbView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-
-            containerView.topAnchor.constraint(equalTo: breadcrumbView.bottomAnchor),
+            containerView.topAnchor.constraint(equalTo: view.topAnchor),
             containerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             containerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             containerView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
@@ -123,7 +106,7 @@ class ContentViewController: NSViewController {
     // MARK: - View Mode Switching
 
     func switchToViewMode(_ mode: ViewMode) {
-        currentViewMode = mode
+        _currentViewMode = mode
 
         // Save custom view mode if different from global default
         let currentPath = directoryState.currentURL.path
@@ -152,6 +135,7 @@ class ContentViewController: NSViewController {
 
         case .icon:
             let iconVC = IconGridViewController(directoryState: directoryState)
+            iconVC.iconSize = iconSize
             addChild(iconVC)
             containerView.addSubview(iconVC.view)
             iconVC.view.frame = containerView.bounds
@@ -160,6 +144,7 @@ class ContentViewController: NSViewController {
 
         case .thumbnail:
             let thumbnailVC = ThumbnailGridViewController(directoryState: directoryState)
+            thumbnailVC.iconSize = iconSize
             addChild(thumbnailVC)
             containerView.addSubview(thumbnailVC.view)
             thumbnailVC.view.frame = containerView.bounds
@@ -171,17 +156,146 @@ class ContentViewController: NSViewController {
     // MARK: - Public Methods
 
     func updatePathBar() {
-        breadcrumbView.currentURL = directoryState.currentURL
+        // Path bar is handled by MainWindowController
     }
 
     func activatePathBarForEditing() {
-        breadcrumbView.activateForEditing()
+        // Activate breadcrumb editing in parent
     }
 
     func activateSearch() {
-        // TODO: Implement search functionality
-        // For now, focus on breadcrumb path editing as fallback
-        breadcrumbView.activateForEditing()
+        // Focus search field in toolbar
+    }
+    
+    func activateBreadcrumbEditing() {
+        // Activate breadcrumb editing
+    }
+    
+    // MARK: - New Actions
+    
+    func performSearch(query: String) {
+        // Filter items by query
+        directoryState.searchQuery = query
+        directoryState.reload()
+    }
+    
+    func setIconSize(_ size: Double) {
+        iconSize = size
+        iconGridViewController?.iconSize = size
+        thumbnailGridViewController?.iconSize = size
+        iconGridViewController?.reloadData()
+        thumbnailGridViewController?.reloadData()
+    }
+    
+    func openSelected() {
+        guard let selected = getSelectedItems().first else { return }
+        if selected.isDirectory {
+            // Navigate to directory
+            directoryState.load(url: selected.url) { _ in
+                DispatchQueue.main.async {
+                    self.reloadCurrentView()
+                }
+            }
+        } else {
+            // Open file
+            NSWorkspace.shared.open(selected.url)
+        }
+    }
+    
+    func renameSelected() {
+        // Start inline rename
+        fileListViewController?.startRenamingSelected()
+        iconGridViewController?.startRenamingSelected()
+        thumbnailGridViewController?.startRenamingSelected()
+    }
+    
+    func duplicateSelected() {
+        let selectedItems = getSelectedItems()
+        for item in selectedItems {
+            let destURL = item.url.deletingLastPathComponent()
+                .appendingPathComponent(item.name + " copy")
+            do {
+                try FileManager.default.copyItem(at: item.url, to: destURL)
+            } catch {
+                print("Error duplicating: \(error)")
+            }
+        }
+        directoryState.reload()
+    }
+    
+    func showInfo() {
+        guard let item = getSelectedItems().first else { return }
+        let infoController = InfoWindowController(fileItem: item)
+        infoController.showWindow(nil)
+    }
+    
+    func createNewFolder() {
+        let baseURL = directoryState.currentURL
+        var folderName = "New Folder"
+        var folderURL = baseURL.appendingPathComponent(folderName)
+        var counter = 1
+        
+        while FileManager.default.fileExists(atPath: folderURL.path) {
+            folderName = "New Folder \(counter)"
+            folderURL = baseURL.appendingPathComponent(folderName)
+            counter += 1
+        }
+        
+        do {
+            try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
+            directoryState.reload()
+            
+            // Start rename
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                self.fileListViewController?.startRenamingFile(at: folderURL)
+            }
+        } catch {
+            print("Error creating folder: \(error)")
+        }
+    }
+    
+    func trashSelected() {
+        let selectedItems = getSelectedItems()
+        for item in selectedItems {
+            do {
+                try FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
+            } catch {
+                print("Error trashing: \(error)")
+            }
+        }
+        directoryState.reload()
+    }
+    
+    func applyTag(_ tag: String) {
+        // TODO: Implement tag application
+        print("Apply tag: \(tag)")
+    }
+    
+    func getSelectedItems() -> [FileItem] {
+        if let listVC = fileListViewController {
+            let selected = listVC.selectedItems
+            if !selected.isEmpty {
+                return selected
+            }
+        }
+        if let iconVC = iconGridViewController, let selected = iconVC.selectedItems, !selected.isEmpty {
+            return selected
+        }
+        if let thumbnailVC = thumbnailGridViewController, let selected = thumbnailVC.selectedItems, !selected.isEmpty {
+            return selected
+        }
+        return []
+    }
+    
+    func clearSelection() {
+        switch currentViewMode {
+        case .list:
+            fileListViewController?.clearSelection()
+        case .icon:
+            iconGridViewController?.clearSelection()
+        case .thumbnail:
+            thumbnailGridViewController?.clearSelection()
+        }
     }
 
     // MARK: - Notification Handlers
@@ -190,37 +304,26 @@ class ContentViewController: NSViewController {
         // Directory changed, check if it has custom view mode
         let currentPath = directoryState.currentURL.path
         if let customMode = settings.viewMode(for: currentPath) {
-            currentViewMode = customMode
+            _currentViewMode = customMode
             usesCustomViewMode = true
         } else {
-            currentViewMode = settings.viewMode
+            _currentViewMode = settings.viewMode
             usesCustomViewMode = false
         }
-        switchToViewMode(currentViewMode)
-        updatePathBar()
+        switchToViewMode(_currentViewMode)
     }
 
     @objc private func globalViewModeDidChange() {
         // Global view mode changed, update if we're using the default
         if !usesCustomViewMode {
-            currentViewMode = settings.viewMode
-            switchToViewMode(currentViewMode)
+            _currentViewMode = settings.viewMode
+            switchToViewMode(_currentViewMode)
         }
     }
 
     // MARK: - Navigation
 
-    private func navigateToURL(_ url: URL) {
-        directoryState.load(url: url) { [weak self] result in
-            DispatchQueue.main.async {
-                self?.updatePathBar()
-                self?.reloadCurrentView()
-            }
-        }
-    }
-
     @objc private func directoryItemsDidChange() {
-        updatePathBar()
         reloadCurrentView()
     }
     
@@ -233,9 +336,5 @@ class ContentViewController: NSViewController {
         case .thumbnail:
             thumbnailGridViewController?.reloadData()
         }
-    }
-
-    func activateBreadcrumbEditing() {
-        breadcrumbView.activateForEditing()
     }
 }
