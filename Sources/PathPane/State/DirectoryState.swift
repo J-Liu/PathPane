@@ -11,6 +11,34 @@ extension Notification.Name {
     static let globalViewModeDidChange = Notification.Name("GlobalViewModeDidChange")
 }
 
+// MARK: - Sort Options
+
+enum SortBy: String, CaseIterable {
+    case name = "name"
+    case size = "size"
+    case dateModified = "dateModified"
+    case dateCreated = "dateCreated"
+    case kind = "kind"
+    
+    var displayName: String {
+        switch self {
+        case .name: return "Name"
+        case .size: return "Size"
+        case .dateModified: return "Date Modified"
+        case .dateCreated: return "Date Created"
+        case .kind: return "Kind"
+        }
+    }
+}
+
+// MARK: - Sort Settings Keys
+
+private enum SortSettingsKey {
+    static let sortBy = "directorySortBy"
+    static let sortAscending = "directorySortAscending"
+    static let perDirectorySort = "perDirectorySort"
+}
+
 // MARK: - Directory State
 
 @MainActor
@@ -24,6 +52,7 @@ class DirectoryState {
 
     private(set) var currentURL: URL
     private(set) var items: [FileItem] = []
+    private(set) var filteredItems: [FileItem] = []
 
     // Navigation history
     private(set) var history: [URL] = []
@@ -35,6 +64,28 @@ class DirectoryState {
                 SettingsManager.shared.showHiddenFiles = showHiddenFiles
                 reload()
             }
+        }
+    }
+    
+    // Sorting with persistence
+    var sortBy: SortBy {
+        didSet {
+            saveSortSettings()
+            sortItems()
+        }
+    }
+    
+    var sortAscending: Bool {
+        didSet {
+            saveSortSettings()
+            sortItems()
+        }
+    }
+    
+    // Search
+    var searchQuery: String = "" {
+        didSet {
+            filterItems()
         }
     }
 
@@ -64,6 +115,10 @@ class DirectoryState {
         self.currentURL = initialURL
         self.fileSystemProvider = provider ?? LocalFileSystemProvider()
         self.isNetworkProvider = !(self.fileSystemProvider is LocalFileSystemProvider)
+        
+        // Load sort settings
+        self.sortBy = Self.loadSortBy(for: initialURL)
+        self.sortAscending = Self.loadSortAscending(for: initialURL)
 
         // Load initial directory contents
         load(url: initialURL, addToHistory: true)
@@ -82,8 +137,10 @@ class DirectoryState {
         let previousURL = self.currentURL
         self.currentURL = url
 
-        // Notify if URL changed
+        // Load sort settings for new URL
         if previousURL != url {
+            sortBy = Self.loadSortBy(for: url)
+            sortAscending = Self.loadSortAscending(for: url)
             NotificationCenter.default.post(name: .directoryStateURLDidChange, object: self)
         }
 
@@ -102,12 +159,15 @@ class DirectoryState {
                 let loadedItems = try await fileSystemProvider.listContents(of: url, showHidden: showHiddenFiles)
                 await MainActor.run {
                     self.items = loadedItems
-                    self.loadCompletion?(.success(loadedItems))
+                    self.sortItems()
+                    self.filterItems()
+                    self.loadCompletion?(.success(self.filteredItems))
                     NotificationCenter.default.post(name: .directoryStateItemsDidChange, object: self)
                 }
             } catch {
                 await MainActor.run {
                     self.items = []
+                    self.filteredItems = []
                     self.loadCompletion?(.failure(error))
                 }
             }
@@ -135,14 +195,114 @@ class DirectoryState {
                 let loadedItems = try await fileSystemProvider.listContents(of: currentURL, showHidden: showHiddenFiles)
                 await MainActor.run {
                     self.items = loadedItems
-                    self.loadCompletion?(.success(loadedItems))
+                    self.sortItems()
+                    self.filterItems()
+                    self.loadCompletion?(.success(self.filteredItems))
                     NotificationCenter.default.post(name: .directoryStateItemsDidChange, object: self)
                 }
             } catch {
                 await MainActor.run {
                     self.items = []
+                    self.filteredItems = []
                     self.loadCompletion?(.failure(error))
                 }
+            }
+        }
+    }
+    
+    // MARK: - Sort Persistence
+    
+    private func saveSortSettings() {
+        let defaults = UserDefaults.standard
+        
+        // Save global settings
+        defaults.set(sortBy.rawValue, forKey: SortSettingsKey.sortBy)
+        defaults.set(sortAscending, forKey: SortSettingsKey.sortAscending)
+        
+        // Save per-directory settings
+        var perDirectorySort = defaults.dictionary(forKey: SortSettingsKey.perDirectorySort) as? [String: [String: Any]] ?? [:]
+        perDirectorySort[currentURL.path] = [
+            "sortBy": sortBy.rawValue,
+            "ascending": sortAscending
+        ]
+        defaults.set(perDirectorySort, forKey: SortSettingsKey.perDirectorySort)
+    }
+    
+    private static func loadSortBy(for url: URL) -> SortBy {
+        let defaults = UserDefaults.standard
+        
+        // Check per-directory settings first
+        if let perDirectorySort = defaults.dictionary(forKey: SortSettingsKey.perDirectorySort) as? [String: [String: Any]],
+           let dirSettings = perDirectorySort[url.path],
+           let sortByString = dirSettings["sortBy"] as? String,
+           let sortBy = SortBy(rawValue: sortByString) {
+            return sortBy
+        }
+        
+        // Fall back to global settings
+        if let sortByString = defaults.string(forKey: SortSettingsKey.sortBy),
+           let sortBy = SortBy(rawValue: sortByString) {
+            return sortBy
+        }
+        
+        return .name
+    }
+    
+    private static func loadSortAscending(for url: URL) -> Bool {
+        let defaults = UserDefaults.standard
+        
+        // Check per-directory settings first
+        if let perDirectorySort = defaults.dictionary(forKey: SortSettingsKey.perDirectorySort) as? [String: [String: Any]],
+           let dirSettings = perDirectorySort[url.path],
+           let ascending = dirSettings["ascending"] as? Bool {
+            return ascending
+        }
+        
+        // Fall back to global settings
+        if defaults.object(forKey: SortSettingsKey.sortAscending) != nil {
+            return defaults.bool(forKey: SortSettingsKey.sortAscending)
+        }
+        
+        return true
+    }
+    
+    // MARK: - Sorting
+    
+    private func sortItems() {
+        items = items.sorted { item1, item2 in
+            // Folders always first
+            if item1.isDirectory != item2.isDirectory {
+                return item1.isDirectory
+            }
+            
+            let result: Bool
+            switch sortBy {
+            case .name:
+                result = item1.name.localizedCaseInsensitiveCompare(item2.name) == .orderedAscending
+            case .size:
+                result = item1.size < item2.size
+            case .dateModified:
+                result = item1.modifiedDate < item2.modifiedDate
+            case .dateCreated:
+                result = item1.createdDate < item2.createdDate
+            case .kind:
+                result = item1.kind.localizedCaseInsensitiveCompare(item2.kind) == .orderedAscending
+            }
+            
+            return sortAscending ? result : !result
+        }
+        
+        filterItems()
+    }
+    
+    // MARK: - Filtering
+    
+    private func filterItems() {
+        if searchQuery.isEmpty {
+            filteredItems = items
+        } else {
+            filteredItems = items.filter { item in
+                item.name.localizedCaseInsensitiveContains(searchQuery)
             }
         }
     }
