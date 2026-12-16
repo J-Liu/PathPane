@@ -24,6 +24,9 @@ struct MenuBuilder {
         // View menu
         mainMenu.addItem(buildViewMenu())
         
+        // Go menu
+        mainMenu.addItem(buildGoMenu())
+        
         // Window menu
         mainMenu.addItem(buildWindowMenu())
         
@@ -118,6 +121,25 @@ struct MenuBuilder {
             )
         )
         
+        let newFolderItem = NSMenuItem(
+            title: "New Folder",
+            action: #selector(MainWindowController.createNewFolder),
+            keyEquivalent: "n"
+        )
+        newFolderItem.keyEquivalentModifierMask = [.shift, .command]
+        fileMenu.addItem(newFolderItem)
+        
+        fileMenu.addItem(NSMenuItem.separator())
+        
+        fileMenu.addItem(
+            NSMenuItem(
+                title: "Open...",
+                action: #selector(MainWindowController.showOpenPanel),
+                keyEquivalent: "o"
+            )
+        )
+        fileMenu.item(withTitle: "Open...")?.keyEquivalentModifierMask = [.command, .option]
+        
         fileMenu.addItem(
             NSMenuItem(
                 title: "Connect to Server...",
@@ -211,6 +233,26 @@ struct MenuBuilder {
             )
         )
         
+        editMenu.addItem(NSMenuItem.separator())
+        
+        // Get Info
+        editMenu.addItem(
+            NSMenuItem(
+                title: "Get Info",
+                action: #selector(MainWindowController.getInfoSelected),
+                keyEquivalent: "i"
+            )
+        )
+        
+        // Duplicate
+        editMenu.addItem(
+            NSMenuItem(
+                title: "Duplicate",
+                action: #selector(MainWindowController.duplicateSelected),
+                keyEquivalent: "d"
+            )
+        )
+        
         let menuItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
         menuItem.submenu = editMenu
         return menuItem
@@ -239,6 +281,14 @@ struct MenuBuilder {
         )
         showHiddenItem.keyEquivalentModifierMask = [.shift, .command]
         viewMenu.addItem(showHiddenItem)
+        
+        // Refresh
+        let refreshItem = NSMenuItem(
+            title: "Refresh",
+            action: #selector(MainWindowController.refresh),
+            keyEquivalent: "r"
+        )
+        viewMenu.addItem(refreshItem)
 
         viewMenu.addItem(NSMenuItem.separator())
 
@@ -309,6 +359,133 @@ struct MenuBuilder {
         let menuItem = NSMenuItem(title: "View", action: nil, keyEquivalent: "")
         menuItem.submenu = viewMenu
         return menuItem
+    }
+    
+    // MARK: - Go Menu
+    
+    private static func buildGoMenu() -> NSMenuItem {
+        let goMenu = NSMenu(title: "Go")
+        
+        // Back
+        goMenu.addItem(
+            NSMenuItem(
+                title: "Back",
+                action: #selector(MainWindowController.goBack),
+                keyEquivalent: "["
+            )
+        )
+        
+        // Forward
+        goMenu.addItem(
+            NSMenuItem(
+                title: "Forward",
+                action: #selector(MainWindowController.goForward),
+                keyEquivalent: "]"
+            )
+        )
+        
+        // Enclosing Folder
+        let enclosingItem = NSMenuItem(
+            title: "Enclosing Folder",
+            action: #selector(MainWindowController.goUp),
+            keyEquivalent: ""
+        )
+        enclosingItem.keyEquivalentModifierMask = [.command]
+        // Use up arrow as key equivalent
+        goMenu.addItem(enclosingItem)
+        
+        goMenu.addItem(NSMenuItem.separator())
+        
+        // Go to Folder
+        goMenu.addItem(
+            NSMenuItem(
+                title: "Go to Folder...",
+                action: #selector(MainWindowController.goToFolder),
+                keyEquivalent: "g"
+            )
+        )
+        goMenu.item(withTitle: "Go to Folder...")?.keyEquivalentModifierMask = [.shift, .command]
+        
+        goMenu.addItem(NSMenuItem.separator())
+        
+        // Quick Links
+        let desktopItem = NSMenuItem(
+            title: "Desktop",
+            action: #selector(MainWindowController.goToDesktop),
+            keyEquivalent: "d"
+        )
+        desktopItem.keyEquivalentModifierMask = [.shift, .command]
+        goMenu.addItem(desktopItem)
+        
+        let homeItem = NSMenuItem(
+            title: "Home",
+            action: #selector(MainWindowController.goToHome),
+            keyEquivalent: "h"
+        )
+        homeItem.keyEquivalentModifierMask = [.shift, .command]
+        goMenu.addItem(homeItem)
+        
+        let documentsItem = NSMenuItem(
+            title: "Documents",
+            action: #selector(MainWindowController.goToDocuments),
+            keyEquivalent: ""
+        )
+        goMenu.addItem(documentsItem)
+        
+        let downloadsItem = NSMenuItem(
+            title: "Downloads",
+            action: #selector(MainWindowController.goToDownloads),
+            keyEquivalent: ""
+        )
+        goMenu.addItem(downloadsItem)
+        
+        let applicationsItem = NSMenuItem(
+            title: "Applications",
+            action: #selector(MainWindowController.goToApplications),
+            keyEquivalent: "a"
+        )
+        applicationsItem.keyEquivalentModifierMask = [.shift, .command]
+        goMenu.addItem(applicationsItem)
+        
+        goMenu.addItem(NSMenuItem.separator())
+        
+        // Recent Folders
+        let recentItem = NSMenuItem(
+            title: "Recent Folders",
+            action: nil,
+            keyEquivalent: ""
+        )
+        recentItem.submenu = buildRecentFoldersMenu()
+        goMenu.addItem(recentItem)
+        
+        let menuItem = NSMenuItem(title: "Go", action: nil, keyEquivalent: "")
+        menuItem.submenu = goMenu
+        return menuItem
+    }
+    
+    private static func buildRecentFoldersMenu() -> NSMenu {
+        let menu = NSMenu()
+        
+        // Add placeholder items for recent folders
+        // In a real implementation, these would be populated from a recent folders list
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let recentPaths = [
+            home.appendingPathComponent("Desktop"),
+            home.appendingPathComponent("Documents"),
+            home.appendingPathComponent("Downloads")
+        ]
+        
+        for url in recentPaths {
+            let item = NSMenuItem(
+                title: url.lastPathComponent,
+                action: #selector(MainWindowController.goToRecentFolder(_:)),
+                keyEquivalent: ""
+            )
+            item.representedObject = url
+            menu.addItem(item)
+        }
+        
+        return menu
     }
     
     // MARK: - Window Menu
