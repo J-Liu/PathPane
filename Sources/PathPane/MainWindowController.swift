@@ -2,6 +2,7 @@
 // Copyright © 2026 Jia Liu
 
 import AppKit
+@preconcurrency import Quartz
 
 // MARK: - Main Window Controller
 
@@ -11,18 +12,21 @@ class MainWindowController: NSWindowController {
 
     private let tabManager = TabManager()
     private var toolbar: NSToolbar?
-    private var customToolbarView: NSView?
     private var tabBarView: TabBarView?
     private var dualPaneContainer: DualPaneContainerView?
     private var sidebarView: SidebarView?
     private var sidebarSplitView: NSSplitView?
     private var sidebarWidthConstraint: NSLayoutConstraint?
     private var contentSplitView: NSSplitView?
-
-    // View mode buttons for toggle behavior
-    private var iconViewButton: NSButton?
-    private var listViewButton: NSButton?
-    private var thumbnailViewButton: NSButton?
+    private var statusBarView: StatusBarView?
+    private var pathBarView: PathBarView?
+    
+    // Toolbar views
+    private var viewModeSegmentedControl: NSSegmentedControl?
+    private var searchField: NSSearchField?
+    
+    // Key monitor
+    private var keyMonitor: Any?
 
     // Sidebar visibility
     var isSidebarVisible: Bool {
@@ -59,40 +63,40 @@ class MainWindowController: NSWindowController {
     // MARK: - Initialization
     
     init() {
-        // Get default location from settings
-        let defaultURL = SettingsManager.shared.newTabURL
-        
-        // Create window with default size
-        let windowSize = NSSize(width: 1000, height: 600)
-        
-        // Create window with minimum size
+        // Create window
+        let windowSize = NSSize(width: 1050, height: 680)
+
+        // Create window with unified toolbar style
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: windowSize.width, height: windowSize.height),
-            styleMask: [.titled, .closable, .resizable, .miniaturizable],
+            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        
+
         // Set minimum size
-        window.minSize = NSSize(width: 800, height: 400)
-        
-        // Set window title
-        window.title = "PathPane"
-        
-        // Configure window appearance
-        window.titlebarAppearsTransparent = false
-        window.titleVisibility = .visible
-        
+        window.minSize = NSSize(width: 850, height: 470)
+
+        // Configure unified toolbar style
+        window.toolbarStyle = .unified
+        window.titleVisibility = .hidden
+
         // Keep window in memory after closing to allow reopening via dock
         window.isReleasedWhenClosed = false
-        
+
         super.init(window: window)
-        
+
         // Set window delegate
         window.delegate = self
 
+        // Setup toolbar
+        setupToolbar(for: window)
+
         // Setup keyboard handlers
         setupKeyHandlers()
+
+        // Setup notification observers
+        setupNotificationObservers()
 
         // Restore dual pane mode
         isDualPaneMode = SettingsManager.shared.dualPaneMode
@@ -122,7 +126,8 @@ class MainWindowController: NSWindowController {
         self.sidebarView = sidebar
 
         // Set sidebar width constraint
-        let sidebarWidthConstraint = sidebar.widthAnchor.constraint(equalToConstant: 180)
+        let sidebarWidthConstraint = sidebar.widthAnchor.constraint(equalToConstant: 208)
+        sidebarWidthConstraint.priority = .defaultHigh
         sidebarWidthConstraint.isActive = true
         self.sidebarWidthConstraint = sidebarWidthConstraint
 
@@ -130,46 +135,63 @@ class MainWindowController: NSWindowController {
         let contentContainer = NSView()
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
 
-        // Create toolbar
-        let toolbarView = createToolbarView()
-        toolbarView.translatesAutoresizingMaskIntoConstraints = false
-
-        // Create tab bar
+        // Create tab bar (only show when multiple tabs)
         let tabBar = TabBarView()
         tabBar.delegate = self
         tabBar.translatesAutoresizingMaskIntoConstraints = false
+        tabBar.isHidden = true // Hidden by default, show when multiple tabs
 
         // Create dual pane container
         let dualPane = DualPaneContainerView()
         dualPane.translatesAutoresizingMaskIntoConstraints = false
 
-        contentContainer.addSubview(toolbarView)
+        // Create path bar (breadcrumb navigation)
+        let pathBar = PathBarView()
+        pathBar.translatesAutoresizingMaskIntoConstraints = false
+        pathBar.onPathClick = { [weak self] url in
+            self?.navigateToURL(url)
+        }
+        self.pathBarView = pathBar
+
+        // Create status bar with icon size slider
+        let statusBar = StatusBarView()
+        statusBar.translatesAutoresizingMaskIntoConstraints = false
+        statusBar.onIconSizeChange = { [weak self] size in
+            self?.setIconSize(size)
+        }
+
         contentContainer.addSubview(tabBar)
         contentContainer.addSubview(dualPane)
+        contentContainer.addSubview(pathBar)
+        contentContainer.addSubview(statusBar)
 
         NSLayoutConstraint.activate([
-            toolbarView.topAnchor.constraint(equalTo: contentContainer.topAnchor),
-            toolbarView.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
-            toolbarView.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
-            toolbarView.heightAnchor.constraint(equalToConstant: 32),
-
-            tabBar.topAnchor.constraint(equalTo: toolbarView.bottomAnchor),
+            tabBar.topAnchor.constraint(equalTo: contentContainer.topAnchor),
             tabBar.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
             tabBar.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
-            tabBar.heightAnchor.constraint(equalToConstant: 28),
+            tabBar.heightAnchor.constraint(equalToConstant: 40),
+
+            pathBar.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+            pathBar.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+            pathBar.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+            pathBar.heightAnchor.constraint(equalToConstant: 28),
+
+            statusBar.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor),
+            statusBar.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+            statusBar.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+            statusBar.heightAnchor.constraint(equalToConstant: 28),
 
             dualPane.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
             dualPane.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
             dualPane.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
-            dualPane.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor)
+            dualPane.bottomAnchor.constraint(equalTo: pathBar.topAnchor)
         ])
-
-        self.customToolbarView = toolbarView
 
         self.tabBarView = tabBar
         self.dualPaneContainer = dualPane
+        self.statusBarView = statusBar
 
-        // Create split view
+        // Create split view with thin divider
         let splitView = NSSplitView()
         splitView.translatesAutoresizingMaskIntoConstraints = false
         splitView.dividerStyle = .thin
@@ -198,141 +220,10 @@ class MainWindowController: NSWindowController {
 
     private func updateSidebarVisibility() {
         guard let constraint = sidebarWidthConstraint else { return }
-        constraint.constant = isSidebarVisible ? 180 : 0
+        constraint.constant = isSidebarVisible ? 208 : 0
     }
-    
+
     // MARK: - Window Management
-
-    private func createToolbarView() -> NSView {
-        let container = NSView()
-        container.wantsLayer = true
-        container.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-
-        let stackView = NSStackView()
-        stackView.orientation = .horizontal
-        stackView.spacing = 4
-        stackView.alignment = .centerY
-        stackView.translatesAutoresizingMaskIntoConstraints = false
-        stackView.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
-
-        // Navigation buttons
-        let backButton = createToolbarButton(symbol: "chevron.backward", tooltip: "Go Back", action: #selector(goBack))
-        let forwardButton = createToolbarButton(symbol: "chevron.forward", tooltip: "Go Forward", action: #selector(goForward))
-        let upButton = createToolbarButton(symbol: "chevron.up", tooltip: "Go to Parent Folder", action: #selector(goUp))
-
-        stackView.addArrangedSubview(backButton)
-        stackView.addArrangedSubview(forwardButton)
-        stackView.addArrangedSubview(upButton)
-
-        // Separator
-        let separator1 = createSeparator()
-        stackView.addArrangedSubview(separator1)
-
-        // Edit buttons
-        let copyButton = createToolbarButton(symbol: "doc.on.doc", tooltip: "Copy", action: #selector(copySelectedItems))
-        let cutButton = createToolbarButton(symbol: "scissors", tooltip: "Cut", action: #selector(cutSelectedItems))
-        let pasteButton = createToolbarButton(symbol: "doc.on.clipboard", tooltip: "Paste", action: #selector(pasteItems))
-
-        stackView.addArrangedSubview(copyButton)
-        stackView.addArrangedSubview(cutButton)
-        stackView.addArrangedSubview(pasteButton)
-
-        // Separator
-        let separator2 = createSeparator()
-        stackView.addArrangedSubview(separator2)
-
-        // View mode buttons
-        let iconButton = createToolbarButton(symbol: "square.grid.3x3", tooltip: "Icon View", action: #selector(switchToIconView))
-        let listButton = createToolbarButton(symbol: "list.bullet", tooltip: "List View", action: #selector(switchToListView))
-        let thumbnailButton = createToolbarButton(symbol: "square.grid.2x2", tooltip: "Thumbnail View", action: #selector(switchToThumbnailView))
-
-        // Store references for toggle behavior
-        iconViewButton = iconButton
-        listViewButton = listButton
-        thumbnailViewButton = thumbnailButton
-
-        // Set initial state based on default view mode
-        updateViewModeButtonState()
-
-        stackView.addArrangedSubview(iconButton)
-        stackView.addArrangedSubview(listButton)
-        stackView.addArrangedSubview(thumbnailButton)
-
-        // Flexible space
-        let space = NSView()
-        space.translatesAutoresizingMaskIntoConstraints = false
-        stackView.addArrangedSubview(space)
-
-        // Sidebar and search buttons
-        let sidebarButton = createToolbarButton(symbol: "sidebar.left", tooltip: "Toggle Left Sidebar", action: #selector(toggleSidebar))
-        let rightSidebarButton = createToolbarButton(symbol: "sidebar.right", tooltip: "Toggle Right Sidebar (Info)", action: #selector(toggleRightSidebar))
-        let searchButton = createToolbarButton(symbol: "magnifyingglass", tooltip: "Search", action: #selector(showSearch))
-
-        stackView.addArrangedSubview(sidebarButton)
-        stackView.addArrangedSubview(rightSidebarButton)
-        stackView.addArrangedSubview(searchButton)
-
-        container.addSubview(stackView)
-
-        NSLayoutConstraint.activate([
-            stackView.topAnchor.constraint(equalTo: container.topAnchor),
-            stackView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            stackView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            stackView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-
-            space.widthAnchor.constraint(greaterThanOrEqualToConstant: 20)
-        ])
-
-        return container
-    }
-
-    private func createToolbarButton(symbol: String, tooltip: String, action: Selector?) -> NSButton {
-        let button = NSButton()
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        button.imagePosition = .imageOnly
-        button.bezelStyle = .rounded
-        button.isBordered = false
-        button.wantsLayer = true
-        button.toolTip = tooltip
-        button.translatesAutoresizingMaskIntoConstraints = false
-        if let action = action {
-            button.target = self
-            button.action = action
-        }
-        button.widthAnchor.constraint(equalToConstant: 28).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 28).isActive = true
-        return button
-    }
-
-    private func updateViewModeButtonState() {
-        let currentMode = SettingsManager.shared.viewMode
-
-        // Reset all buttons to unpressed state
-        iconViewButton?.layer?.backgroundColor = NSColor.clear.cgColor
-        listViewButton?.layer?.backgroundColor = NSColor.clear.cgColor
-        thumbnailViewButton?.layer?.backgroundColor = NSColor.clear.cgColor
-
-        // Set the active button to pressed state
-        let pressedColor = NSColor.controlAccentColor.withAlphaComponent(0.3).cgColor
-        switch currentMode {
-        case .icon:
-            iconViewButton?.layer?.backgroundColor = pressedColor
-        case .list:
-            listViewButton?.layer?.backgroundColor = pressedColor
-        case .thumbnail:
-            thumbnailViewButton?.layer?.backgroundColor = pressedColor
-        }
-    }
-
-    private func createSeparator() -> NSView {
-        let separator = NSView()
-        separator.wantsLayer = true
-        separator.layer?.backgroundColor = NSColor.separatorColor.cgColor
-        separator.translatesAutoresizingMaskIntoConstraints = false
-        separator.widthAnchor.constraint(equalToConstant: 1).isActive = true
-        separator.heightAnchor.constraint(equalToConstant: 20).isActive = true
-        return separator
-    }
 
     func showWindow() {
         // Reset window position to screen center
@@ -349,21 +240,324 @@ class MainWindowController: NSWindowController {
         }
         window?.makeKeyAndOrderFront(nil)
     }
-    
+
     // MARK: - Toolbar Setup
-    
+
     private func setupToolbar(for window: NSWindow) {
-        let toolbar = ToolbarBuilder.buildToolbar(delegate: self)
+        let toolbar = NSToolbar(identifier: "MainToolbar")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconOnly
+        toolbar.allowsUserCustomization = false
+        
         window.toolbar = toolbar
         window.toolbarStyle = .unified
         self.toolbar = toolbar
     }
+
+    private func createNavigationToolbarItem() -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("navigation"))
+        item.label = "Navigation"
+        item.paletteLabel = "Navigation"
+        
+        let segmentedControl = NSSegmentedControl()
+        segmentedControl.segmentCount = 2
+        segmentedControl.trackingMode = .momentary
+        segmentedControl.segmentStyle = .rounded
+        
+        let backImage = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "Back")
+        segmentedControl.setImage(backImage, forSegment: 0)
+        segmentedControl.setToolTip("Back", forSegment: 0)
+        segmentedControl.setWidth(28, forSegment: 0)
+        
+        let forwardImage = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Forward")
+        segmentedControl.setImage(forwardImage, forSegment: 1)
+        segmentedControl.setToolTip("Forward", forSegment: 1)
+        segmentedControl.setWidth(28, forSegment: 1)
+        
+        segmentedControl.target = self
+        segmentedControl.action = #selector(handleNavigationSegment(_:))
+        segmentedControl.frame = NSRect(x: 0, y: 0, width: 60, height: 28)
+        
+        item.view = segmentedControl
+        return item
+    }
     
+    private func createViewModeToolbarItem() -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("viewMode"))
+        item.label = "View"
+        item.paletteLabel = "View Mode"
+        
+        let segmentedControl = NSSegmentedControl()
+        segmentedControl.segmentCount = 3
+        segmentedControl.trackingMode = .selectOne
+        segmentedControl.segmentStyle = .rounded
+        
+        let listImage = NSImage(systemSymbolName: "list.bullet", accessibilityDescription: "List")
+        segmentedControl.setImage(listImage, forSegment: 0)
+        segmentedControl.setToolTip("List", forSegment: 0)
+        segmentedControl.setWidth(34, forSegment: 0)
+        
+        let iconImage = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: "Icons")
+        segmentedControl.setImage(iconImage, forSegment: 1)
+        segmentedControl.setToolTip("Icons", forSegment: 1)
+        segmentedControl.setWidth(34, forSegment: 1)
+        
+        let thumbnailImage = NSImage(systemSymbolName: "square.grid.3x3", accessibilityDescription: "Thumbnails")
+        segmentedControl.setImage(thumbnailImage, forSegment: 2)
+        segmentedControl.setToolTip("Thumbnails", forSegment: 2)
+        segmentedControl.setWidth(34, forSegment: 2)
+        
+        // Set initial selection
+        updateViewModeSelection(segmentedControl)
+        
+        segmentedControl.target = self
+        segmentedControl.action = #selector(handleViewModeSegment(_:))
+        segmentedControl.frame = NSRect(x: 0, y: 0, width: 112, height: 28)
+        
+        viewModeSegmentedControl = segmentedControl
+        item.view = segmentedControl
+        return item
+    }
+    
+    private func updateViewModeSelection(_ control: NSSegmentedControl) {
+        let mode = SettingsManager.shared.viewMode
+        switch mode {
+        case .list:
+            control.selectedSegment = 0
+        case .icon:
+            control.selectedSegment = 1
+        case .thumbnail:
+            control.selectedSegment = 2
+        }
+    }
+    
+    private func createSortToolbarItem() -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("sort"))
+        item.label = "Sort"
+        item.paletteLabel = "Sort"
+        item.toolTip = "Sort"
+        
+        let button = NSButton()
+        button.image = NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: "Sort")
+        button.bezelStyle = .inline
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        
+        let menu = NSMenu()
+        menu.delegate = self
+        
+        // Sort By submenu
+        let sortByMenu = NSMenu()
+        sortByMenu.autoenablesItems = false
+        
+        let sortByName = NSMenuItem(title: "Name", action: #selector(sortByName(_:)), keyEquivalent: "")
+        sortByName.target = self
+        sortByName.tag = SortBy.name.hashValue
+        sortByMenu.addItem(sortByName)
+        
+        let sortBySize = NSMenuItem(title: "Size", action: #selector(sortBySize(_:)), keyEquivalent: "")
+        sortBySize.target = self
+        sortBySize.tag = SortBy.size.hashValue
+        sortByMenu.addItem(sortBySize)
+        
+        let sortByDate = NSMenuItem(title: "Date Modified", action: #selector(sortByDate(_:)), keyEquivalent: "")
+        sortByDate.target = self
+        sortByDate.tag = SortBy.dateModified.hashValue
+        sortByMenu.addItem(sortByDate)
+        
+        let sortByKind = NSMenuItem(title: "Kind", action: #selector(sortByKind(_:)), keyEquivalent: "")
+        sortByKind.target = self
+        sortByKind.tag = SortBy.kind.hashValue
+        sortByMenu.addItem(sortByKind)
+        
+        let sortByItem = NSMenuItem(title: "Sort By", action: nil, keyEquivalent: "")
+        sortByItem.submenu = sortByMenu
+        menu.addItem(sortByItem)
+        
+        menu.addItem(NSMenuItem.separator())
+        
+        // Ascending/Descending
+        let ascendingItem = NSMenuItem(title: "Ascending", action: #selector(toggleSortOrder(_:)), keyEquivalent: "")
+        ascendingItem.target = self
+        menu.addItem(ascendingItem)
+        
+        menu.addItem(NSMenuItem.separator())
+        
+        // Show hidden files
+        let showHiddenItem = NSMenuItem(title: "Show Hidden Files", action: #selector(toggleHiddenFiles(_:)), keyEquivalent: "")
+        showHiddenItem.target = self
+        menu.addItem(showHiddenItem)
+        
+        button.menu = menu
+        button.frame = NSRect(x: 0, y: 0, width: 28, height: 28)
+        
+        item.view = button
+        return item
+    }
+    
+    // MARK: - Sort Actions
+    
+    @objc func sortByKind(_ sender: Any?) {
+        tabManager.activeTab?.directoryState.sortBy = .kind
+        reloadCurrentView()
+    }
+    
+    // MARK: - Menu Delegate for Sort Menu
+    
+    private func updateSortMenuState(_ menu: NSMenu) {
+        let directoryState = tabManager.activeTab?.directoryState
+        let currentSortBy = directoryState?.sortBy ?? .name
+        let isAscending = directoryState?.sortAscending ?? true
+        let showHidden = directoryState?.showHiddenFiles ?? false
+        
+        for item in menu.items {
+            if item.title == "Ascending" {
+                item.state = isAscending ? .on : .off
+            } else if item.title == "Show Hidden Files" {
+                item.state = showHidden ? .on : .off
+            } else if let submenu = item.submenu {
+                for subItem in submenu.items {
+                    switch subItem.title {
+                    case "Name":
+                        subItem.state = currentSortBy == .name ? .on : .off
+                    case "Size":
+                        subItem.state = currentSortBy == .size ? .on : .off
+                    case "Date Modified":
+                        subItem.state = currentSortBy == .dateModified ? .on : .off
+                    case "Kind":
+                        subItem.state = currentSortBy == .kind ? .on : .off
+                    default:
+                        break
+                    }
+                }
+            }
+        }
+    }
+    
+    private func createShareToolbarItem() -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("share"))
+        item.label = "Share"
+        item.paletteLabel = "Share"
+        item.toolTip = "Share"
+        
+        let button = NSButton()
+        button.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: "Share")
+        button.bezelStyle = .inline
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        button.target = self
+        button.action = #selector(shareSelectedItems(_:))
+        button.frame = NSRect(x: 0, y: 0, width: 28, height: 28)
+        
+        item.view = button
+        return item
+    }
+    
+    private func createTagsToolbarItem() -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("tags"))
+        item.label = "Tags"
+        item.paletteLabel = "Tags"
+        item.toolTip = "Tags"
+        
+        let button = NSButton()
+        button.image = NSImage(systemSymbolName: "tag", accessibilityDescription: "Tags")
+        button.bezelStyle = .inline
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        
+        let menu = NSMenu()
+        
+        let colors = ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray"]
+        for color in colors {
+            let menuItem = NSMenuItem(title: color, action: #selector(applyTag(_:)), keyEquivalent: "")
+            menuItem.target = self
+            menuItem.representedObject = color
+            menu.addItem(menuItem)
+        }
+        
+        button.menu = menu
+        button.frame = NSRect(x: 0, y: 0, width: 28, height: 28)
+        
+        item.view = button
+        return item
+    }
+    
+    private func createActionsToolbarItem() -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("actions"))
+        item.label = "Actions"
+        item.paletteLabel = "Actions"
+        item.toolTip = "Actions"
+        
+        let button = NSButton()
+        button.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "Actions")
+        button.bezelStyle = .inline
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        
+        let menu = NSMenu()
+        
+        let openItem = NSMenuItem(title: "Open", action: #selector(openSelected(_:)), keyEquivalent: "")
+        openItem.target = self
+        menu.addItem(openItem)
+        
+        let renameItem = NSMenuItem(title: "Rename…", action: #selector(renameSelected(_:)), keyEquivalent: "")
+        renameItem.target = self
+        menu.addItem(renameItem)
+        
+        let duplicateItem = NSMenuItem(title: "Duplicate", action: #selector(duplicateSelected(_:)), keyEquivalent: "")
+        duplicateItem.target = self
+        menu.addItem(duplicateItem)
+        
+        menu.addItem(NSMenuItem.separator())
+        
+        let getInfoItem = NSMenuItem(title: "Get Info", action: #selector(getInfoSelected(_:)), keyEquivalent: "i")
+        getInfoItem.target = self
+        menu.addItem(getInfoItem)
+        
+        menu.addItem(NSMenuItem.separator())
+        
+        let newItem = NSMenuItem(title: "New Folder", action: #selector(createNewFolder(_:)), keyEquivalent: "")
+        newItem.target = self
+        menu.addItem(newItem)
+        
+        let trashItem = NSMenuItem(title: "Move to Trash", action: #selector(trashSelected(_:)), keyEquivalent: "")
+        trashItem.target = self
+        menu.addItem(trashItem)
+        
+        button.menu = menu
+        button.frame = NSRect(x: 0, y: 0, width: 28, height: 28)
+        
+        item.view = button
+        return item
+    }
+    
+    private func createSearchToolbarItem() -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("search"))
+        item.label = "Search"
+        item.paletteLabel = "Search"
+        item.toolTip = "Search"
+        
+        let searchField = NSSearchField()
+        searchField.placeholderString = "Search"
+        searchField.target = self
+        searchField.action = #selector(performSearch(_:))
+        searchField.bezelStyle = .roundedBezel
+        searchField.isBezeled = true
+        searchField.frame = NSRect(x: 0, y: 0, width: 150, height: 24)
+        
+        self.searchField = searchField
+        item.view = searchField
+        return item
+    }
+
     // MARK: - Tab Management
     
     private func updateTabBar() {
         guard let tabBarView = tabBarView else { return }
         tabBarView.updateTabs(tabManager.tabs, activeIndex: tabManager.activeTabIndex)
+        
+        // Show/hide tab bar based on tab count
+        tabBarView.isHidden = tabManager.tabs.count <= 1
     }
     
     private func updateActiveTab() {
@@ -395,6 +589,29 @@ class MainWindowController: NSWindowController {
 
         // Update tab bar
         updateTabBar()
+
+        // Update status bar
+        updateStatusBar()
+        
+        // Update path bar
+        updatePathBar()
+        
+        // Update view mode selection
+        if let control = viewModeSegmentedControl {
+            updateViewModeSelection(control)
+        }
+    }
+
+    private func updateStatusBar() {
+        guard let statusBar = statusBarView,
+              let activeTab = tabManager.activeTab else { return }
+        statusBar.itemCount = activeTab.directoryState.items.count
+    }
+    
+    private func updatePathBar() {
+        guard let pathBar = pathBarView,
+              let activeTab = tabManager.activeTab else { return }
+        pathBar.currentURL = activeTab.directoryState.currentURL
     }
     
     @objc func createNewTab() {
@@ -416,7 +633,7 @@ class MainWindowController: NSWindowController {
         tabManager.previousTab()
         updateActiveTab()
     }
-    
+
     // MARK: - Dual Pane Mode
     
     @objc func toggleDualPaneMode() {
@@ -454,6 +671,30 @@ class MainWindowController: NSWindowController {
         tabManager.activeTab?.directoryState.reload()
         reloadCurrentView()
     }
+    
+    @objc private func handleNavigationSegment(_ sender: NSSegmentedControl) {
+        switch sender.selectedSegment {
+        case 0:
+            goBack(sender)
+        case 1:
+            goForward(sender)
+        default:
+            break
+        }
+    }
+    
+    @objc private func handleViewModeSegment(_ sender: NSSegmentedControl) {
+        switch sender.selectedSegment {
+        case 0:
+            switchToListView(sender)
+        case 1:
+            switchToIconView(sender)
+        case 2:
+            switchToThumbnailView(sender)
+        default:
+            break
+        }
+    }
 
     @objc func goToFolder(_ sender: Any?) {
         if let fileVC = contentViewController as? ContentViewController {
@@ -475,6 +716,45 @@ class MainWindowController: NSWindowController {
         if let contentVC = leftContentViewController {
             contentVC.activateSearch()
         }
+    }
+    
+    @objc func performSearch(_ sender: NSSearchField) {
+        let query = sender.stringValue
+        guard let activeTab = tabManager.activeTab else { return }
+        
+        // Update search query in directory state
+        activeTab.directoryState.searchQuery = query
+        
+        // Reload the view to show filtered results
+        reloadCurrentView()
+    }
+    
+    @objc func clearSearch() {
+        searchField?.stringValue = ""
+        tabManager.activeTab?.directoryState.searchQuery = ""
+        reloadCurrentView()
+    }
+    
+    // MARK: - Sort Actions
+    
+    @objc func sortByName(_ sender: Any?) {
+        tabManager.activeTab?.directoryState.sortBy = .name
+        reloadCurrentView()
+    }
+    
+    @objc func sortBySize(_ sender: Any?) {
+        tabManager.activeTab?.directoryState.sortBy = .size
+        reloadCurrentView()
+    }
+    
+    @objc func sortByDate(_ sender: Any?) {
+        tabManager.activeTab?.directoryState.sortBy = .dateModified
+        reloadCurrentView()
+    }
+    
+    @objc func toggleSortOrder(_ sender: Any?) {
+        tabManager.activeTab?.directoryState.sortAscending.toggle()
+        reloadCurrentView()
     }
 
     // MARK: - Clipboard Actions
@@ -564,21 +844,30 @@ class MainWindowController: NSWindowController {
         SettingsManager.shared.viewMode = .list
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.list)
-        updateViewModeButtonState()
+        statusBarView?.showIconSizeSlider = false
+        viewModeSegmentedControl?.selectedSegment = 0
     }
 
     @objc func switchToIconView(_ sender: Any?) {
         SettingsManager.shared.viewMode = .icon
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.icon)
-        updateViewModeButtonState()
+        statusBarView?.showIconSizeSlider = true
+        viewModeSegmentedControl?.selectedSegment = 1
     }
 
     @objc func switchToThumbnailView(_ sender: Any?) {
         SettingsManager.shared.viewMode = .thumbnail
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.thumbnail)
-        updateViewModeButtonState()
+        statusBarView?.showIconSizeSlider = true
+        viewModeSegmentedControl?.selectedSegment = 2
+    }
+    
+    private func setIconSize(_ size: Double) {
+        // Update icon size in current view
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.setIconSize(size)
     }
 
     // MARK: - Hidden Files
@@ -587,14 +876,153 @@ class MainWindowController: NSWindowController {
         tabManager.activeTab?.directoryState.showHiddenFiles.toggle()
         reloadCurrentView()
     }
+    
+    // MARK: - Additional Actions
+    
+    @objc func openSelected(_ sender: Any?) {
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.openSelected()
+    }
+    
+    // MARK: - Go Menu Actions
+    
+    @objc func goToDesktop() {
+        let desktopURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first!
+        navigateToURL(desktopURL)
+    }
+    
+    @objc func goToHome() {
+        let homeURL = FileManager.default.homeDirectoryForCurrentUser
+        navigateToURL(homeURL)
+    }
+    
+    @objc func goToDocuments() {
+        let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        navigateToURL(documentsURL)
+    }
+    
+    @objc func goToDownloads() {
+        let downloadsURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!
+        navigateToURL(downloadsURL)
+    }
+    
+    @objc func goToApplications() {
+        let applicationsURL = URL(fileURLWithPath: "/Applications")
+        navigateToURL(applicationsURL)
+    }
+    
+    @objc func goToRecentFolder(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
+        navigateToURL(url)
+    }
+    
+    @objc func renameSelected(_ sender: Any?) {
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.renameSelected()
+    }
+    
+    @objc func duplicateSelected(_ sender: Any?) {
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.duplicateSelected()
+    }
+    
+    @objc func getInfoSelected(_ sender: Any?) {
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.showInfo()
+    }
+    
+    @objc func createNewFolder(_ sender: Any?) {
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.createNewFolder()
+    }
+    
+    @objc func trashSelected(_ sender: Any?) {
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.trashSelected()
+    }
+    
+    @objc func shareSelectedItems(_ sender: Any?) {
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        if let items = contentVC?.fileListViewController?.selectedItems, !items.isEmpty {
+            let urls = items.map { $0.url }
+            let sharingServicePicker = NSSharingServicePicker(items: urls)
+            if let button = sender as? NSButton {
+                sharingServicePicker.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            }
+        }
+    }
+    
+    @objc func applyTag(_ sender: NSMenuItem) {
+        guard let tag = sender.representedObject as? String else { return }
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.applyTag(tag)
+    }
+
+    // MARK: - Notification Observers
+
+    private func setupNotificationObservers() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleShowRecents),
+            name: .sidebarShowRecents,
+            object: nil
+        )
+        
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleShowTag(_:)),
+            name: .sidebarShowTag,
+            object: nil
+        )
+    }
+    
+    @objc private func handleShowRecents() {
+        // Navigate to recents - use a special recents URL
+        // For now, show a placeholder message
+        let alert = NSAlert()
+        alert.messageText = "Recents"
+        alert.informativeText = "Recent files view is coming soon."
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "OK")
+        if let window = window {
+            alert.beginSheetModal(for: window)
+        }
+    }
+    
+    @objc private func handleShowTag(_ notification: Notification) {
+        guard let tagName = notification.userInfo?["tagName"] as? String else { return }
+        
+        // For now, show a placeholder message
+        let alert = NSAlert()
+        alert.messageText = "Tag: \(tagName)"
+        alert.informativeText = "Tag filtering is coming soon."
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "OK")
+        if let window = window {
+            alert.beginSheetModal(for: window)
+        }
+    }
 
     // MARK: - Keyboard Handlers
 
     private func setupKeyHandlers() {
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        // Remove existing monitor if any
+        if let monitor = keyMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self, self.window?.isKeyWindow == true else { return event }
-            if event.modifierFlags.contains(.command) && event.keyCode == 13 { // Cmd+W
-                // Close current tab or window
+            
+            // Check if first responder is a text field (editing)
+            if self.window?.firstResponder is NSTextView {
+                return event
+            }
+            
+            let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            
+            // Cmd+W - Close tab/window
+            if modifiers == .command && event.keyCode == 13 {
                 if self.tabManager.tabs.count > 1 {
                     self.closeCurrentTab()
                 } else {
@@ -602,15 +1030,164 @@ class MainWindowController: NSWindowController {
                 }
                 return nil
             }
-            if event.modifierFlags.contains(.command) && event.keyCode == 17 { // Cmd+T
+            
+            // Cmd+T - New tab
+            if modifiers == .command && event.keyCode == 17 {
                 self.createNewTab()
                 return nil
             }
-            if event.modifierFlags.contains(.command) && event.keyCode == 37 { // Cmd+L
-                self.activateBreadcrumbEditing()
+            
+            // Cmd+N - New window
+            if modifiers == .command && event.keyCode == 45 {
+                AppDelegate.shared.createWindow()
                 return nil
             }
+            
+            // Cmd+Shift+N - New folder
+            if modifiers == [.command, .shift] && event.keyCode == 45 {
+                self.createNewFolder(nil)
+                return nil
+            }
+            
+            // Cmd+Shift+. - Toggle hidden files
+            if modifiers == [.command, .shift] && event.keyCode == 47 {
+                self.toggleHiddenFiles(nil)
+                return nil
+            }
+            
+            // Cmd+R - Refresh
+            if modifiers == .command && event.keyCode == 15 {
+                self.refresh(nil)
+                return nil
+            }
+            
+            // Cmd+L - Go to folder / activate path bar
+            if modifiers == .command && event.keyCode == 37 {
+                self.goToFolder(nil)
+                return nil
+            }
+            
+            // Cmd+Option+O - Open file picker
+            if modifiers == [.command, .option] && event.keyCode == 31 {
+                self.showOpenPanel()
+                return nil
+            }
+            
+            // Cmd+Up - Go to parent directory
+            if modifiers == .command && event.keyCode == 126 {
+                self.goUp(nil)
+                return nil
+            }
+            
+            // Cmd+Down - Open selected folder
+            if modifiers == .command && event.keyCode == 125 {
+                self.openSelectedFolder()
+                return nil
+            }
+            
+            // Cmd+I - Get Info
+            if modifiers == .command && event.keyCode == 34 {
+                self.getInfoSelected(nil)
+                return nil
+            }
+            
+            // Cmd+D - Duplicate
+            if modifiers == .command && event.keyCode == 2 {
+                self.duplicateSelected(nil)
+                return nil
+            }
+            
+            // Delete key - Move to trash
+            if modifiers.isEmpty && event.keyCode == 51 {
+                self.trashSelected(nil)
+                return nil
+            }
+            
+            // Cmd+Delete - Move to trash
+            if modifiers == .command && event.keyCode == 51 {
+                self.trashSelected(nil)
+                return nil
+            }
+            
+            // Escape - Cancel selection / clear search / close Quick Look
+            if modifiers.isEmpty && event.keyCode == 53 {
+                // Clear search
+                if let searchField = self.searchField, !searchField.stringValue.isEmpty {
+                    searchField.stringValue = ""
+                    self.performSearch(searchField)
+                    return nil
+                }
+                
+                // Close Quick Look
+                if QLPreviewPanel.shared().isVisible {
+                    QLPreviewPanel.shared().close()
+                    return nil
+                }
+                
+                // Deselect all
+                self.clearSelection()
+                return nil
+            }
+            
+            // Space - Quick Look
+            if modifiers.isEmpty && event.keyCode == 49 {
+                self.toggleQuickLook()
+                return nil
+            }
+            
+            // Cmd+F - Focus search
+            if modifiers == .command && event.keyCode == 3 {
+                self.searchField?.window?.makeFirstResponder(self.searchField)
+                return nil
+            }
+            
+            // Cmd+[ - Back
+            if modifiers == .command && event.keyCode == 33 {
+                self.goBack(nil)
+                return nil
+            }
+            
+            // Cmd+] - Forward
+            if modifiers == .command && event.keyCode == 30 {
+                self.goForward(nil)
+                return nil
+            }
+            
             return event
+        }
+    }
+    
+    private func clearSelection() {
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.clearSelection()
+    }
+    
+    private func openSelectedFolder() {
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        if let items = contentVC?.fileListViewController?.selectedItems, let first = items.first, first.isDirectory {
+            navigateToURL(first.url)
+        }
+    }
+    
+    @objc func showOpenPanel() {
+        let openPanel = NSOpenPanel()
+        openPanel.canChooseFiles = false
+        openPanel.canChooseDirectories = true
+        openPanel.allowsMultipleSelection = false
+        openPanel.message = "Choose a folder to open"
+        
+        if openPanel.runModal() == .OK, let url = openPanel.url {
+            navigateToURL(url)
+        }
+    }
+    
+    // MARK: - Quick Look
+    
+    private func toggleQuickLook() {
+        if QLPreviewPanel.shared().isVisible {
+            QLPreviewPanel.shared().close()
+        } else {
+            QLPreviewPanel.shared().makeKeyAndOrderFront(nil)
         }
     }
 
@@ -667,6 +1244,8 @@ class MainWindowController: NSWindowController {
             rightContentViewController?.reloadCurrentView()
             rightContentViewController?.updatePathBar()
         }
+        updateStatusBar()
+        updatePathBar()
     }
 }
 
@@ -715,89 +1294,132 @@ extension MainWindowController: NSWindowDelegate {
 extension MainWindowController: NSToolbarDelegate {
     
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        // Return item for identifier
-        guard let identifier = ToolbarItemIdentifier(rawValue: itemIdentifier.rawValue) else {
+        switch itemIdentifier.rawValue {
+        case "navigation":
+            return createNavigationToolbarItem()
+        case "viewMode":
+            return createViewModeToolbarItem()
+        case "sort":
+            return createSortToolbarItem()
+        case "share":
+            return createShareToolbarItem()
+        case "tags":
+            return createTagsToolbarItem()
+        case "actions":
+            return createActionsToolbarItem()
+        case "search":
+            return createSearchToolbarItem()
+        default:
             return nil
-        }
-
-        switch identifier {
-        case .back:
-            let item = ToolbarBuilder.createToolbarItem(identifier: .back, label: "Back", symbol: "chevron.backward")
-            item.target = self
-            item.action = #selector(goBack)
-            return item
-        case .forward:
-            let item = ToolbarBuilder.createToolbarItem(identifier: .forward, label: "Forward", symbol: "chevron.forward")
-            item.target = self
-            item.action = #selector(goForward)
-            return item
-        case .up:
-            let item = ToolbarBuilder.createToolbarItem(identifier: .up, label: "Up", symbol: "chevron.up")
-            item.target = self
-            item.action = #selector(goUp)
-            return item
-        case .refresh:
-            let item = ToolbarBuilder.createToolbarItem(identifier: .refresh, label: "Refresh", symbol: "arrow.clockwise")
-            item.target = self
-            item.action = #selector(refresh)
-            return item
-        case .copy:
-            let item = ToolbarBuilder.createToolbarItem(identifier: .copy, label: "Copy", symbol: "doc.on.doc")
-            return item
-        case .paste:
-            let item = ToolbarBuilder.createToolbarItem(identifier: .paste, label: "Paste", symbol: "doc.on.clipboard")
-            return item
-        case .cut:
-            let item = ToolbarBuilder.createToolbarItem(identifier: .cut, label: "Cut", symbol: "scissors")
-            return item
-        case .listView:
-            let item = ToolbarBuilder.createToolbarItem(identifier: .listView, label: "List", symbol: "list.bullet")
-            item.target = self
-            item.action = #selector(switchToListView)
-            return item
-        case .iconView:
-            let item = ToolbarBuilder.createToolbarItem(identifier: .iconView, label: "Icons", symbol: "square.grid.2x2")
-            item.target = self
-            item.action = #selector(switchToIconView)
-            return item
-        case .thumbnailView:
-            let item = ToolbarBuilder.createToolbarItem(identifier: .thumbnailView, label: "Thumbnails", symbol: "square.grid.3x3")
-            item.target = self
-            item.action = #selector(switchToThumbnailView)
-            return item
-        case .toggleSidebar:
-            let item = ToolbarBuilder.createToolbarItem(identifier: .toggleSidebar, label: "Sidebar", symbol: "sidebar.left")
-            item.target = self
-            item.action = #selector(toggleSidebar)
-            return item
-        case .search:
-            let item = ToolbarBuilder.createToolbarItem(identifier: .search, label: "Search", symbol: "magnifyingglass")
-            item.target = self
-            item.action = #selector(showSearch)
-            return item
         }
     }
     
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
-            ToolbarItemIdentifier.back.identifier,
-            ToolbarItemIdentifier.forward.identifier,
-            ToolbarItemIdentifier.up.identifier,
+            NSToolbarItem.Identifier("navigation"),
+            NSToolbarItem.Identifier("viewMode"),
             .space,
-            ToolbarItemIdentifier.copy.identifier,
-            ToolbarItemIdentifier.cut.identifier,
-            ToolbarItemIdentifier.paste.identifier,
-            .space,
-            ToolbarItemIdentifier.iconView.identifier,
-            ToolbarItemIdentifier.listView.identifier,
-            ToolbarItemIdentifier.thumbnailView.identifier,
+            NSToolbarItem.Identifier("sort"),
+            NSToolbarItem.Identifier("share"),
+            NSToolbarItem.Identifier("tags"),
+            NSToolbarItem.Identifier("actions"),
             .flexibleSpace,
-            ToolbarItemIdentifier.toggleSidebar.identifier,
-            ToolbarItemIdentifier.search.identifier
+            NSToolbarItem.Identifier("search")
         ]
     }
     
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar)
+    }
+}
+
+// MARK: - NSMenuDelegate
+
+extension MainWindowController: NSMenuDelegate {
+    
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        updateSortMenuState(menu)
+    }
+}
+
+// MARK: - Quick Look Support
+
+extension MainWindowController {
+    
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        true
+    }
+    
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        Task { @MainActor in
+            panel.dataSource = self
+            panel.delegate = self
+        }
+    }
+    
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        Task { @MainActor in
+            panel.dataSource = nil
+            panel.delegate = nil
+        }
+    }
+}
+
+// MARK: - QLPreviewPanelDataSource
+
+extension MainWindowController: QLPreviewPanelDataSource {
+    
+    nonisolated func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
+        MainActor.assumeIsolated {
+            guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
+                return 0
+            }
+            let selectedItems = contentVC.getSelectedItems()
+            return selectedItems.count
+        }
+    }
+    
+    nonisolated func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
+        MainActor.assumeIsolated {
+            guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
+                return nil
+            }
+            let selectedItems = contentVC.getSelectedItems()
+            guard index < selectedItems.count else { return nil }
+            return selectedItems[index].url as NSURL
+        }
+    }
+}
+
+// MARK: - QLPreviewPanelDelegate
+
+extension MainWindowController: QLPreviewPanelDelegate {
+    
+    nonisolated func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
+        // Extract event values before entering MainActor context
+        let isKeyDown = event.type == .keyDown
+        let keyCode = event.keyCode
+        
+        return MainActor.assumeIsolated {
+            guard isKeyDown else { return false }
+            
+            if keyCode == 49 || keyCode == 53 { // Space or Escape
+                panel.close()
+                return true
+            }
+            if keyCode == 123 || keyCode == 124 { // Left or Right arrow
+                let currentIndex = panel.currentPreviewItemIndex
+                guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
+                    return false
+                }
+                let count = contentVC.getSelectedItems().count
+                let newIndex = keyCode == 123 ? max(0, currentIndex - 1) : min(count - 1, currentIndex + 1)
+                if newIndex != currentIndex {
+                    panel.currentPreviewItemIndex = newIndex
+                }
+                return true
+            }
+            return false
+        }
     }
 }
