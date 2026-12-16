@@ -14,7 +14,7 @@ enum AppLanguage: String, CaseIterable {
     var displayName: String {
         switch self {
         case .system:
-            return "System"
+            return "System Default"
         case .english:
             return "English"
         case .simplifiedChinese:
@@ -120,7 +120,7 @@ extension LocalizationManager {
                 .traditionalChinese: "主題"
             ],
             "settings.theme.system": [
-                .english: "System",
+                .english: "System Default",
                 .simplifiedChinese: "跟随系统",
                 .traditionalChinese: "跟隨系統"
             ],

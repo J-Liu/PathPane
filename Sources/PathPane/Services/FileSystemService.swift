@@ -79,17 +79,21 @@ class FileSystemService {
         let isDirectory = resourceValues.isDirectory ?? false
         let isHidden = resourceValues.isHidden ?? false
         let fileSize = UInt64(resourceValues.fileSize ?? 0)
-        let modificationDate = resourceValues.contentModificationDate
+        let modificationDate = resourceValues.contentModificationDate ?? Date.distantPast
+        let creationDate = resourceValues.creationDate ?? Date.distantPast
         let isSymlink = resourceValues.isSymbolicLink ?? false
+        let kind = isDirectory ? "Folder" : "Document"
         
         return FileItem(
             url: url,
             name: name,
             isDirectory: isDirectory,
             isHidden: isHidden,
-            fileSize: fileSize,
-            modificationDate: modificationDate,
-            isSymlink: isSymlink
+            size: fileSize,
+            modifiedDate: modificationDate,
+            createdDate: creationDate,
+            isSymlink: isSymlink,
+            kind: kind
         )
     }
 }

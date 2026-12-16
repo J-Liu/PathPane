@@ -2,6 +2,7 @@
 // Copyright © 2026 Jia Liu
 
 import Foundation
+import UniformTypeIdentifiers
 
 // MARK: - Local File System Provider
 
@@ -31,7 +32,10 @@ final class LocalFileSystemProvider: FileSystemProvider, @unchecked Sendable {
             .isHiddenKey,
             .fileSizeKey,
             .contentModificationDateKey,
-            .isSymbolicLinkKey
+            .creationDateKey,
+            .isSymbolicLinkKey,
+            .contentTypeKey,
+            .typeIdentifierKey
         ]
 
         let options: FileManager.DirectoryEnumerationOptions = showHidden
@@ -109,24 +113,63 @@ final class LocalFileSystemProvider: FileSystemProvider, @unchecked Sendable {
             .isHiddenKey,
             .fileSizeKey,
             .contentModificationDateKey,
-            .isSymbolicLinkKey
+            .creationDateKey,
+            .isSymbolicLinkKey,
+            .contentTypeKey,
+            .typeIdentifierKey
         ])
 
         let name = resourceValues.name ?? url.lastPathComponent
         let isDirectory = resourceValues.isDirectory ?? false
         let isHidden = resourceValues.isHidden ?? false
-        let fileSize = UInt64(resourceValues.fileSize ?? 0)
-        let modificationDate = resourceValues.contentModificationDate
+        let size = UInt64(resourceValues.fileSize ?? 0)
+        let modifiedDate = resourceValues.contentModificationDate ?? Date.distantPast
+        let createdDate = resourceValues.creationDate ?? Date.distantPast
         let isSymlink = resourceValues.isSymbolicLink ?? false
+        
+        // Determine kind (file type description)
+        let kind: String
+        if isDirectory {
+            kind = "Folder"
+        } else if let contentType = resourceValues.contentType {
+            kind = contentType.localizedDescription ?? "Document"
+        } else if let typeIdentifier = resourceValues.typeIdentifier {
+            if let utType = UTType(typeIdentifier) {
+                kind = utType.localizedDescription ?? "Document"
+            } else {
+                kind = "Document"
+            }
+        } else {
+            // Fallback based on extension
+            let ext = url.pathExtension.lowercased()
+            switch ext {
+            case "app": kind = "Application"
+            case "dmg": kind = "Disk Image"
+            case "zip", "rar", "tar", "gz": kind = "Archive"
+            case "pdf": kind = "PDF Document"
+            case "txt", "md", "rtf": kind = "Text Document"
+            case "jpg", "jpeg", "png", "gif", "heic", "tiff": kind = "Image"
+            case "mp3", "wav", "aac", "flac", "m4a": kind = "Audio"
+            case "mp4", "mov", "avi", "mkv": kind = "Video"
+            case "swift", "h", "m", "mm", "cpp", "c", "py", "js", "ts", "rb", "go", "rs", "java", "kt": kind = "Source Code"
+            case "json", "xml", "yaml", "yml", "plist": kind = "Configuration"
+            case "doc", "docx": kind = "Word Document"
+            case "xls", "xlsx": kind = "Spreadsheet"
+            case "ppt", "pptx": kind = "Presentation"
+            default: kind = "Document"
+            }
+        }
 
         return FileItem(
             url: url,
             name: name,
             isDirectory: isDirectory,
             isHidden: isHidden,
-            fileSize: fileSize,
-            modificationDate: modificationDate,
-            isSymlink: isSymlink
+            size: size,
+            modifiedDate: modifiedDate,
+            createdDate: createdDate,
+            isSymlink: isSymlink,
+            kind: kind
         )
     }
 }

@@ -246,14 +246,18 @@ final class FTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
             
             let url = baseURL.appendingPathComponent(name)
             
+            let kind = isDirectory ? "Folder" : "Document"
+            
             let item = FileItem(
                 url: url,
                 name: name,
                 isDirectory: isDirectory,
                 isHidden: isHidden,
-                fileSize: fileSize,
-                modificationDate: modificationDate,
-                isSymlink: isSymlink
+                size: fileSize,
+                modifiedDate: modificationDate ?? Date.distantPast,
+                createdDate: Date.distantPast,
+                isSymlink: isSymlink,
+                kind: kind
             )
             
             items.append(item)
