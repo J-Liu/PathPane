@@ -76,7 +76,7 @@ class SidebarView: NSView {
 
     private func setupView() {
         wantsLayer = true
-        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
 
         // Setup scroll view
         scrollView.hasVerticalScroller = true
@@ -85,16 +85,16 @@ class SidebarView: NSView {
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = true
-        scrollView.backgroundColor = NSColor.controlBackgroundColor
+        scrollView.backgroundColor = NSColor.windowBackgroundColor
         // Remove default content insets
         scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
 
-        // Setup stack view with padding (no top padding so Recents is at top)
+        // Setup stack view with padding
         stackView.orientation = .vertical
         stackView.alignment = .leading
         stackView.spacing = 0
         stackView.translatesAutoresizingMaskIntoConstraints = false
-        stackView.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 12, right: 0)
+        stackView.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
 
         scrollView.documentView = stackView
         addSubview(scrollView)
@@ -107,9 +107,6 @@ class SidebarView: NSView {
 
             stackView.widthAnchor.constraint(equalTo: scrollView.widthAnchor)
         ])
-
-        // Ensure document view starts at top
-        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 0))
     }
 
     // MARK: - Load Items
@@ -205,14 +202,19 @@ class SidebarView: NSView {
             stackView.addArrangedSubview(row)
         }
 
-        // Scroll to top after loading items
-        DispatchQueue.main.async { [weak self] in
-            self?.scrollToTop()
-        }
+        // Scroll to top immediately after layout
+        layoutSubtreeIfNeeded()
+        scrollToTop()
     }
 
     private func scrollToTop() {
-        scrollView.contentView.scroll(to: NSPoint(x: 0, y: stackView.bounds.height))
+        let contentHeight = stackView.bounds.height
+        let visibleHeight = scrollView.bounds.height
+        if contentHeight > visibleHeight {
+            scrollView.contentView.scroll(to: NSPoint(x: 0, y: contentHeight - visibleHeight))
+        } else {
+            scrollView.contentView.scroll(to: NSPoint(x: 0, y: 0))
+        }
         scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
@@ -343,19 +345,19 @@ class SidebarRowView: NSView {
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: 26),
 
-            // Selection background with padding
-            selectionBackgroundView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            selectionBackgroundView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            // Selection background with padding (relative to row edges)
+            selectionBackgroundView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            selectionBackgroundView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
             selectionBackgroundView.topAnchor.constraint(equalTo: topAnchor, constant: 2),
             selectionBackgroundView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
 
-            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
             iconView.widthAnchor.constraint(equalToConstant: 20),
             iconView.heightAnchor.constraint(equalToConstant: 20),
 
             titleLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 6),
-            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
     }
@@ -370,7 +372,7 @@ class SidebarRowView: NSView {
     }
 
     private func updateIcon() {
-        let pointSize: CGFloat = currentIsTag ? 10 : 20
+        let pointSize: CGFloat = currentIsTag ? 12 : 20
         let weight: NSFont.Weight = isSelected ? .bold : .medium
         let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
 
