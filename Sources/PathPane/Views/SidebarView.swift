@@ -81,6 +81,7 @@ class SidebarView: NSView {
     private let settings = SettingsManager.shared
 
     private var items: [SidebarItem] = []
+    private var lastSelectedRow: Int = -1
 
     // MARK: - Initialization
 
@@ -315,23 +316,35 @@ extension SidebarView: NSTableViewDelegate {
         return cell
     }
 
-    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let rowIdentifier = NSUserInterfaceItemIdentifier("RowView")
-        var rowView = tableView.makeView(withIdentifier: rowIdentifier, owner: self) as? SidebarRowView
-
-        if rowView == nil {
-            rowView = SidebarRowView()
-            rowView?.identifier = rowIdentifier
-        }
-
-        rowView?.isGroupRow = items[row].type == .header
-        return rowView
-    }
-
     func tableViewSelectionDidChange(_ notification: Notification) {
         let selectedRow = tableView.selectedRow
-        guard selectedRow >= 0 && selectedRow < items.count else { return }
-        items[selectedRow].action?()
+
+        // Update previous selection
+        if lastSelectedRow >= 0 && lastSelectedRow < items.count {
+            updateCellAppearance(at: lastSelectedRow, selected: false)
+        }
+
+        // Update new selection
+        if selectedRow >= 0 && selectedRow < items.count {
+            updateCellAppearance(at: selectedRow, selected: true)
+            lastSelectedRow = selectedRow
+            items[selectedRow].action?()
+        }
+    }
+
+    private func updateCellAppearance(at row: Int, selected: Bool) {
+        guard let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NSTableCellView else { return }
+        let item = items[row]
+
+        if selected {
+            cell.textField?.textColor = .white
+            cell.textField?.font = .systemFont(ofSize: 14, weight: .bold)
+            cell.imageView?.contentTintColor = .white
+        } else {
+            cell.textField?.textColor = .labelColor
+            cell.textField?.font = .systemFont(ofSize: 14, weight: .medium)
+            cell.imageView?.contentTintColor = item.tagColor ?? NSColor.controlAccentColor
+        }
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
@@ -345,49 +358,6 @@ extension SidebarView: NSTableViewDelegate {
             return 20
         }
         return 28
-    }
-}
-
-// MARK: - Sidebar Row View
-
-class SidebarRowView: NSTableRowView {
-
-    var isGroupRow: Bool = false
-    private var storedTagColor: NSColor?
-
-    override func drawSelection(in dirtyRect: NSRect) {
-        if isGroupRow { return }
-
-        let selectionRect = NSRect(x: 4, y: 2, width: bounds.width - 8, height: bounds.height - 4)
-        let path = NSBezierPath(roundedRect: selectionRect, xRadius: 6, yRadius: 6)
-        NSColor.controlAccentColor.setFill()
-        path.fill()
-    }
-
-    override var isSelected: Bool {
-        didSet {
-            updateAppearance()
-        }
-    }
-
-    private func updateAppearance() {
-        guard let cell = subviews.first as? NSTableCellView else { return }
-
-        if isSelected {
-            cell.textField?.textColor = .white
-            cell.textField?.font = .systemFont(ofSize: 14, weight: .bold)
-            cell.imageView?.contentTintColor = .white
-        } else {
-            cell.textField?.textColor = .labelColor
-            cell.textField?.font = .systemFont(ofSize: 14, weight: .medium)
-        }
-    }
-
-    func setTagColor(_ color: NSColor?) {
-        storedTagColor = color
-        if !isSelected, let color = color {
-            subviews.first?.subviews.compactMap { $0 as? NSImageView }.first?.contentTintColor = color
-        }
     }
 }
 
