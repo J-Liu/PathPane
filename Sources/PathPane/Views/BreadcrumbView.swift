@@ -54,9 +54,6 @@ class BreadcrumbView: NSView {
         textField.delegate = self
         textField.target = self
         textField.action = #selector(handlePathSubmit)
-        textField.onKeyDown = { [weak self] event in
-            self?.handleKeyDown(event) ?? false
-        }
         return textField
     }()
 
@@ -270,28 +267,6 @@ class BreadcrumbView: NSView {
         }
     }
 
-    func handleKeyDown(_ event: NSEvent) -> Bool {
-        guard isEditing else { return false }
-
-        if event.keyCode == 125 { // Down arrow
-            completionWindow?.selectNext()
-            return true
-        } else if event.keyCode == 126 { // Up arrow
-            completionWindow?.selectPrevious()
-            return true
-        } else if event.keyCode == 36 { // Return
-            if completionWindow?.isVisible == true {
-                completionWindow?.confirmSelection()
-                return true
-            }
-        } else if event.keyCode == 53 { // Escape
-            completionWindow?.hide()
-            return true
-        }
-
-        return false
-    }
-
     // MARK: - Actions
 
     @objc private func handleBreadcrumbClick(_ sender: BreadcrumbButton) {
@@ -358,12 +333,38 @@ class BreadcrumbView: NSView {
 extension BreadcrumbView: NSTextFieldDelegate {
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        if commandSelector == #selector(cancelOperation(_:)) {
+        switch commandSelector {
+        case #selector(insertNewline(_:)):
+            // Enter key - confirm path or completion
+            if completionWindow?.isVisible == true {
+                completionWindow?.confirmSelection()
+            } else {
+                handlePathSubmit()
+            }
+            return true
+        case #selector(cancelOperation(_:)):
             // Escape key - cancel editing
+            completionWindow?.hide()
             deactivateEditing(shouldSave: false)
             return true
+        case #selector(moveUp(_:)):
+            // Up arrow
+            completionWindow?.selectPrevious()
+            return true
+        case #selector(moveDown(_:)):
+            // Down arrow
+            completionWindow?.selectNext()
+            return true
+        case #selector(insertTab(_:)):
+            // Tab key - confirm completion
+            if completionWindow?.isVisible == true {
+                completionWindow?.confirmSelection()
+                return true
+            }
+            return false
+        default:
+            return false
         }
-        return false
     }
 
     func controlTextDidChange(_ obj: Notification) {
