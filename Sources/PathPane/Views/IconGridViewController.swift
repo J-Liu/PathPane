@@ -841,19 +841,34 @@ class IconGridItem: NSCollectionViewItem {
         let containerView = NSView()
         containerView.wantsLayer = true
 
-        // Add icon container first
-        containerView.addSubview(iconContainer)
-        iconContainer.addSubview(iconView)
-        containerView.addSubview(nameLabel)
-        containerView.addSubview(editField)
+        // Content container - this will have selection background
+        let contentContainer = NSView()
+        contentContainer.wantsLayer = true
+        contentContainer.translatesAutoresizingMaskIntoConstraints = false
+        containerView.addSubview(contentContainer)
         
-        // Icon container fills top area
+        // Add icon container to content container
+        contentContainer.addSubview(iconContainer)
+        iconContainer.addSubview(iconView)
+        contentContainer.addSubview(nameLabel)
+        contentContainer.addSubview(editField)
+        
+        // Store reference for selection background
+        self.selectionContainer = contentContainer
+        
+        // Icon container height based on icon size
         iconContainerHeightConstraint = iconContainer.heightAnchor.constraint(equalToConstant: 64)
         
         NSLayoutConstraint.activate([
-            iconContainer.topAnchor.constraint(equalTo: containerView.topAnchor),
-            iconContainer.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
-            iconContainer.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            // Content container centered with padding
+            contentContainer.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 4),
+            contentContainer.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 4),
+            contentContainer.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -4),
+            contentContainer.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -4),
+            
+            iconContainer.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+            iconContainer.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+            iconContainer.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
             iconContainerHeightConstraint!,
             
             // Icon centered in container with max size
@@ -863,8 +878,8 @@ class IconGridItem: NSCollectionViewItem {
             iconView.heightAnchor.constraint(lessThanOrEqualToConstant: 64),
 
             nameLabel.topAnchor.constraint(equalTo: iconContainer.bottomAnchor, constant: 4),
-            nameLabel.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 4),
-            nameLabel.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -4),
+            nameLabel.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor, constant: 4),
+            nameLabel.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor, constant: -4),
             nameLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 28),
 
             editField.topAnchor.constraint(equalTo: nameLabel.topAnchor),
@@ -879,6 +894,8 @@ class IconGridItem: NSCollectionViewItem {
             updateSelectionAppearance()
         }
     }
+    
+    private var selectionContainer: NSView?
 
     // MARK: - Selection State
 
@@ -900,14 +917,14 @@ class IconGridItem: NSCollectionViewItem {
         iconSelectionView = nil
         labelSelectionView = nil
 
-        if isSelected {
-            // Selection background covering entire item
-            let selection = NSView(frame: view.bounds)
+        if isSelected, let container = selectionContainer {
+            // Selection background covering content container
+            let selection = NSView(frame: container.bounds)
             selection.wantsLayer = true
             selection.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
             selection.layer?.cornerRadius = 6
             selection.autoresizingMask = [.width, .height]
-            view.addSubview(selection, positioned: .below, relativeTo: nil)
+            container.addSubview(selection, positioned: .below, relativeTo: nil)
 
             iconSelectionView = selection
         }
