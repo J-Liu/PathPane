@@ -8,9 +8,6 @@ import AppKit
 class PathBarView: NSView {
 
     // MARK: - Properties
-    
-    // Associated object key for arrow button URL
-    private var arrowURLKey: UInt8 = 0
 
     var currentURL: URL? {
         didSet {
@@ -391,6 +388,12 @@ class PathBarView: NSView {
             )
             stackView.addArrangedSubview(button)
         }
+        
+        // Add arrow after the last component to show its subdirectories
+        if let lastComponent = components.last {
+            let arrowButton = createArrowButton(parentURL: lastComponent.1)
+            stackView.addArrangedSubview(arrowButton)
+        }
     }
     
     private func createPathButton(name: String, url: URL, isLast: Bool) -> NSButton {
@@ -463,24 +466,25 @@ class PathBarView: NSView {
     
     // MARK: - Arrow Button
     
-    private func createArrowButton(parentURL: URL) -> NSButton {
-        let button = NSButton()
-        button.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
+    private func createArrowButton(parentURL: URL) -> ArrowButton {
+        let button = ArrowButton()
+        button.parentURL = parentURL
+        let chevronImage = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
+        button.image = chevronImage
         button.contentTintColor = .tertiaryLabelColor
         button.bezelStyle = .inline
         button.isBordered = false
         button.target = self
         button.action = #selector(handleArrowClick(_:))
         button.toolTip = "Show subdirectories"
-        
-        // Store URL in associated object
-        objc_setAssociatedObject(button, &arrowURLKey, parentURL, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        button.imagePosition = .imageOnly
         
         return button
     }
     
-    @objc private func handleArrowClick(_ sender: NSButton) {
-        guard let parentURL = objc_getAssociatedObject(sender, &arrowURLKey) as? URL else { return }
+    @objc private func handleArrowClick(_ sender: ArrowButton) {
+        guard let parentURL = sender.parentURL else { return }
         showSubdirectoryMenu(for: parentURL, from: sender)
     }
     
@@ -604,6 +608,45 @@ class PathBarButton: NSButton {
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         layer?.backgroundColor = nil
+    }
+}
+
+// MARK: - Arrow Button
+
+class ArrowButton: NSButton {
+    
+    var parentURL: URL?
+    
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setupTrackingArea()
+        wantsLayer = true
+        layer?.cornerRadius = 4
+    }
+    
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setupTrackingArea()
+        wantsLayer = true
+        layer?.cornerRadius = 4
+    }
+    
+    private func setupTrackingArea() {
+        let options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]
+        let trackingArea = NSTrackingArea(rect: .zero, options: options, owner: self, userInfo: nil)
+        addTrackingArea(trackingArea)
+    }
+    
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        contentTintColor = .secondaryLabelColor
+    }
+    
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        layer?.backgroundColor = nil
+        contentTintColor = .tertiaryLabelColor
     }
 }
 
