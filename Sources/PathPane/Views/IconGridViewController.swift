@@ -901,20 +901,13 @@ class IconGridItem: NSCollectionViewItem {
         labelSelectionView = nil
 
         if isSelected {
-            // Unified selection background covering entire item
-            let selection = NSView()
+            // Selection background covering entire item
+            let selection = NSView(frame: view.bounds)
             selection.wantsLayer = true
             selection.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
             selection.layer?.cornerRadius = 6
-            selection.translatesAutoresizingMaskIntoConstraints = false
+            selection.autoresizingMask = [.width, .height]
             view.addSubview(selection, positioned: .below, relativeTo: nil)
-
-            NSLayoutConstraint.activate([
-                selection.topAnchor.constraint(equalTo: view.topAnchor, constant: 2),
-                selection.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 2),
-                selection.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -2),
-                selection.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -2)
-            ])
 
             iconSelectionView = selection
         }
