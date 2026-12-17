@@ -3,6 +3,7 @@
 
 import AppKit
 import Quartz
+import QuickLookThumbnailing
 import UniformTypeIdentifiers
 
 // MARK: - Icon Grid View Controller
@@ -31,6 +32,9 @@ class IconGridViewController: NSViewController {
     // Drag tracking
     private var targetedIndexPath: IndexPath?
     private var isBackgroundTargeted: Bool = false
+    
+    // Thumbnail cache
+    private let thumbnailCache = ThumbnailCache.shared
     
     // MARK: - UI Elements
     
@@ -941,13 +945,64 @@ class IconGridItem: NSCollectionViewItem {
         currentURL = item.url
         isDirectory = item.isDirectory
         self.directoryState = directoryState
+        
+        // Cancel any pending thumbnail request
+        thumbnailTask?.cancel()
+        thumbnailTask = nil
 
-        let icon = NSWorkspace.shared.icon(forFile: item.url.path)
-        icon.size = NSSize(width: 64, height: 64)
-        iconView.image = icon
+        let size = Int(iconWidthConstraint?.constant ?? 64)
+        
+        // Check cache first
+        if let cached = ThumbnailCache.shared.image(for: item.url, size: size) {
+            iconView.image = cached
+            updateCutAppearance()
+            return
+        }
+        
+        // For directories, use system icon directly
+        if item.isDirectory {
+            let icon = NSWorkspace.shared.icon(forFile: item.url.path)
+            icon.size = NSSize(width: CGFloat(size), height: CGFloat(size))
+            iconView.image = icon
+            updateCutAppearance()
+            return
+        }
+        
+        // For files, show placeholder then generate thumbnail
+        let placeholder = NSWorkspace.shared.icon(forFile: item.url.path)
+        placeholder.size = NSSize(width: CGFloat(size), height: CGFloat(size))
+        iconView.image = placeholder
+        
+        // Generate thumbnail asynchronously
+        thumbnailTask = Task { @MainActor in
+            let pixels = size * 2 // 2x for retina
+            let request = QLThumbnailGenerator.Request(
+                fileAt: item.url,
+                size: CGSize(width: pixels, height: pixels),
+                scale: 1,
+                representationTypes: .thumbnail
+            )
+            
+            let thumbnail = await withCheckedContinuation { (continuation: CheckedContinuation<NSImage?, Never>) in
+                QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, error in
+                    if let representation = representation {
+                        let image = NSImage(cgImage: representation.cgImage, size: NSSize(width: size, height: size))
+                        continuation.resume(returning: image)
+                    } else {
+                        continuation.resume(returning: nil)
+                    }
+                }
+            }
+            
+            guard !Task.isCancelled, let thumbnail = thumbnail else { return }
+            ThumbnailCache.shared.store(thumbnail, for: item.url, size: size)
+            iconView.image = thumbnail
+        }
         
         updateCutAppearance()
     }
+    
+    private var thumbnailTask: Task<Void, Never>?
     
     func updateIconSize(_ size: Double) {
         iconView.image?.size = NSSize(width: size, height: size)
@@ -1164,5 +1219,31 @@ extension IconGridViewController: DropTargetViewDelegate {
                 iconItem.isDropTarget = false
             }
         }
+    }
+}
+
+// MARK: - Thumbnail Cache
+
+@MainActor
+class ThumbnailCache {
+    static let shared = ThumbnailCache()
+    private let cache = NSCache<NSString, NSImage>()
+    
+    private init() {
+        cache.countLimit = 512
+        cache.totalCostLimit = 64 * 1024 * 1024 // 64MB
+    }
+    
+    func key(for url: URL, size: Int) -> String {
+        return "\(url.path):\(size)"
+    }
+    
+    func image(for url: URL, size: Int) -> NSImage? {
+        return cache.object(forKey: key(for: url, size: size) as NSString)
+    }
+    
+    func store(_ image: NSImage, for url: URL, size: Int) {
+        let cost = Int(image.size.width * image.size.height * 4)
+        cache.setObject(image, forKey: key(for: url, size: size) as NSString, cost: cost)
     }
 }
