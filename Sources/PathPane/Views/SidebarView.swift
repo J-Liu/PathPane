@@ -138,6 +138,11 @@ class SidebarView: NSView {
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
+        
+        // Listen for volume mount/unmount notifications
+        let workspace = NSWorkspace.shared
+        workspace.notificationCenter.addObserver(self, selector: #selector(volumeDidChange), name: NSWorkspace.didMountNotification, object: nil)
+        workspace.notificationCenter.addObserver(self, selector: #selector(volumeDidChange), name: NSWorkspace.didUnmountNotification, object: nil)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -150,22 +155,13 @@ class SidebarView: NSView {
             NotificationCenter.default.addObserver(self, selector: #selector(windowKeyStatusChanged), name: NSWindow.didBecomeKeyNotification, object: window)
             NotificationCenter.default.addObserver(self, selector: #selector(windowKeyStatusChanged), name: NSWindow.didResignKeyNotification, object: window)
         }
-        
-        // Listen for volume mount/unmount notifications
-        let workspace = NSWorkspace.shared
-        workspace.notificationCenter.addObserver(self, selector: #selector(volumeDidMount), name: NSWorkspace.didMountNotification, object: nil)
-        workspace.notificationCenter.addObserver(self, selector: #selector(volumeDidUnmount), name: NSWorkspace.didUnmountNotification, object: nil)
     }
 
     @objc private func windowKeyStatusChanged(_ notification: Notification) {
         // Selection color updates automatically based on window key status
     }
     
-    @objc private func volumeDidMount(_ notification: Notification) {
-        loadItems()
-    }
-    
-    @objc private func volumeDidUnmount(_ notification: Notification) {
+    @objc private func volumeDidChange(_ notification: Notification) {
         loadItems()
     }
 
@@ -250,22 +246,23 @@ class SidebarView: NSView {
         }))
         itemURLs.append(rootURL)
         
-        // Mounted volumes (DMGs, external drives, etc.)
-        let volumeURLs = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [])
-        let excludedPaths: Set<String> = ["/", homeURL.path, "/System/Volumes/Data"]
-        
-        for volumeURL in volumeURLs ?? [] {
-            let path = volumeURL.path
-            // Skip root, home, and system volumes
-            guard !excludedPaths.contains(path) else { continue }
-            // Skip if it's a hidden system volume (starts with /System/Volumes/)
-            guard !path.hasPrefix("/System/Volumes/") || path == "/System/Volumes/Data" else { continue }
-            
-            let volumeName = volumeURL.lastPathComponent
-            items.append(SidebarItem(type: .item, title: volumeName, symbol: "externaldrive", action: { [weak self] in
-                self?.onItemSelect?(volumeURL)
-            }))
-            itemURLs.append(volumeURL)
+        // Mounted volumes from /Volumes/ (DMGs, external drives, etc.)
+        let volumesURL = URL(fileURLWithPath: "/Volumes")
+        if let volumeContents = try? FileManager.default.contentsOfDirectory(at: volumesURL, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
+            for volumeURL in volumeContents {
+                let volumeName = volumeURL.lastPathComponent
+                // Skip Macintosh HD (symlink to root)
+                if volumeName == "Macintosh HD" { continue }
+                
+                // Check if it's a directory (mount point)
+                var isDir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: volumeURL.path, isDirectory: &isDir), isDir.boolValue {
+                    items.append(SidebarItem(type: .item, title: volumeName, symbol: "externaldrive", action: { [weak self] in
+                        self?.onItemSelect?(volumeURL)
+                    }))
+                    itemURLs.append(volumeURL)
+                }
+            }
         }
 
         // Tags Section
