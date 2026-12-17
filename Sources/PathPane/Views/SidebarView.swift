@@ -331,7 +331,7 @@ class SidebarView: NSView {
                 iconName: "icloud"
             ))
         }
-        
+
         // Home
         locationsItems.append(SidebarItem(
             title: homeURL.lastPathComponent,
@@ -339,20 +339,33 @@ class SidebarView: NSView {
             section: .locations,
             iconName: "house"
         ))
-        
-        // Volumes - external drives
+
+        // Macintosh HD (root volume)
+        let rootURL = URL(fileURLWithPath: "/")
+        locationsItems.append(SidebarItem(
+            title: "Macintosh HD",
+            url: rootURL,
+            section: .locations,
+            iconName: "internaldrive"
+        ))
+
+        // External drives - dynamically show mounted volumes
         let volumeURLs = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [])
         for volumeURL in volumeURLs ?? [] {
             // Skip root and home
             if volumeURL.path == "/" || volumeURL.path == homeURL.path { continue }
-            
+
             let volumeName = volumeURL.lastPathComponent
-            locationsItems.append(SidebarItem(
-                title: volumeName,
-                url: volumeURL,
-                section: .locations,
-                iconName: "externaldrive"
-            ))
+            // Check if it's a removable/external volume
+            if let resourceValues = try? volumeURL.resourceValues(forKeys: [.volumeIsRemovableKey, .volumeIsEjectableKey]),
+               resourceValues.volumeIsRemovable == true || resourceValues.volumeIsEjectable == true {
+                locationsItems.append(SidebarItem(
+                    title: volumeName,
+                    url: volumeURL,
+                    section: .locations,
+                    iconName: "externaldrive"
+                ))
+            }
         }
         
         // Tags - using SidebarTags
@@ -577,13 +590,15 @@ extension SidebarView: NSOutlineViewDelegate {
                 ])
             }
             
-            // Set icon - 16pt for regular items, 10pt for tags
+            // Set icon
             if let tagColor = sidebarItem.tagColor {
-                // Create colored icon for tags - 10pt size
+                // Create colored icon for tags - 10pt size with proper color
                 if let image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: sidebarItem.title) {
                     let config = NSImage.SymbolConfiguration(pointSize: 10, weight: .regular)
-                    let coloredImage = image.withSymbolConfiguration(config)?.tinted(with: tagColor)
-                    cell?.imageView?.image = coloredImage
+                    let symbolImage = image.withSymbolConfiguration(config)
+                    // Apply color using contentTintColor
+                    cell?.imageView?.image = symbolImage
+                    cell?.imageView?.contentTintColor = tagColor
                 }
             } else {
                 // Regular items - 16pt size
