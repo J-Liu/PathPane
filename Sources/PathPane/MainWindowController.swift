@@ -20,7 +20,6 @@ class MainWindowController: NSWindowController {
     private var contentSplitView: NSSplitView?
     private var statusBarView: StatusBarView?
     private var pathBarView: PathBarView?
-    private var sidebarToggleButton: NSButton?
     
     // Toolbar views
     private var viewModeSegmentedControl: NSSegmentedControl?
@@ -70,7 +69,7 @@ class MainWindowController: NSWindowController {
         // Create window with unified toolbar style
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: windowSize.width, height: windowSize.height),
-            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
+            styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
@@ -78,10 +77,8 @@ class MainWindowController: NSWindowController {
         // Set minimum size
         window.minSize = NSSize(width: 850, height: 470)
 
-        // Configure transparent unified toolbar
-        window.titlebarAppearsTransparent = true
+        // Configure unified toolbar
         window.toolbarStyle = .unified
-        window.titleVisibility = .hidden
 
         // Keep window in memory after closing to allow reopening via dock
         window.isReleasedWhenClosed = false
@@ -189,7 +186,7 @@ class MainWindowController: NSWindowController {
             statusBar.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
             statusBar.heightAnchor.constraint(equalToConstant: 28),
 
-            dualPane.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
+            dualPane.topAnchor.constraint(equalTo: contentContainer.topAnchor),
             dualPane.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
             dualPane.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
             dualPane.bottomAnchor.constraint(equalTo: pathBar.topAnchor)
@@ -218,9 +215,6 @@ class MainWindowController: NSWindowController {
         ])
 
         self.sidebarSplitView = splitView
-        
-        // Create sidebar toggle button in titlebar area
-        setupSidebarToggleButton(in: contentView, window: window)
 
         // Update tab bar
         updateTabBar()
@@ -232,66 +226,6 @@ class MainWindowController: NSWindowController {
     private func updateSidebarVisibility() {
         guard let constraint = sidebarWidthConstraint else { return }
         constraint.constant = isSidebarVisible ? 150 : 0
-        
-        // Update sidebar toggle button position
-        updateSidebarButtonPosition()
-    }
-    
-    private func setupSidebarToggleButton(in contentView: NSView, window: NSWindow) {
-        // Create container for circular background
-        let container = NSView()
-        container.wantsLayer = true
-        container.translatesAutoresizingMaskIntoConstraints = false
-        
-        // Create circular background with visual effect
-        let circleView = NSVisualEffectView()
-        circleView.material = .headerView
-        circleView.blendingMode = .behindWindow
-        circleView.state = .active
-        circleView.wantsLayer = true
-        circleView.layer?.cornerRadius = 18
-        circleView.translatesAutoresizingMaskIntoConstraints = false
-        
-        // Create button with circle icon
-        let button = NSButton()
-        let circleIcon = NSImage(systemSymbolName: "sidebar.left.circle", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
-        button.image = circleIcon
-        button.bezelStyle = .inline
-        button.isBordered = false
-        button.target = self
-        button.action = #selector(toggleSidebar(_:))
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.toolTip = "Toggle Sidebar"
-        
-        container.addSubview(circleView)
-        circleView.addSubview(button)
-        contentView.addSubview(container)
-        
-        // Position at sidebar edge
-        NSLayoutConstraint.activate([
-            container.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 2),
-            container.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 114),
-            container.widthAnchor.constraint(equalToConstant: 36),
-            container.heightAnchor.constraint(equalToConstant: 36),
-            
-            circleView.topAnchor.constraint(equalTo: container.topAnchor),
-            circleView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            circleView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            circleView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            
-            button.centerXAnchor.constraint(equalTo: circleView.centerXAnchor),
-            button.centerYAnchor.constraint(equalTo: circleView.centerYAnchor)
-        ])
-        
-        self.sidebarToggleButton = button
-    }
-    
-    private func updateSidebarButtonPosition() {
-        // Button position: inside sidebar edge when visible, or at default position when hidden
-        if isSidebarVisible {
-            sidebarToggleButton?.leadingAnchor.constraint(equalTo: (window?.contentView?.leadingAnchor)!, constant: 130).isActive = true
-        }
     }
 
     // MARK: - Window Management
@@ -319,26 +253,10 @@ class MainWindowController: NSWindowController {
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
-        toolbar.showsBaselineSeparator = false
-        
+
         window.toolbar = toolbar
         window.toolbarStyle = .unified
         self.toolbar = toolbar
-        
-        // Make titlebar background transparent
-        DispatchQueue.main.async {
-            self.makeTitlebarTransparent(window: window)
-        }
-    }
-    
-    private func makeTitlebarTransparent(window: NSWindow) {
-        guard let themeView = window.contentView?.superview else { return }
-        if themeView.subviews.count < 2 { return }
-        
-        // Find titlebar view and make it transparent
-        let titlebarView = themeView.subviews[1].subviews.first
-        titlebarView?.wantsLayer = true
-        titlebarView?.layer?.backgroundColor = NSColor.clear.cgColor
     }
 
     private func createNavigationToolbarItem() -> NSToolbarItem {
@@ -1433,7 +1351,6 @@ extension MainWindowController: NSToolbarDelegate {
             NSToolbarItem.Identifier("share"),
             NSToolbarItem.Identifier("tags"),
             NSToolbarItem.Identifier("actions"),
-            .flexibleSpace,
             NSToolbarItem.Identifier("search")
         ]
     }
