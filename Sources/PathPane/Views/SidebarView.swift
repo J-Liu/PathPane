@@ -113,8 +113,8 @@ class SidebarView: NSView {
         tableView.headerView = nil
         tableView.allowsEmptySelection = true
         tableView.allowsMultipleSelection = false
-        tableView.rowHeight = 24
-        tableView.intercellSpacing = NSSize(width: 0, height: 2)
+        tableView.rowHeight = 28
+        tableView.intercellSpacing = NSSize(width: 0, height: 4)
 
         // Add column
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("item"))
@@ -286,15 +286,15 @@ extension SidebarView: NSTableViewDelegate {
             textField.isBezeled = false
             textField.isEditable = false
             textField.drawsBackground = false
-            textField.font = .systemFont(ofSize: 13, weight: .medium)
+            textField.font = .systemFont(ofSize: 14, weight: .medium)
             cell?.textField = textField
             cell?.addSubview(textField)
 
             NSLayoutConstraint.activate([
                 imageView.leadingAnchor.constraint(equalTo: cell!.leadingAnchor, constant: 8),
                 imageView.centerYAnchor.constraint(equalTo: cell!.centerYAnchor),
-                imageView.widthAnchor.constraint(equalToConstant: 18),
-                imageView.heightAnchor.constraint(equalToConstant: 18),
+                imageView.widthAnchor.constraint(equalToConstant: 20),
+                imageView.heightAnchor.constraint(equalToConstant: 20),
 
                 textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 6),
                 textField.trailingAnchor.constraint(equalTo: cell!.trailingAnchor, constant: -8),
@@ -305,7 +305,7 @@ extension SidebarView: NSTableViewDelegate {
         cell?.textField?.stringValue = item.title
 
         // Configure icon
-        let pointSize: CGFloat = item.tagColor != nil ? 12 : 18
+        let pointSize: CGFloat = item.tagColor != nil ? 14 : 20
         let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
         if let image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: item.title) {
             cell?.imageView?.image = image.withSymbolConfiguration(config)
@@ -329,9 +329,6 @@ extension SidebarView: NSTableViewDelegate {
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        // Redraw cells to update appearance
-        tableView.reloadData()
-
         let selectedRow = tableView.selectedRow
         guard selectedRow >= 0 && selectedRow < items.count else { return }
         items[selectedRow].action?()
@@ -343,11 +340,11 @@ extension SidebarView: NSTableViewDelegate {
     }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        guard row < items.count else { return 24 }
+        guard row < items.count else { return 28 }
         if items[row].type == .header {
             return 20
         }
-        return 24
+        return 28
     }
 }
 
@@ -356,6 +353,7 @@ extension SidebarView: NSTableViewDelegate {
 class SidebarRowView: NSTableRowView {
 
     var isGroupRow: Bool = false
+    private var storedTagColor: NSColor?
 
     override func drawSelection(in dirtyRect: NSRect) {
         if isGroupRow { return }
@@ -368,19 +366,27 @@ class SidebarRowView: NSTableRowView {
 
     override var isSelected: Bool {
         didSet {
-            // Update text color based on selection
-            if let cell = subviews.first as? NSTableCellView {
-                if isSelected {
-                    cell.textField?.textColor = .white
-                    cell.textField?.font = .systemFont(ofSize: 13, weight: .bold)
-                    if let imageView = cell.imageView {
-                        imageView.contentTintColor = .white
-                    }
-                } else {
-                    cell.textField?.textColor = .labelColor
-                    cell.textField?.font = .systemFont(ofSize: 13, weight: .medium)
-                }
-            }
+            updateAppearance()
+        }
+    }
+
+    private func updateAppearance() {
+        guard let cell = subviews.first as? NSTableCellView else { return }
+
+        if isSelected {
+            cell.textField?.textColor = .white
+            cell.textField?.font = .systemFont(ofSize: 14, weight: .bold)
+            cell.imageView?.contentTintColor = .white
+        } else {
+            cell.textField?.textColor = .labelColor
+            cell.textField?.font = .systemFont(ofSize: 14, weight: .medium)
+        }
+    }
+
+    func setTagColor(_ color: NSColor?) {
+        storedTagColor = color
+        if !isSelected, let color = color {
+            subviews.first?.subviews.compactMap { $0 as? NSImageView }.first?.contentTintColor = color
         }
     }
 }
