@@ -288,8 +288,8 @@ class SidebarView: NSView {
                     self?.onItemSelect?(volumeURL)
                 },
                 canEject: canEject,
-                ejectAction: { [weak self] in
-                    NSWorkspace.shared.unmountAndEjectDevice(at: volumeURL)
+                ejectAction: {
+                    try? NSWorkspace.shared.unmountAndEjectDevice(at: volumeURL)
                 }
             ))
             itemURLs.append(volumeURL)
@@ -426,13 +426,11 @@ extension SidebarView: NSTableViewDelegate {
         // Add eject button for ejectable volumes
         if item.canEject {
             // Find or create eject button
-            let ejectIdentifier = NSUserInterfaceItemIdentifier("EjectButton")
             var ejectButton = cell?.viewWithTag(100) as? NSButton
             
             if ejectButton == nil {
                 ejectButton = NSButton()
                 ejectButton?.tag = 100
-                ejectButton?.bezelStyle = .borderless
                 ejectButton?.isBordered = false
                 ejectButton?.imagePosition = .imageOnly
                 ejectButton?.translatesAutoresizingMaskIntoConstraints = false
