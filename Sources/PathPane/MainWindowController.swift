@@ -78,7 +78,8 @@ class MainWindowController: NSWindowController {
         // Set minimum size
         window.minSize = NSSize(width: 850, height: 470)
 
-        // Configure unified toolbar style (like FinderSearch)
+        // Configure transparent unified toolbar
+        window.titlebarAppearsTransparent = true
         window.toolbarStyle = .unified
         window.titleVisibility = .hidden
 
@@ -1408,6 +1409,7 @@ extension MainWindowController: NSToolbarDelegate {
     
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
+            .flexibleSpace,  // Push everything to the right
             NSToolbarItem.Identifier("navigation"),
             NSToolbarItem.Identifier("viewMode"),
             .space,
