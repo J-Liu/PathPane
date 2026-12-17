@@ -49,7 +49,7 @@ class IconGridViewController: NSViewController {
     private lazy var collectionView: NSCollectionView = {
         let layout = NSCollectionViewFlowLayout()
         layout.scrollDirection = .vertical
-        layout.itemSize = NSSize(width: 90, height: 90)
+        layout.itemSize = NSSize(width: 96, height: 128)
         layout.minimumInteritemSpacing = 14
         layout.minimumLineSpacing = 18
         layout.sectionInset = NSEdgeInsets(top: 18, left: 18, bottom: 18, right: 18)
@@ -151,8 +151,11 @@ class IconGridViewController: NSViewController {
     
     func updateLayout() {
         if let layout = collectionView.collectionViewLayout as? NSCollectionViewFlowLayout {
-            let itemSize = iconSize + 26
-            layout.itemSize = NSSize(width: itemSize, height: itemSize + 26)
+            // Width: icon size + padding
+            // Height: icon container + name label + padding
+            let itemWidth = iconSize + 32
+            let itemHeight = iconSize + 32 + 32  // icon + spacing + name label
+            layout.itemSize = NSSize(width: itemWidth, height: itemHeight)
             layout.invalidateLayout()
         }
         for item in collectionView.visibleItems() {
@@ -898,19 +901,19 @@ class IconGridItem: NSCollectionViewItem {
         labelSelectionView = nil
 
         if isSelected {
-            // Unified selection background
+            // Unified selection background covering entire item
             let selection = NSView()
             selection.wantsLayer = true
             selection.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
-            selection.layer?.cornerRadius = 5
+            selection.layer?.cornerRadius = 6
             selection.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(selection, positioned: .below, relativeTo: nil)
 
             NSLayoutConstraint.activate([
-                selection.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
-                selection.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
-                selection.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
-                selection.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4)
+                selection.topAnchor.constraint(equalTo: view.topAnchor, constant: 2),
+                selection.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 2),
+                selection.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -2),
+                selection.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -2)
             ])
 
             iconSelectionView = selection
