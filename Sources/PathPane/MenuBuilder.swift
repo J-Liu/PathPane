@@ -334,25 +334,33 @@ struct MenuBuilder {
 
         viewMenu.addItem(
             NSMenuItem(
-                title: "as List",
-                action: #selector(MainWindowController.switchToListView),
+                title: "as Icons",
+                action: #selector(MainWindowController.switchToIconView),
                 keyEquivalent: "1"
             )
         )
 
         viewMenu.addItem(
             NSMenuItem(
-                title: "as Icons",
-                action: #selector(MainWindowController.switchToIconView),
+                title: "as List",
+                action: #selector(MainWindowController.switchToListView),
                 keyEquivalent: "2"
             )
         )
 
         viewMenu.addItem(
             NSMenuItem(
-                title: "as Thumbnails",
-                action: #selector(MainWindowController.switchToThumbnailView),
+                title: "as Columns",
+                action: #selector(MainWindowController.switchToColumnView),
                 keyEquivalent: "3"
+            )
+        )
+
+        viewMenu.addItem(
+            NSMenuItem(
+                title: "as Gallery",
+                action: #selector(MainWindowController.switchToGalleryView),
+                keyEquivalent: "4"
             )
         )
 

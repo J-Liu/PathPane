@@ -83,41 +83,26 @@ struct ToolbarBuilder {
         item.paletteLabel = "View Mode"
         
         let segmentedControl = NSSegmentedControl()
-        segmentedControl.segmentCount = 3
+        segmentedControl.segmentCount = ViewMode.allCases.count
         segmentedControl.trackingMode = .selectOne
         segmentedControl.segmentStyle = .rounded
         
-        // List view
-        let listImage = NSImage(systemSymbolName: "list.bullet", accessibilityDescription: "List")
-        segmentedControl.setImage(listImage, forSegment: 0)
-        segmentedControl.setToolTip("List", forSegment: 0)
-        segmentedControl.setWidth(34, forSegment: 0)
-        
-        // Icon view
-        let iconImage = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: "Icons")
-        segmentedControl.setImage(iconImage, forSegment: 1)
-        segmentedControl.setToolTip("Icons", forSegment: 1)
-        segmentedControl.setWidth(34, forSegment: 1)
-        
-        // Thumbnail view
-        let thumbnailImage = NSImage(systemSymbolName: "square.grid.3x3", accessibilityDescription: "Thumbnails")
-        segmentedControl.setImage(thumbnailImage, forSegment: 2)
-        segmentedControl.setToolTip("Thumbnails", forSegment: 2)
-        segmentedControl.setWidth(34, forSegment: 2)
+        for (index, mode) in ViewMode.allCases.enumerated() {
+            let image = NSImage(systemSymbolName: mode.symbol, accessibilityDescription: mode.displayName)?
+                .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
+            segmentedControl.setImage(image, forSegment: index)
+            segmentedControl.setToolTip(mode.displayName, forSegment: index)
+            segmentedControl.setWidth(34, forSegment: index)
+        }
         
         // Set selection based on current mode
-        switch currentMode {
-        case .list:
-            segmentedControl.selectedSegment = 0
-        case .icon:
-            segmentedControl.selectedSegment = 1
-        case .thumbnail:
-            segmentedControl.selectedSegment = 2
+        if let index = ViewMode.allCases.firstIndex(of: currentMode) {
+            segmentedControl.selectedSegment = index
         }
         
         segmentedControl.target = target
         segmentedControl.action = action
-        segmentedControl.frame = NSRect(x: 0, y: 0, width: 112, height: 28)
+        segmentedControl.frame = NSRect(x: 0, y: 0, width: CGFloat(ViewMode.allCases.count * 34 + (ViewMode.allCases.count - 1) * 4), height: 28)
         
         item.view = segmentedControl
         
