@@ -505,11 +505,9 @@ class MainWindowController: NSWindowController {
         button.action = #selector(showActionsMenu(_:))
         button.translatesAutoresizingMaskIntoConstraints = false
 
-        // Create small ellipsis + chevron as title
-        let ellipsis = "…"
-        let chevron = "▾"
-        button.title = ellipsis + chevron
-        button.font = .systemFont(ofSize: 11, weight: .medium)
+        // Use centered dots + chevron
+        button.title = "···▾"
+        button.font = .systemFont(ofSize: 13, weight: .bold)
 
         container.addSubview(button)
 
@@ -572,7 +570,7 @@ class MainWindowController: NSWindowController {
         searchField.action = #selector(performSearch(_:))
         searchField.bezelStyle = .roundedBezel
         searchField.isBezeled = true
-        searchField.frame = NSRect(x: 0, y: 0, width: 100, height: 24)
+        searchField.frame = NSRect(x: 0, y: 0, width: 50, height: 24)
 
         self.searchField = searchField
         item.view = searchField
