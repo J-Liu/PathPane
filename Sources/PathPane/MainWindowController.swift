@@ -319,10 +319,26 @@ class MainWindowController: NSWindowController {
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
+        toolbar.showsBaselineSeparator = false
         
         window.toolbar = toolbar
         window.toolbarStyle = .unified
         self.toolbar = toolbar
+        
+        // Make titlebar background transparent
+        DispatchQueue.main.async {
+            self.makeTitlebarTransparent(window: window)
+        }
+    }
+    
+    private func makeTitlebarTransparent(window: NSWindow) {
+        guard let themeView = window.contentView?.superview else { return }
+        if themeView.subviews.count < 2 { return }
+        
+        // Find titlebar view and make it transparent
+        let titlebarView = themeView.subviews[1].subviews.first
+        titlebarView?.wantsLayer = true
+        titlebarView?.layer?.backgroundColor = NSColor.clear.cgColor
     }
 
     private func createNavigationToolbarItem() -> NSToolbarItem {
