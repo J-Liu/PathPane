@@ -20,6 +20,7 @@ class MainWindowController: NSWindowController {
     private var contentSplitView: NSSplitView?
     private var statusBarView: StatusBarView?
     private var pathBarView: PathBarView?
+    private var sidebarToggleButton: NSButton?
     
     // Toolbar views
     private var viewModeSegmentedControl: NSSegmentedControl?
@@ -217,6 +218,9 @@ class MainWindowController: NSWindowController {
         ])
 
         self.sidebarSplitView = splitView
+        
+        // Create sidebar toggle button in titlebar area
+        setupSidebarToggleButton(in: contentView, window: window)
 
         // Update tab bar
         updateTabBar()
@@ -228,6 +232,41 @@ class MainWindowController: NSWindowController {
     private func updateSidebarVisibility() {
         guard let constraint = sidebarWidthConstraint else { return }
         constraint.constant = isSidebarVisible ? 150 : 0
+        
+        // Update sidebar toggle button position
+        updateSidebarButtonPosition()
+    }
+    
+    private func setupSidebarToggleButton(in contentView: NSView, window: NSWindow) {
+        // Create circular button
+        let button = NSButton()
+        button.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: nil)
+        button.bezelStyle = .circular
+        button.isBordered = true
+        button.controlSize = .regular
+        button.target = self
+        button.action = #selector(toggleSidebar(_:))
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.toolTip = "Toggle Sidebar"
+        
+        contentView.addSubview(button)
+        
+        // Position at sidebar edge (150 - 20 = 130 from left)
+        NSLayoutConstraint.activate([
+            button.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
+            button.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 130),
+            button.widthAnchor.constraint(equalToConstant: 28),
+            button.heightAnchor.constraint(equalToConstant: 28)
+        ])
+        
+        self.sidebarToggleButton = button
+    }
+    
+    private func updateSidebarButtonPosition() {
+        // Button position: inside sidebar edge when visible, or at default position when hidden
+        if isSidebarVisible {
+            sidebarToggleButton?.leadingAnchor.constraint(equalTo: (window?.contentView?.leadingAnchor)!, constant: 130).isActive = true
+        }
     }
 
     // MARK: - Window Management
@@ -259,24 +298,6 @@ class MainWindowController: NSWindowController {
         window.toolbar = toolbar
         window.toolbarStyle = .unified
         self.toolbar = toolbar
-    }
-    
-    private func createSidebarToggleItem() -> NSToolbarItem {
-        let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("sidebarToggle"))
-        item.label = "Sidebar"
-        item.paletteLabel = "Sidebar"
-        item.toolTip = "Toggle Sidebar"
-        
-        let button = NSButton()
-        button.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: nil)
-        button.bezelStyle = .texturedRounded
-        button.isBordered = false
-        button.target = self
-        button.action = #selector(toggleSidebar(_:))
-        button.frame = NSRect(x: 0, y: 0, width: 28, height: 28)
-        
-        item.view = button
-        return item
     }
 
     private func createNavigationToolbarItem() -> NSToolbarItem {
@@ -1342,8 +1363,6 @@ extension MainWindowController: NSToolbarDelegate {
     
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch itemIdentifier.rawValue {
-        case "sidebarToggle":
-            return createSidebarToggleItem()
         case "navigation":
             return createNavigationToolbarItem()
         case "viewMode":
@@ -1365,7 +1384,6 @@ extension MainWindowController: NSToolbarDelegate {
     
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
-            NSToolbarItem.Identifier("sidebarToggle"),
             NSToolbarItem.Identifier("navigation"),
             NSToolbarItem.Identifier("viewMode"),
             .space,
