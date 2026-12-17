@@ -493,32 +493,34 @@ class MainWindowController: NSWindowController {
         item.paletteLabel = "Actions"
         item.toolTip = "Actions"
 
+        // Create rounded button container
+        let container = NSView()
+        container.wantsLayer = true
+        container.translatesAutoresizingMaskIntoConstraints = false
+
         let button = NSButton()
-        // Use ellipsis with chevron down
-        let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
-        let ellipsis = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil)?
-            .withSymbolConfiguration(config)
-        let chevron = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
-            .withSymbolConfiguration(config)
-        if let ellipsis = ellipsis, let chevron = chevron {
-            let combined = NSImage(size: NSSize(width: 28, height: 16))
-            combined.lockFocus()
-            ellipsis.draw(in: NSRect(x: 0, y: 0, width: 16, height: 16))
-            chevron.draw(in: NSRect(x: 16, y: 2, width: 12, height: 12))
-            combined.unlockFocus()
-            button.image = combined
-        } else {
-            button.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: "Actions")
-        }
-        button.bezelStyle = .inline
-        button.isBordered = false
-        button.imagePosition = .imageOnly
+        button.bezelStyle = .circular
+        button.isBordered = true
         button.target = self
         button.action = #selector(showActionsMenu(_:))
+        button.translatesAutoresizingMaskIntoConstraints = false
 
-        button.frame = NSRect(x: 0, y: 0, width: 44, height: 28)
+        // Create small ellipsis + chevron as title
+        let ellipsis = "…"
+        let chevron = "▾"
+        button.title = ellipsis + chevron
+        button.font = .systemFont(ofSize: 11, weight: .medium)
 
-        item.view = button
+        container.addSubview(button)
+
+        NSLayoutConstraint.activate([
+            button.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            button.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            container.widthAnchor.constraint(equalToConstant: 44),
+            container.heightAnchor.constraint(equalToConstant: 28)
+        ])
+
+        item.view = container
         return item
     }
 
