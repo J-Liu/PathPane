@@ -87,12 +87,12 @@ class SidebarView: NSView {
         scrollView.drawsBackground = true
         scrollView.backgroundColor = NSColor.controlBackgroundColor
 
-        // Setup stack view with padding
+        // Setup stack view with padding (no top padding so Recents is at top)
         stackView.orientation = .vertical
         stackView.alignment = .leading
         stackView.spacing = 0
         stackView.translatesAutoresizingMaskIntoConstraints = false
-        stackView.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
+        stackView.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 12, right: 0)
 
         scrollView.documentView = stackView
         addSubview(scrollView)
@@ -261,7 +261,12 @@ class SidebarRowView: NSView {
 
     private var titleLabel: NSTextField!
     private var iconView: NSImageView!
+    private var selectionBackgroundView: NSView!
     private var widthConstraint: NSLayoutConstraint?
+
+    private var currentSymbol: String = ""
+    private var currentIsTag: Bool = false
+    private var currentTagColor: NSColor?
 
     var isSelected: Bool = false {
         didSet { updateSelectionState() }
@@ -295,6 +300,15 @@ class SidebarRowView: NSView {
         wantsLayer = true
         translatesAutoresizingMaskIntoConstraints = false
 
+        // Selection background (rounded rectangle)
+        let selectionBackgroundView = NSView()
+        selectionBackgroundView.translatesAutoresizingMaskIntoConstraints = false
+        selectionBackgroundView.wantsLayer = true
+        selectionBackgroundView.layer?.cornerRadius = 6
+        selectionBackgroundView.isHidden = true
+        addSubview(selectionBackgroundView)
+        self.selectionBackgroundView = selectionBackgroundView
+
         let iconView = NSImageView()
         iconView.translatesAutoresizingMaskIntoConstraints = false
         iconView.imageScaling = .scaleProportionallyDown
@@ -302,7 +316,7 @@ class SidebarRowView: NSView {
         self.iconView = iconView
 
         let titleLabel = NSTextField(labelWithString: "")
-        titleLabel.font = .systemFont(ofSize: 13)
+        titleLabel.font = .systemFont(ofSize: 13, weight: .medium)
         titleLabel.textColor = .labelColor
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.isBezeled = false
@@ -314,27 +328,43 @@ class SidebarRowView: NSView {
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: 26),
 
-            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            // Selection background with padding
+            selectionBackgroundView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            selectionBackgroundView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            selectionBackgroundView.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            selectionBackgroundView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+
+            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
             iconView.widthAnchor.constraint(equalToConstant: 20),
             iconView.heightAnchor.constraint(equalToConstant: 20),
 
             titleLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 6),
-            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
     }
 
     func configure(title: String, symbol: String, isTag: Bool, tagColor: NSColor?) {
         titleLabel.stringValue = title
+        currentSymbol = symbol
+        currentIsTag = isTag
+        currentTagColor = tagColor
 
-        let pointSize: CGFloat = isTag ? 10 : 20
-        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
+        updateIcon()
+    }
 
-        if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: title) {
+    private func updateIcon() {
+        let pointSize: CGFloat = currentIsTag ? 10 : 20
+        let weight: NSFont.Weight = isSelected ? .bold : .medium
+        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
+
+        if let image = NSImage(systemSymbolName: currentSymbol, accessibilityDescription: titleLabel.stringValue) {
             iconView.image = image.withSymbolConfiguration(config)
-            // Use tag color for tags, otherwise use system blue (accent color)
-            if let color = tagColor {
+
+            if isSelected {
+                iconView.contentTintColor = NSColor.white
+            } else if let color = currentTagColor {
                 iconView.contentTintColor = color
             } else {
                 iconView.contentTintColor = NSColor.controlAccentColor
@@ -344,15 +374,17 @@ class SidebarRowView: NSView {
 
     private func updateSelectionState() {
         if isSelected {
-            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
-            // Invert icon color on selection for contrast
-            iconView.contentTintColor = NSColor.white
+            selectionBackgroundView.isHidden = false
+            selectionBackgroundView.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
             titleLabel.textColor = NSColor.white
+            titleLabel.font = .systemFont(ofSize: 13, weight: .bold)
         } else {
-            layer?.backgroundColor = nil
-            // Restore original colors
+            selectionBackgroundView.isHidden = true
+            selectionBackgroundView.layer?.backgroundColor = nil
             titleLabel.textColor = NSColor.labelColor
+            titleLabel.font = .systemFont(ofSize: 13, weight: .medium)
         }
+        updateIcon()
     }
 
     override func updateTrackingAreas() {
@@ -372,13 +404,15 @@ class SidebarRowView: NSView {
 
     override func mouseEntered(with event: NSEvent) {
         if !isSelected {
-            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.1).cgColor
+            selectionBackgroundView.isHidden = false
+            selectionBackgroundView.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
         }
     }
 
     override func mouseExited(with event: NSEvent) {
         if !isSelected {
-            layer?.backgroundColor = nil
+            selectionBackgroundView.isHidden = true
+            selectionBackgroundView.layer?.backgroundColor = nil
         }
     }
 
