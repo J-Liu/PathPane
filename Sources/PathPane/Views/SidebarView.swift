@@ -114,7 +114,7 @@ class SidebarView: NSView {
         tableView.allowsEmptySelection = true
         tableView.allowsMultipleSelection = false
         tableView.rowHeight = 26
-        tableView.intercellSpacing = NSSize(width: 0, height: 4)
+        tableView.intercellSpacing = NSSize(width: 1, height: 4)
 
         // Add column with proper width
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("item"))
