@@ -81,7 +81,6 @@ class SidebarView: NSView {
     private let settings = SettingsManager.shared
 
     private var items: [SidebarItem] = []
-    private var lastSelectedRow: Int = -1
 
     // MARK: - Initialization
 
@@ -108,18 +107,17 @@ class SidebarView: NSView {
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = false
 
-        // Setup table view as source list
+        // Setup table view as source list - system handles selection automatically
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.style = .sourceList
         tableView.headerView = nil
         tableView.allowsEmptySelection = true
         tableView.allowsMultipleSelection = false
-        tableView.rowHeight = 28
+        tableView.rowHeight = 26
         tableView.intercellSpacing = NSSize(width: 0, height: 4)
 
-        // Add column
+        // Add column with proper width
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("item"))
-        column.width = 200
         tableView.addTableColumn(column)
 
         tableView.dataSource = self
@@ -260,7 +258,7 @@ extension SidebarView: NSTableViewDelegate {
 
                 NSLayoutConstraint.activate([
                     textField.leadingAnchor.constraint(equalTo: cell!.leadingAnchor, constant: 8),
-                    textField.trailingAnchor.constraint(equalTo: cell!.trailingAnchor),
+                    textField.trailingAnchor.constraint(equalTo: cell!.trailingAnchor, constant: -8),
                     textField.centerYAnchor.constraint(equalTo: cell!.centerYAnchor)
                 ])
             }
@@ -287,15 +285,15 @@ extension SidebarView: NSTableViewDelegate {
             textField.isBezeled = false
             textField.isEditable = false
             textField.drawsBackground = false
-            textField.font = .systemFont(ofSize: 14, weight: .medium)
+            textField.font = .systemFont(ofSize: 13, weight: .medium)
             cell?.textField = textField
             cell?.addSubview(textField)
 
             NSLayoutConstraint.activate([
                 imageView.leadingAnchor.constraint(equalTo: cell!.leadingAnchor, constant: 8),
                 imageView.centerYAnchor.constraint(equalTo: cell!.centerYAnchor),
-                imageView.widthAnchor.constraint(equalToConstant: 20),
-                imageView.heightAnchor.constraint(equalToConstant: 20),
+                imageView.widthAnchor.constraint(equalToConstant: 18),
+                imageView.heightAnchor.constraint(equalToConstant: 18),
 
                 textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 6),
                 textField.trailingAnchor.constraint(equalTo: cell!.trailingAnchor, constant: -8),
@@ -306,7 +304,7 @@ extension SidebarView: NSTableViewDelegate {
         cell?.textField?.stringValue = item.title
 
         // Configure icon
-        let pointSize: CGFloat = item.tagColor != nil ? 14 : 20
+        let pointSize: CGFloat = item.tagColor != nil ? 12 : 18
         let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
         if let image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: item.title) {
             cell?.imageView?.image = image.withSymbolConfiguration(config)
@@ -318,33 +316,8 @@ extension SidebarView: NSTableViewDelegate {
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         let selectedRow = tableView.selectedRow
-
-        // Update previous selection
-        if lastSelectedRow >= 0 && lastSelectedRow < items.count {
-            updateCellAppearance(at: lastSelectedRow, selected: false)
-        }
-
-        // Update new selection
-        if selectedRow >= 0 && selectedRow < items.count {
-            updateCellAppearance(at: selectedRow, selected: true)
-            lastSelectedRow = selectedRow
-            items[selectedRow].action?()
-        }
-    }
-
-    private func updateCellAppearance(at row: Int, selected: Bool) {
-        guard let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NSTableCellView else { return }
-        let item = items[row]
-
-        if selected {
-            cell.textField?.textColor = .white
-            cell.textField?.font = .systemFont(ofSize: 14, weight: .bold)
-            cell.imageView?.contentTintColor = .white
-        } else {
-            cell.textField?.textColor = .labelColor
-            cell.textField?.font = .systemFont(ofSize: 14, weight: .medium)
-            cell.imageView?.contentTintColor = item.tagColor ?? NSColor.controlAccentColor
-        }
+        guard selectedRow >= 0 && selectedRow < items.count else { return }
+        items[selectedRow].action?()
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
@@ -353,11 +326,11 @@ extension SidebarView: NSTableViewDelegate {
     }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        guard row < items.count else { return 28 }
+        guard row < items.count else { return 26 }
         if items[row].type == .header {
             return 20
         }
-        return 28
+        return 26
     }
 }
 

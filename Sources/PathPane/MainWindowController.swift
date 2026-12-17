@@ -132,7 +132,7 @@ class MainWindowController: NSWindowController {
         self.sidebarView = sidebar
 
         // Set sidebar width constraint
-        let sidebarWidthConstraint = sidebar.widthAnchor.constraint(equalToConstant: 208)
+        let sidebarWidthConstraint = sidebar.widthAnchor.constraint(equalToConstant: 170)
         sidebarWidthConstraint.priority = .defaultHigh
         sidebarWidthConstraint.isActive = true
         self.sidebarWidthConstraint = sidebarWidthConstraint
@@ -226,7 +226,7 @@ class MainWindowController: NSWindowController {
 
     private func updateSidebarVisibility() {
         guard let constraint = sidebarWidthConstraint else { return }
-        constraint.constant = isSidebarVisible ? 208 : 0
+        constraint.constant = isSidebarVisible ? 170 : 0
     }
 
     // MARK: - Window Management
