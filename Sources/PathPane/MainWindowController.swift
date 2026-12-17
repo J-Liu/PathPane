@@ -492,46 +492,49 @@ class MainWindowController: NSWindowController {
         item.label = "Actions"
         item.paletteLabel = "Actions"
         item.toolTip = "Actions"
-        
+
         let button = NSButton()
         button.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "Actions")
         button.bezelStyle = .inline
         button.isBordered = false
         button.imagePosition = .imageOnly
-        
+
         let menu = NSMenu()
-        
+        menu.delegate = self
+
         let openItem = NSMenuItem(title: "Open", action: #selector(openSelected(_:)), keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
-        
-        let renameItem = NSMenuItem(title: "Rename…", action: #selector(renameSelected(_:)), keyEquivalent: "")
-        renameItem.target = self
-        menu.addItem(renameItem)
-        
-        let duplicateItem = NSMenuItem(title: "Duplicate", action: #selector(duplicateSelected(_:)), keyEquivalent: "")
-        duplicateItem.target = self
-        menu.addItem(duplicateItem)
-        
+
         menu.addItem(NSMenuItem.separator())
-        
+
         let getInfoItem = NSMenuItem(title: "Get Info", action: #selector(getInfoSelected(_:)), keyEquivalent: "i")
         getInfoItem.target = self
         menu.addItem(getInfoItem)
-        
+
+        let renameItem = NSMenuItem(title: "Rename…", action: #selector(renameSelected(_:)), keyEquivalent: "")
+        renameItem.target = self
+        menu.addItem(renameItem)
+
+        let duplicateItem = NSMenuItem(title: "Duplicate", action: #selector(duplicateSelected(_:)), keyEquivalent: "")
+        duplicateItem.target = self
+        menu.addItem(duplicateItem)
+
         menu.addItem(NSMenuItem.separator())
-        
+
         let newItem = NSMenuItem(title: "New Folder", action: #selector(createNewFolder(_:)), keyEquivalent: "")
         newItem.target = self
         menu.addItem(newItem)
-        
+
+        menu.addItem(NSMenuItem.separator())
+
         let trashItem = NSMenuItem(title: "Move to Trash", action: #selector(trashSelected(_:)), keyEquivalent: "")
         trashItem.target = self
         menu.addItem(trashItem)
-        
+
         button.menu = menu
         button.frame = NSRect(x: 0, y: 0, width: 28, height: 28)
-        
+
         item.view = button
         return item
     }
