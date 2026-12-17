@@ -235,25 +235,50 @@ class MainWindowController: NSWindowController {
     }
     
     private func setupSidebarToggleButton(in contentView: NSView, window: NSWindow) {
-        // Create circular button
+        // Create container for circular background
+        let container = NSView()
+        container.wantsLayer = true
+        container.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Create circular background with visual effect
+        let circleView = NSVisualEffectView()
+        circleView.material = .headerView
+        circleView.blendingMode = .behindWindow
+        circleView.state = .active
+        circleView.wantsLayer = true
+        circleView.layer?.cornerRadius = 18
+        circleView.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Create button with circle icon
         let button = NSButton()
-        button.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: nil)
-        button.bezelStyle = .circular
-        button.isBordered = true
-        button.controlSize = .regular
+        let circleIcon = NSImage(systemSymbolName: "sidebar.left.circle", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 16, weight: .regular))
+        button.image = circleIcon
+        button.bezelStyle = .inline
+        button.isBordered = false
         button.target = self
         button.action = #selector(toggleSidebar(_:))
         button.translatesAutoresizingMaskIntoConstraints = false
         button.toolTip = "Toggle Sidebar"
         
-        contentView.addSubview(button)
+        container.addSubview(circleView)
+        circleView.addSubview(button)
+        contentView.addSubview(container)
         
-        // Position at sidebar edge (150 - 20 = 130 from left)
+        // Position at sidebar edge
         NSLayoutConstraint.activate([
-            button.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
-            button.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 130),
-            button.widthAnchor.constraint(equalToConstant: 28),
-            button.heightAnchor.constraint(equalToConstant: 28)
+            container.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 2),
+            container.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 114),
+            container.widthAnchor.constraint(equalToConstant: 36),
+            container.heightAnchor.constraint(equalToConstant: 36),
+            
+            circleView.topAnchor.constraint(equalTo: container.topAnchor),
+            circleView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            circleView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            circleView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            
+            button.centerXAnchor.constraint(equalTo: circleView.centerXAnchor),
+            button.centerYAnchor.constraint(equalTo: circleView.centerYAnchor)
         ])
         
         self.sidebarToggleButton = button
