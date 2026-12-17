@@ -78,10 +78,9 @@ class MainWindowController: NSWindowController {
         // Set minimum size
         window.minSize = NSSize(width: 850, height: 470)
 
-        // Configure fully transparent titlebar
-        window.titlebarAppearsTransparent = true
+        // Configure unified toolbar style (like FinderSearch)
+        window.toolbarStyle = .unified
         window.titleVisibility = .hidden
-        window.styleMask.insert(.fullSizeContentView)
 
         // Keep window in memory after closing to allow reopening via dock
         window.isReleasedWhenClosed = false
@@ -90,6 +89,9 @@ class MainWindowController: NSWindowController {
 
         // Set window delegate
         window.delegate = self
+
+        // Setup toolbar
+        setupToolbar(for: window)
 
         // Setup keyboard handlers
         setupKeyHandlers()
