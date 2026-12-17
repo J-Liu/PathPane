@@ -790,6 +790,11 @@ extension ThumbnailGridViewController: NSCollectionViewDelegate {
 
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
         // Selection is automatic
+        NotificationCenter.default.post(name: .selectionDidChange, object: self, userInfo: ["count": collectionView.selectionIndexPaths.count])
+    }
+    
+    func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
+        NotificationCenter.default.post(name: .selectionDidChange, object: self, userInfo: ["count": collectionView.selectionIndexPaths.count])
     }
 
     override func keyDown(with event: NSEvent) {
