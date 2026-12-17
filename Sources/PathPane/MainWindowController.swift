@@ -984,10 +984,25 @@ class MainWindowController: NSWindowController {
             name: .toggleSidebar,
             object: nil
         )
+        
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleItemsDidChange),
+            name: .directoryStateItemsDidChange,
+            object: nil
+        )
     }
 
     @objc private func handleToggleSidebar() {
         toggleSidebar(nil)
+    }
+    
+    @objc private func handleItemsDidChange(_ notification: Notification) {
+        // Only update if the change is from the active tab's directory state
+        guard let activeTab = tabManager.activeTab,
+              let directoryState = notification.object as? DirectoryState,
+              directoryState === activeTab.directoryState else { return }
+        updateStatusBar()
     }
 
     private func showRecents() {
