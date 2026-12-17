@@ -3,33 +3,6 @@
 
 import AppKit
 
-// MARK: - Sidebar Section
-
-enum SidebarSection: Int, CaseIterable {
-    case recents = 0
-    case favorites = 1
-    case locations = 2
-    case tags = 3
-    
-    var title: String {
-        switch self {
-        case .recents: return ""
-        case .favorites: return "Favorites"
-        case .locations: return "Locations"
-        case .tags: return "Tags"
-        }
-    }
-}
-
-// MARK: - Mounted Volume
-
-struct MountedVolume: Identifiable {
-    let id: String
-    let name: String
-    let url: URL
-    let canEject: Bool
-}
-
 // MARK: - Sidebar Tags
 
 enum SidebarTags {
@@ -44,37 +17,6 @@ enum SidebarTags {
     ]
 }
 
-// MARK: - File Tag Helper
-
-enum FileTag {
-    static func color(for name: String) -> NSColor {
-        switch name {
-        case "Red": return .systemRed
-        case "Orange": return .systemOrange
-        case "Yellow": return .systemYellow
-        case "Green": return .systemGreen
-        case "Blue": return .systemBlue
-        case "Purple": return .systemPurple
-        case "Gray": return .systemGray
-        default: return .systemGray
-        }
-    }
-    
-    static func labelNumber(for name: String) -> Int {
-        // Finder label numbers: 0=none, 1=Orange, 2=Red, 3=Yellow, 4=Blue, 5=Purple, 6=Green, 7=Gray
-        switch name {
-        case "Red": return 2
-        case "Orange": return 1
-        case "Yellow": return 3
-        case "Green": return 6
-        case "Blue": return 4
-        case "Purple": return 5
-        case "Gray": return 7
-        default: return 0
-        }
-    }
-}
-
 // MARK: - Favorite Folders
 
 enum FavoriteFolders {
@@ -85,30 +27,6 @@ enum FavoriteFolders {
         ["/Applications"]
             + ["Documents", "Downloads", "Desktop", "Pictures", "Music", "Movies"]
             .map { home + "/" + $0 }
-    }
-
-    static func load(from defaults: UserDefaults) -> [String] {
-        let paths =
-            defaults.stringArray(forKey: key)
-            ?? (Self.defaults() + (defaults.stringArray(forKey: "favorites") ?? []))
-        var seen = Set<String>()
-        return paths.filter { $0.hasPrefix("/") }.map {
-            URL(fileURLWithPath: $0).standardizedFileURL.path
-        }
-        .filter { seen.insert($0).inserted }
-    }
-
-    static func existingDirectories(_ urls: [URL]) -> [URL] {
-        var seen = Set<String>()
-        return urls.compactMap { url in
-            guard url.isFileURL else { return nil }
-            let url = url.standardizedFileURL
-            guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
-                values.isDirectory == true, values.isPackage != true,
-                seen.insert(url.path).inserted
-            else { return nil }
-            return url
-        }
     }
 
     static func label(for path: String) -> (name: String, symbol: String) {
@@ -124,26 +42,6 @@ enum FavoriteFolders {
     }
 }
 
-// MARK: - Sidebar Item
-
-struct SidebarItem {
-    let title: String
-    let url: URL?
-    let icon: NSImage?
-    let section: SidebarSection
-    let iconName: String
-    let tagColor: NSColor?
-    
-    init(title: String, url: URL?, section: SidebarSection, iconName: String, tagColor: NSColor? = nil) {
-        self.title = title
-        self.url = url
-        self.icon = NSImage(systemSymbolName: iconName, accessibilityDescription: title)
-        self.section = section
-        self.iconName = iconName
-        self.tagColor = tagColor
-    }
-}
-
 // MARK: - Sidebar View
 
 @MainActor
@@ -152,23 +50,17 @@ class SidebarView: NSView {
     // MARK: - Properties
 
     var onItemSelect: ((URL) -> Void)?
-    var onAddFavorite: ((URL) -> Void)?
-    var onRemoveFavorite: ((URL) -> Void)?
-    
-    private var items: [SidebarItem] = []
-    private let outlineView = NSOutlineView()
+    var onRecentsSelect: (() -> Void)?
+    var onTagSelect: ((String) -> Void)?
+
     private let scrollView = NSScrollView()
+    private let contentView = NSView()
     private let settings = SettingsManager.shared
-    
-    // Section items
-    private var recentsItems: [SidebarItem] = []
-    private var favoritesItems: [SidebarItem] = []
-    private var locationsItems: [SidebarItem] = []
-    private var tagsItems: [SidebarItem] = []
-    
-    // Drop tracking
-    private var dropTargetRow: Int = -1
-    private var dropHighlightView: NSView?
+
+    // Selection tracking
+    private var selectedRowView: SidebarRowView?
+    private var selectedSection: String?
+    private var selectedIdentifier: String?
 
     // MARK: - Initialization
 
@@ -188,9 +80,186 @@ class SidebarView: NSView {
         wantsLayer = true
         layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
 
-        // Create top toolbar with hide sidebar button
+        // Setup scroll view
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = false
+        scrollView.autohidesScrollers = true
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.borderType = .noBorder
+        scrollView.drawsBackground = false
+
+        contentView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.documentView = contentView
+        addSubview(scrollView)
+
+        NSLayoutConstraint.activate([
+            scrollView.topAnchor.constraint(equalTo: topAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+    }
+
+    // MARK: - Load Items
+
+    private func loadItems() {
+        // Clear existing content
+        contentView.subviews.forEach { $0.removeFromSuperview() }
+
+        let homeURL = FileManager.default.homeDirectoryForCurrentUser
+        var yOffset: CGFloat = 0
+
+        // Top toolbar with hide button
+        let toolbar = createToolbar()
+        toolbar.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 38)
+        contentView.addSubview(toolbar)
+        yOffset += 38
+
+        // Recents (single item, no section header)
+        let recentsRow = createRow(title: "Recents", symbol: "clock", identifier: "recents") { [weak self] in
+            self?.handleRecentsSelect()
+        }
+        recentsRow.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
+        recentsRow.section = "recents"
+        recentsRow.itemIdentifier = "recents"
+        contentView.addSubview(recentsRow)
+        yOffset += 28
+
+        // Favorites Section
+        let favoritesLabel = createSectionLabel(title: "Favorites")
+        favoritesLabel.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 20)
+        contentView.addSubview(favoritesLabel)
+        yOffset += 24
+
+        // Favorites items
+        let favoritePaths = [
+            "/Applications",
+            homeURL.appendingPathComponent("Documents").path,
+            homeURL.appendingPathComponent("Downloads").path,
+            homeURL.appendingPathComponent("Desktop").path,
+            homeURL.appendingPathComponent("Pictures").path,
+            homeURL.appendingPathComponent("Music").path,
+            homeURL.appendingPathComponent("Movies").path
+        ]
+
+        for path in favoritePaths {
+            let label = FavoriteFolders.label(for: path)
+            let url = URL(fileURLWithPath: path)
+            if FileManager.default.fileExists(atPath: path) {
+                let row = createRow(title: label.name, symbol: label.symbol, identifier: path) { [weak self] in
+                    self?.handleItemSelect(url: url)
+                }
+                row.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
+                row.section = "favorites"
+                row.itemIdentifier = path
+                contentView.addSubview(row)
+                yOffset += 24
+            }
+        }
+
+        // Add custom shortcuts
+        for url in settings.sidebarShortcuts {
+            let row = createRow(title: url.lastPathComponent, symbol: "folder", identifier: url.path) { [weak self] in
+                self?.handleItemSelect(url: url)
+            }
+            row.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
+            row.section = "favorites"
+            row.itemIdentifier = url.path
+            contentView.addSubview(row)
+            yOffset += 24
+        }
+
+        yOffset += 4 // Spacing between sections
+
+        // Locations Section
+        let locationsLabel = createSectionLabel(title: "Locations")
+        locationsLabel.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 20)
+        contentView.addSubview(locationsLabel)
+        yOffset += 24
+
+        // iCloud Drive
+        let iCloudURL = homeURL.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
+        if FileManager.default.fileExists(atPath: iCloudURL.path) {
+            let row = createRow(title: "iCloud Drive", symbol: "icloud", identifier: iCloudURL.path) { [weak self] in
+                self?.handleItemSelect(url: iCloudURL)
+            }
+            row.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
+            row.section = "locations"
+            row.itemIdentifier = iCloudURL.path
+            contentView.addSubview(row)
+            yOffset += 24
+        }
+
+        // Home
+        let homeRow = createRow(title: homeURL.lastPathComponent, symbol: "house", identifier: homeURL.path) { [weak self] in
+            self?.handleItemSelect(url: homeURL)
+        }
+        homeRow.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
+        homeRow.section = "locations"
+        homeRow.itemIdentifier = homeURL.path
+        contentView.addSubview(homeRow)
+        yOffset += 24
+
+        // Macintosh HD
+        let rootURL = URL(fileURLWithPath: "/")
+        let rootRow = createRow(title: "Macintosh HD", symbol: "internaldrive", identifier: "/") { [weak self] in
+            self?.handleItemSelect(url: rootURL)
+        }
+        rootRow.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
+        rootRow.section = "locations"
+        rootRow.itemIdentifier = "/"
+        contentView.addSubview(rootRow)
+        yOffset += 24
+
+        // External drives
+        let volumeURLs = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [])
+        for volumeURL in volumeURLs ?? [] {
+            if volumeURL.path == "/" || volumeURL.path == homeURL.path { continue }
+
+            if let resourceValues = try? volumeURL.resourceValues(forKeys: [.volumeIsRemovableKey, .volumeIsEjectableKey]),
+               resourceValues.volumeIsRemovable == true || resourceValues.volumeIsEjectable == true {
+                let volumeName = volumeURL.lastPathComponent
+                let row = createRow(title: volumeName, symbol: "externaldrive", identifier: volumeURL.path) { [weak self] in
+                    self?.handleItemSelect(url: volumeURL)
+                }
+                row.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
+                row.section = "locations"
+                row.itemIdentifier = volumeURL.path
+                contentView.addSubview(row)
+                yOffset += 24
+            }
+        }
+
+        yOffset += 4 // Spacing between sections
+
+        // Tags Section
+        let tagsLabel = createSectionLabel(title: "Tags")
+        tagsLabel.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 20)
+        contentView.addSubview(tagsLabel)
+        yOffset += 24
+
+        // Tags items
+        for (name, color) in SidebarTags.values {
+            let row = createTagRow(title: name, color: color, identifier: "tag:\(name)") { [weak self] in
+                self?.handleTagSelect(tag: name)
+            }
+            row.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
+            row.section = "tags"
+            row.itemIdentifier = "tag:\(name)"
+            contentView.addSubview(row)
+            yOffset += 24
+        }
+
+        // Update content view height
+        let heightConstraint = contentView.heightAnchor.constraint(greaterThanOrEqualToConstant: yOffset)
+        heightConstraint.priority = .defaultHigh
+        heightConstraint.isActive = true
+    }
+
+    // MARK: - Create UI Elements
+
+    private func createToolbar() -> NSView {
         let toolbar = NSView()
-        toolbar.translatesAutoresizingMaskIntoConstraints = false
         toolbar.wantsLayer = true
         toolbar.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
 
@@ -213,567 +282,195 @@ class SidebarView: NSView {
             hideButton.heightAnchor.constraint(equalToConstant: 28)
         ])
 
-        // Setup scroll view
-        scrollView.hasVerticalScroller = true
-        scrollView.hasHorizontalScroller = false
-        scrollView.autohidesScrollers = true
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.borderType = .noBorder
-
-        // Setup outline view with source list style
-        outlineView.style = .sourceList
-        outlineView.dataSource = self
-        outlineView.delegate = self
-        outlineView.selectionHighlightStyle = .regular
-        outlineView.allowsEmptySelection = true
-        outlineView.headerView = nil
-        outlineView.allowsMultipleSelection = false
-        outlineView.floatsGroupRows = false
-        outlineView.rowHeight = 24
-
-        // Register for dragged types on outline view
-        outlineView.registerForDraggedTypes([.fileURL])
-
-        // Setup context menu
-        let menu = NSMenu()
-        menu.delegate = self
-        outlineView.menu = menu
-
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Item"))
-        column.width = 200
-        outlineView.addTableColumn(column)
-
-        scrollView.documentView = outlineView
-        addSubview(toolbar)
-        addSubview(scrollView)
-
-        NSLayoutConstraint.activate([
-            toolbar.topAnchor.constraint(equalTo: topAnchor),
-            toolbar.leadingAnchor.constraint(equalTo: leadingAnchor),
-            toolbar.trailingAnchor.constraint(equalTo: trailingAnchor),
-            toolbar.heightAnchor.constraint(equalToConstant: 38),
-
-            scrollView.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor)
-        ])
+        return toolbar
     }
+
+    private func createSectionLabel(title: String) -> NSTextField {
+        let label = NSTextField(labelWithString: title)
+        label.font = .systemFont(ofSize: 11, weight: .semibold)
+        label.textColor = .secondaryLabelColor
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }
+
+    private func createRow(title: String, symbol: String, identifier: String, action: @escaping () -> Void) -> SidebarRowView {
+        let row = SidebarRowView()
+        row.title = title
+        row.symbol = symbol
+        row.onSelect = action
+        row.onSelectionChange = { [weak self, weak row] in
+            self?.updateSelection(row)
+        }
+        return row
+    }
+
+    private func createTagRow(title: String, color: NSColor, identifier: String, action: @escaping () -> Void) -> SidebarRowView {
+        let row = SidebarRowView()
+        row.title = title
+        row.symbol = "circle.fill"
+        row.tagColor = color
+        row.isTag = true
+        row.onSelect = action
+        row.onSelectionChange = { [weak self, weak row] in
+            self?.updateSelection(row)
+        }
+        return row
+    }
+
+    // MARK: - Selection
+
+    private func updateSelection(_ newRow: SidebarRowView?) {
+        // Deselect previous
+        selectedRowView?.isSelected = false
+        selectedRowView = newRow
+        selectedRowView?.isSelected = true
+    }
+
+    func selectItem(for url: URL) {
+        let identifier = url.path
+        for view in contentView.subviews {
+            if let row = view as? SidebarRowView, row.itemIdentifier == identifier {
+                updateSelection(row)
+                return
+            }
+        }
+    }
+
+    // MARK: - Actions
 
     @objc private func handleHideSidebar() {
         NotificationCenter.default.post(name: .toggleSidebar, object: nil)
     }
 
-    // MARK: - Load Items
-
-    private func loadItems() {
-        recentsItems.removeAll()
-        favoritesItems.removeAll()
-        locationsItems.removeAll()
-        tagsItems.removeAll()
-        
-        let homeURL = FileManager.default.homeDirectoryForCurrentUser
-        
-        // Recents
-        recentsItems.append(SidebarItem(
-            title: "Recents",
-            url: URL(string: "recents://"),
-            section: .recents,
-            iconName: "clock"
-        ))
-        
-        // Favorites
-        favoritesItems.append(SidebarItem(
-            title: "Applications",
-            url: URL(fileURLWithPath: "/Applications"),
-            section: .favorites,
-            iconName: "a.square"
-        ))
-        
-        let documentsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        favoritesItems.append(SidebarItem(
-            title: "Documents",
-            url: documentsURL,
-            section: .favorites,
-            iconName: "doc"
-        ))
-        
-        let downloadsURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!
-        favoritesItems.append(SidebarItem(
-            title: "Downloads",
-            url: downloadsURL,
-            section: .favorites,
-            iconName: "arrow.down.circle"
-        ))
-        
-        let desktopURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first!
-        favoritesItems.append(SidebarItem(
-            title: "Desktop",
-            url: desktopURL,
-            section: .favorites,
-            iconName: "menubar.dock.rectangle"
-        ))
-        
-        let picturesURL = homeURL.appendingPathComponent("Pictures")
-        if FileManager.default.fileExists(atPath: picturesURL.path) {
-            favoritesItems.append(SidebarItem(
-                title: "Pictures",
-                url: picturesURL,
-                section: .favorites,
-                iconName: "photo"
-            ))
-        }
-        
-        let musicURL = homeURL.appendingPathComponent("Music")
-        if FileManager.default.fileExists(atPath: musicURL.path) {
-            favoritesItems.append(SidebarItem(
-                title: "Music",
-                url: musicURL,
-                section: .favorites,
-                iconName: "music.note"
-            ))
-        }
-        
-        let moviesURL = homeURL.appendingPathComponent("Movies")
-        if FileManager.default.fileExists(atPath: moviesURL.path) {
-            favoritesItems.append(SidebarItem(
-                title: "Movies",
-                url: moviesURL,
-                section: .favorites,
-                iconName: "film"
-            ))
-        }
-        
-        // Add custom shortcuts
-        let shortcuts = settings.sidebarShortcuts
-        for url in shortcuts {
-            favoritesItems.append(SidebarItem(
-                title: url.lastPathComponent,
-                url: url,
-                section: .favorites,
-                iconName: "folder"
-            ))
-        }
-        
-        // Locations
-        // iCloud Drive
-        let iCloudURL = homeURL.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
-        if FileManager.default.fileExists(atPath: iCloudURL.path) {
-            locationsItems.append(SidebarItem(
-                title: "iCloud Drive",
-                url: iCloudURL,
-                section: .locations,
-                iconName: "icloud"
-            ))
-        }
-
-        // Home
-        locationsItems.append(SidebarItem(
-            title: homeURL.lastPathComponent,
-            url: homeURL,
-            section: .locations,
-            iconName: "house"
-        ))
-
-        // Macintosh HD (root volume)
-        let rootURL = URL(fileURLWithPath: "/")
-        locationsItems.append(SidebarItem(
-            title: "Macintosh HD",
-            url: rootURL,
-            section: .locations,
-            iconName: "internaldrive"
-        ))
-
-        // External drives - dynamically show mounted volumes
-        let volumeURLs = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [])
-        for volumeURL in volumeURLs ?? [] {
-            // Skip root and home
-            if volumeURL.path == "/" || volumeURL.path == homeURL.path { continue }
-
-            let volumeName = volumeURL.lastPathComponent
-            // Check if it's a removable/external volume
-            if let resourceValues = try? volumeURL.resourceValues(forKeys: [.volumeIsRemovableKey, .volumeIsEjectableKey]),
-               resourceValues.volumeIsRemovable == true || resourceValues.volumeIsEjectable == true {
-                locationsItems.append(SidebarItem(
-                    title: volumeName,
-                    url: volumeURL,
-                    section: .locations,
-                    iconName: "externaldrive"
-                ))
-            }
-        }
-        
-        // Tags - using SidebarTags
-        for (name, color) in SidebarTags.values {
-            tagsItems.append(SidebarItem(
-                title: name,
-                url: URL(string: "tag://\(name)"),
-                section: .tags,
-                iconName: "circle.fill",
-                tagColor: color
-            ))
-        }
-        
-        outlineView.reloadData()
-
-        // Expand all sections
-        for section in SidebarSection.allCases {
-            outlineView.expandItem(section)
-        }
+    private func handleRecentsSelect() {
+        onRecentsSelect?()
     }
 
-    // MARK: - Selection
+    private func handleItemSelect(url: URL) {
+        onItemSelect?(url)
+    }
 
-    func selectItem(for url: URL) {
-        // Find the item index
-        var foundIndex: Int?
-        var row = 0
-        
-        for section in SidebarSection.allCases {
-            // Count section header row
-            if section != .recents {
-                row += 1
-            }
-            
-            let sectionItems: [SidebarItem]
-            switch section {
-            case .recents: sectionItems = recentsItems
-            case .favorites: sectionItems = favoritesItems
-            case .locations: sectionItems = locationsItems
-            case .tags: sectionItems = tagsItems
-            }
-            
-            for item in sectionItems {
-                if item.url == url {
-                    foundIndex = row
-                    break
-                }
-                row += 1
-            }
-            
-            if foundIndex != nil { break }
-        }
-        
-        if let index = foundIndex {
-            outlineView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-        }
+    private func handleTagSelect(tag: String) {
+        onTagSelect?(tag)
     }
 }
 
-// MARK: - NSOutlineViewDataSource
+// MARK: - Sidebar Row View
 
-extension SidebarView: NSOutlineViewDataSource {
-    
-    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        if let section = item as? SidebarSection {
-            switch section {
-            case .recents: return recentsItems.count
-            case .favorites: return favoritesItems.count
-            case .locations: return locationsItems.count
-            case .tags: return tagsItems.count
-            }
-        }
-        
-        // Root level - all sections
-        // Recents doesn't show as a section header
-        return SidebarSection.allCases.count - (recentsItems.isEmpty ? 1 : 0)
+class SidebarRowView: NSView {
+
+    var title: String = "" {
+        didSet { titleLabel?.stringValue = title }
     }
-    
-    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        if let section = item as? SidebarSection {
-            switch section {
-            case .recents: return recentsItems[index]
-            case .favorites: return favoritesItems[index]
-            case .locations: return locationsItems[index]
-            case .tags: return tagsItems[index]
-            }
-        }
-        
-        // Root level - return sections
-        var sectionIndex = index
-        if recentsItems.isEmpty {
-            sectionIndex += 1
-        }
-        return SidebarSection.allCases[sectionIndex]
+
+    var symbol: String = "" {
+        didSet { updateIcon() }
     }
-    
-    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        // Section headers are not expandable (they act as labels)
-        if item is SidebarSection {
-            return false
-        }
-        return false
+
+    var tagColor: NSColor?
+    var isTag: Bool = false
+    var section: String?
+    var itemIdentifier: String?
+
+    var isSelected: Bool = false {
+        didSet { updateSelectionState() }
     }
-    
-    // MARK: - Drag and Drop
-    
-    func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
-        // Allow dragging sidebar items to reorder
-        guard let sidebarItem = item as? SidebarItem else { return nil }
-        guard sidebarItem.section == .favorites else { return nil }
-        
-        let data = try? NSKeyedArchiver.archivedData(withRootObject: ["title": sidebarItem.title, "url": sidebarItem.url?.path ?? ""], requiringSecureCoding: true)
-        let pasteboardItem = NSPasteboardItem()
-        pasteboardItem.setData(data ?? Data(), forType: .string)
-        return pasteboardItem
+
+    var onSelect: (() -> Void)?
+    var onSelectionChange: (() -> Void)?
+
+    private var titleLabel: NSTextField?
+    private var iconView: NSImageView?
+    private var trackingArea: NSTrackingArea?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setupView()
     }
-    
-    func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forItems items: [Any]) {
-        // Start drag session
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
     }
-    
-    func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
-        // Check if dropping a file URL to add as favorite
-        if let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] {
-            // Check if all URLs are directories
-            let allDirectories = urls.allSatisfy { url in
-                let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-                return isDirectory
-            }
-            
-            if allDirectories {
-                // Show copy indicator
-                if let section = item as? SidebarSection, section == .favorites {
-                    return .copy
-                }
-                // Drop on favorites section
-                if index == -1 {
-                    return .copy
-                }
-            }
-        }
-        
-        return []
+
+    private func setupView() {
+        wantsLayer = true
+
+        let iconView = NSImageView()
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        iconView.imageScaling = .scaleProportionallyDown
+        addSubview(iconView)
+        self.iconView = iconView
+
+        let titleLabel = NSTextField(labelWithString: "")
+        titleLabel.font = .systemFont(ofSize: 12)
+        titleLabel.textColor = .labelColor
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(titleLabel)
+        self.titleLabel = titleLabel
+
+        NSLayoutConstraint.activate([
+            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            iconView.widthAnchor.constraint(equalToConstant: isTag ? 10 : 16),
+            iconView.heightAnchor.constraint(equalToConstant: isTag ? 10 : 16),
+
+            titleLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 6),
+            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
     }
-    
-    func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
-        guard let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
-            return false
+
+    private func updateIcon() {
+        guard let iconView = iconView else { return }
+        let config = NSImage.SymbolConfiguration(pointSize: isTag ? 10 : 16, weight: .regular)
+        iconView.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)?
+            .withSymbolConfiguration(config)
+        if let color = tagColor {
+            iconView.contentTintColor = color
         }
-        
-        // Check if dropping on favorites section
-        if let section = item as? SidebarSection, section == .favorites {
-            for url in urls {
-                let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-                if isDirectory {
-                    settings.addSidebarShortcut(url)
-                    onAddFavorite?(url)
-                }
-            }
-            loadItems()
-            return true
+    }
+
+    private func updateSelectionState() {
+        if isSelected {
+            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+            titleLabel?.textColor = .labelColor
+        } else {
+            layer?.backgroundColor = nil
+            titleLabel?.textColor = .labelColor
         }
-        
-        return false
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea = trackingArea {
+            removeTrackingArea(trackingArea)
+        }
+        trackingArea = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self, userInfo: nil)
+        addTrackingArea(trackingArea!)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        if !isSelected {
+            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.1).cgColor
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if !isSelected {
+            layer?.backgroundColor = nil
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onSelectionChange?()
+        onSelect?()
     }
 }
 
-// MARK: - NSOutlineViewDelegate
-
-extension SidebarView: NSOutlineViewDelegate {
-    
-    func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
-        if let section = item as? SidebarSection {
-            // Section header
-            let view = NSTableCellView()
-            
-            let textField = NSTextField(labelWithString: section.title)
-            textField.font = .systemFont(ofSize: 11, weight: .semibold)
-            textField.textColor = .secondaryLabelColor
-            textField.translatesAutoresizingMaskIntoConstraints = false
-            
-            view.addSubview(textField)
-            
-            NSLayoutConstraint.activate([
-                textField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-                textField.centerYAnchor.constraint(equalTo: view.centerYAnchor)
-            ])
-            
-            return view
-        }
-        
-        if let sidebarItem = item as? SidebarItem {
-            let identifier = NSUserInterfaceItemIdentifier("SidebarCell")
-            var cell = outlineView.makeView(withIdentifier: identifier, owner: nil) as? NSTableCellView
-            
-            if cell == nil {
-                cell = NSTableCellView()
-                cell?.identifier = identifier
-                
-                let imageView = NSImageView()
-                imageView.translatesAutoresizingMaskIntoConstraints = false
-                cell?.addSubview(imageView)
-                cell?.imageView = imageView
-                
-                let textField = NSTextField()
-                textField.isEditable = false
-                textField.isBordered = false
-                textField.backgroundColor = .clear
-                textField.font = .systemFont(ofSize: 12)
-                textField.translatesAutoresizingMaskIntoConstraints = false
-                cell?.addSubview(textField)
-                cell?.textField = textField
-                
-                NSLayoutConstraint.activate([
-                    imageView.leadingAnchor.constraint(equalTo: cell!.leadingAnchor, constant: 4),
-                    imageView.centerYAnchor.constraint(equalTo: cell!.centerYAnchor),
-                    imageView.widthAnchor.constraint(equalToConstant: 18),
-                    imageView.heightAnchor.constraint(equalToConstant: 18),
-                    
-                    textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 6),
-                    textField.trailingAnchor.constraint(equalTo: cell!.trailingAnchor, constant: -8),
-                    textField.centerYAnchor.constraint(equalTo: cell!.centerYAnchor)
-                ])
-            }
-            
-            // Set icon
-            if let tagColor = sidebarItem.tagColor {
-                // Create colored icon for tags - 10pt size with proper color
-                if let image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: sidebarItem.title) {
-                    let config = NSImage.SymbolConfiguration(pointSize: 10, weight: .regular)
-                    let symbolImage = image.withSymbolConfiguration(config)
-                    // Apply color using contentTintColor
-                    cell?.imageView?.image = symbolImage
-                    cell?.imageView?.contentTintColor = tagColor
-                }
-            } else {
-                // Regular items - 16pt size
-                let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .regular)
-                cell?.imageView?.image = sidebarItem.icon?.withSymbolConfiguration(config)
-            }
-            
-            cell?.textField?.stringValue = sidebarItem.title
-            
-            return cell
-        }
-        
-        return nil
-    }
-    
-    func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
-        // Don't select section headers
-        if item is SidebarSection {
-            return false
-        }
-        return true
-    }
-    
-    func outlineViewSelectionDidChange(_ notification: Notification) {
-        let selectedRow = outlineView.selectedRow
-        guard selectedRow >= 0 else { return }
-        
-        if let item = outlineView.item(atRow: selectedRow) as? SidebarItem {
-            if let url = item.url {
-                // Handle special URLs
-                if url.scheme == "recents" {
-                    // Show recents - use a special notification
-                    NotificationCenter.default.post(
-                        name: .sidebarShowRecents,
-                        object: nil
-                    )
-                    return
-                }
-                if url.scheme == "tag" {
-                    // Show tagged items
-                    let tagName = url.host ?? url.lastPathComponent
-                    NotificationCenter.default.post(
-                        name: .sidebarShowTag,
-                        object: nil,
-                        userInfo: ["tagName": tagName]
-                    )
-                    return
-                }
-                onItemSelect?(url)
-            }
-        }
-    }
-    
-    func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
-        if item is SidebarSection {
-            return 24
-        }
-        return 24
-    }
-}
-
-// MARK: - Sidebar Notifications
+// MARK: - Notifications
 
 extension Notification.Name {
-    static let sidebarShowRecents = Notification.Name("PathPane.sidebarShowRecents")
-    static let sidebarShowTag = Notification.Name("PathPane.sidebarShowTag")
     static let toggleSidebar = Notification.Name("PathPane.toggleSidebar")
+    static let showRecents = Notification.Name("PathPane.showRecents")
+    static let showTagFiles = Notification.Name("PathPane.showTagFiles")
 }
-
-// MARK: - NSMenuDelegate
-
-extension SidebarView: NSMenuDelegate {
-    
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        
-        let row = outlineView.clickedRow
-        guard row >= 0 else { return }
-        
-        guard let item = outlineView.item(atRow: row) as? SidebarItem else { return }
-        
-        // Open
-        let openItem = NSMenuItem(title: "Open", action: #selector(openSidebarItem(_:)), keyEquivalent: "")
-        openItem.target = self
-        openItem.representedObject = item
-        menu.addItem(openItem)
-        
-        // Open in New Tab
-        let newTabItem = NSMenuItem(title: "Open in New Tab", action: #selector(openInNewTab(_:)), keyEquivalent: "")
-        newTabItem.target = self
-        newTabItem.representedObject = item
-        menu.addItem(newTabItem)
-        
-        // Only show remove for custom shortcuts
-        if item.section == .favorites {
-            let shortcuts = settings.sidebarShortcuts
-            if let url = item.url, shortcuts.contains(url) {
-                menu.addItem(NSMenuItem.separator())
-                let removeItem = NSMenuItem(title: "Remove from Sidebar", action: #selector(removeShortcut(_:)), keyEquivalent: "")
-                removeItem.target = self
-                removeItem.representedObject = url
-                menu.addItem(removeItem)
-            }
-        }
-        
-        // Show in Finder
-        if item.url != nil && item.url?.isFileURL == true {
-            menu.addItem(NSMenuItem.separator())
-            let revealItem = NSMenuItem(title: "Reveal in Finder", action: #selector(revealInFinder(_:)), keyEquivalent: "")
-            revealItem.target = self
-            revealItem.representedObject = item.url
-            menu.addItem(revealItem)
-        }
-    }
-    
-    @objc private func openSidebarItem(_ sender: NSMenuItem) {
-        guard let item = sender.representedObject as? SidebarItem,
-              let url = item.url else { return }
-        onItemSelect?(url)
-    }
-    
-    @objc private func openInNewTab(_ sender: NSMenuItem) {
-        guard let item = sender.representedObject as? SidebarItem,
-              let url = item.url,
-              url.isFileURL else { return }
-        // TODO: Implement open in new tab
-        onItemSelect?(url)
-    }
-    
-    @objc private func removeShortcut(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
-        settings.removeSidebarShortcut(url)
-        onRemoveFavorite?(url)
-        loadItems()
-    }
-    
-    @objc private func revealInFinder(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([url])
-    }
-}
-

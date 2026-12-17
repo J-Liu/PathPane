@@ -519,22 +519,8 @@ class IconGridViewController: NSViewController {
     }
     
     private func setFinderTag(url: URL, tagName: String) {
-        // Use Process to call xattr for setting tags
-        // This is a simple implementation - for production, use the extended attributes API
-        let labelIndex = FileTag.labelNumber(for: tagName)
-        
-        // Set the Finder label using xattr
-        // The com.apple.FinderInfo extended attribute contains label information
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
-        
-        // Build the plist data for tags
-        // For simplicity, we just use the label number approach
-        _ = ["-w", "com.apple.FinderInfo", String(repeating: "\0", count: 8) + String(format: "%02X", labelIndex) + String(repeating: "\0", count: 24), url.path]
-        
-        // Alternative: Use mdls/mdimport for tags
-        // For now, just print the tag
-        print("Setting tag '\(tagName)' (label \(labelIndex)) for \(url.path)")
+        // Use TagManager to apply the tag
+        _ = TagManager.shared.applyTag(tagName, to: url)
     }
 
     @objc private func createNewFolder() {

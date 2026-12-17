@@ -28,6 +28,40 @@ class TagManager {
     
     // MARK: - Finding Tagged Files
     
+    /// Synchronous method to get files with a specific tag
+    func filesWithTag(_ tagName: String) -> [URL] {
+        guard let labelInfo = Self.labelColors.first(where: { $0.name == tagName }) else {
+            return []
+        }
+        
+        let homeURL = FileManager.default.homeDirectoryForCurrentUser
+        var results: [URL] = []
+        
+        let labelQuery = "kMDItemFSLabel == \(labelInfo.labelIndex)"
+        
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
+        process.arguments = ["-onlyin", homeURL.path, labelQuery]
+        
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        
+        do {
+            try process.run()
+            process.waitUntilExit()
+            
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            if let output = String(data: data, encoding: .utf8) {
+                let paths = output.components(separatedBy: "\n").filter { !$0.isEmpty }
+                results = paths.map { URL(fileURLWithPath: $0) }
+            }
+        } catch {
+            print("Error finding tagged files: \(error)")
+        }
+        
+        return results
+    }
+    
     /// Find all files with a specific tag in the home directory
     func findFilesWithTag(_ tagName: String) async -> [URL] {
         guard let labelInfo = Self.labelColors.first(where: { $0.name == tagName }) else {

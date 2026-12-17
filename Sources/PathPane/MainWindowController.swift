@@ -123,6 +123,12 @@ class MainWindowController: NSWindowController {
         sidebar.onItemSelect = { [weak self] url in
             self?.navigateToURL(url)
         }
+        sidebar.onRecentsSelect = { [weak self] in
+            self?.showRecents()
+        }
+        sidebar.onTagSelect = { [weak self] tag in
+            self?.showTag(tag)
+        }
         self.sidebarView = sidebar
 
         // Set sidebar width constraint
@@ -963,19 +969,6 @@ class MainWindowController: NSWindowController {
     private func setupNotificationObservers() {
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(handleShowRecents),
-            name: .sidebarShowRecents,
-            object: nil
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleShowTag(_:)),
-            name: .sidebarShowTag,
-            object: nil
-        )
-
-        NotificationCenter.default.addObserver(
-            self,
             selector: #selector(handleToggleSidebar),
             name: .toggleSidebar,
             object: nil
@@ -985,31 +978,36 @@ class MainWindowController: NSWindowController {
     @objc private func handleToggleSidebar() {
         toggleSidebar(nil)
     }
-    
-    @objc private func handleShowRecents() {
-        // Navigate to recents - use a special recents URL
-        // For now, show a placeholder message
-        let alert = NSAlert()
-        alert.messageText = "Recents"
-        alert.informativeText = "Recent files view is coming soon."
-        alert.alertStyle = .informational
-        alert.addButton(withTitle: "OK")
-        if let window = window {
-            alert.beginSheetModal(for: window)
+
+    private func showRecents() {
+        let recentFiles = RecentFilesManager.shared.getRecentFiles()
+        if recentFiles.isEmpty {
+            let alert = NSAlert()
+            alert.messageText = "Recents"
+            alert.informativeText = "No recent files."
+            alert.alertStyle = .informational
+            alert.addButton(withTitle: "OK")
+            if let window = window {
+                alert.beginSheetModal(for: window)
+            }
+        } else {
+            NotificationCenter.default.post(name: .showRecents, object: nil, userInfo: ["files": recentFiles])
         }
     }
-    
-    @objc private func handleShowTag(_ notification: Notification) {
-        guard let tagName = notification.userInfo?["tagName"] as? String else { return }
-        
-        // For now, show a placeholder message
-        let alert = NSAlert()
-        alert.messageText = "Tag: \(tagName)"
-        alert.informativeText = "Tag filtering is coming soon."
-        alert.alertStyle = .informational
-        alert.addButton(withTitle: "OK")
-        if let window = window {
-            alert.beginSheetModal(for: window)
+
+    private func showTag(_ tag: String) {
+        let taggedFiles = TagManager.shared.filesWithTag(tag)
+        if taggedFiles.isEmpty {
+            let alert = NSAlert()
+            alert.messageText = "Tag: \(tag)"
+            alert.informativeText = "No files with this tag."
+            alert.alertStyle = .informational
+            alert.addButton(withTitle: "OK")
+            if let window = window {
+                alert.beginSheetModal(for: window)
+            }
+        } else {
+            NotificationCenter.default.post(name: .showTagFiles, object: nil, userInfo: ["files": taggedFiles, "tag": tag])
         }
     }
 
