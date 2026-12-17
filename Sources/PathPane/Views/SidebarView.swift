@@ -92,6 +92,7 @@ class SidebarView: NSView {
         stackView.alignment = .leading
         stackView.spacing = 0
         stackView.translatesAutoresizingMaskIntoConstraints = false
+        stackView.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 0)
 
         scrollView.documentView = stackView
         addSubview(scrollView)
@@ -162,42 +163,12 @@ class SidebarView: NSView {
         let locationsLabel = createSectionLabel(title: "Locations")
         stackView.addArrangedSubview(locationsLabel)
 
-        // iCloud Drive
-        let iCloudURL = homeURL.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
-        if FileManager.default.fileExists(atPath: iCloudURL.path) {
-            let row = createRow(title: "iCloud Drive", symbol: "icloud", isTag: false, tagColor: nil) { [weak self] in
-                self?.handleItemSelect(url: iCloudURL)
-            }
-            stackView.addArrangedSubview(row)
-        }
-
-        // Home
-        let homeRow = createRow(title: homeURL.lastPathComponent, symbol: "house", isTag: false, tagColor: nil) { [weak self] in
-            self?.handleItemSelect(url: homeURL)
-        }
-        stackView.addArrangedSubview(homeRow)
-
-        // Macintosh HD
+        // Macintosh HD only
         let rootURL = URL(fileURLWithPath: "/")
         let rootRow = createRow(title: "Macintosh HD", symbol: "internaldrive", isTag: false, tagColor: nil) { [weak self] in
             self?.handleItemSelect(url: rootURL)
         }
         stackView.addArrangedSubview(rootRow)
-
-        // External drives
-        let volumeURLs = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [])
-        for volumeURL in volumeURLs ?? [] {
-            if volumeURL.path == "/" || volumeURL.path == homeURL.path { continue }
-
-            if let resourceValues = try? volumeURL.resourceValues(forKeys: [.volumeIsRemovableKey, .volumeIsEjectableKey]),
-               resourceValues.volumeIsRemovable == true || resourceValues.volumeIsEjectable == true {
-                let volumeName = volumeURL.lastPathComponent
-                let row = createRow(title: volumeName, symbol: "externaldrive", isTag: false, tagColor: nil) { [weak self] in
-                    self?.handleItemSelect(url: volumeURL)
-                }
-                stackView.addArrangedSubview(row)
-            }
-        }
 
         addSpacing(4)
 
@@ -238,6 +209,9 @@ class SidebarView: NSView {
         row.onSelectionChange = { [weak self, weak row] in
             self?.updateSelection(row)
         }
+        // Set width to match stack view
+        row.translatesAutoresizingMaskIntoConstraints = false
+        row.widthAnchor.constraint(equalTo: stackView.widthAnchor).isActive = true
         return row
     }
 
@@ -303,7 +277,7 @@ class SidebarRowView: NSView {
         self.iconView = iconView
 
         let titleLabel = NSTextField(labelWithString: "")
-        titleLabel.font = .systemFont(ofSize: 12)
+        titleLabel.font = .systemFont(ofSize: 13)
         titleLabel.textColor = .labelColor
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.isBezeled = false
@@ -313,12 +287,12 @@ class SidebarRowView: NSView {
         self.titleLabel = titleLabel
 
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 24),
+            heightAnchor.constraint(equalToConstant: 26),
 
             iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 16),
-            iconView.heightAnchor.constraint(equalToConstant: 16),
+            iconView.widthAnchor.constraint(equalToConstant: 18),
+            iconView.heightAnchor.constraint(equalToConstant: 18),
 
             titleLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 6),
             titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
@@ -329,7 +303,7 @@ class SidebarRowView: NSView {
     func configure(title: String, symbol: String, isTag: Bool, tagColor: NSColor?) {
         titleLabel.stringValue = title
 
-        let pointSize: CGFloat = isTag ? 10 : 16
+        let pointSize: CGFloat = isTag ? 10 : 18
         let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
 
         if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: title) {
@@ -337,12 +311,6 @@ class SidebarRowView: NSView {
             if let color = tagColor {
                 iconView.contentTintColor = color
             }
-        }
-
-        // Update icon size constraint for tags
-        if isTag {
-            iconView.widthAnchor.constraint(equalToConstant: 10).isActive = true
-            iconView.heightAnchor.constraint(equalToConstant: 10).isActive = true
         }
     }
 
