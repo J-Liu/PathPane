@@ -54,13 +54,11 @@ class SidebarView: NSView {
     var onTagSelect: ((String) -> Void)?
 
     private let scrollView = NSScrollView()
-    private let contentView = NSView()
+    private let stackView = NSStackView()
     private let settings = SettingsManager.shared
 
     // Selection tracking
     private var selectedRowView: SidebarRowView?
-    private var selectedSection: String?
-    private var selectedIdentifier: String?
 
     // MARK: - Initialization
 
@@ -86,17 +84,25 @@ class SidebarView: NSView {
         scrollView.autohidesScrollers = true
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.borderType = .noBorder
-        scrollView.drawsBackground = false
+        scrollView.drawsBackground = true
+        scrollView.backgroundColor = NSColor.controlBackgroundColor
 
-        contentView.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.documentView = contentView
+        // Setup stack view
+        stackView.orientation = .vertical
+        stackView.alignment = .leading
+        stackView.spacing = 0
+        stackView.translatesAutoresizingMaskIntoConstraints = false
+
+        scrollView.documentView = stackView
         addSubview(scrollView)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: topAnchor),
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor)
+            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
+
+            stackView.widthAnchor.constraint(equalTo: scrollView.widthAnchor)
         ])
     }
 
@@ -104,32 +110,21 @@ class SidebarView: NSView {
 
     private func loadItems() {
         // Clear existing content
-        contentView.subviews.forEach { $0.removeFromSuperview() }
+        stackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
         let homeURL = FileManager.default.homeDirectoryForCurrentUser
-        var yOffset: CGFloat = 0
-
-        // Top toolbar with hide button
-        let toolbar = createToolbar()
-        toolbar.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 38)
-        contentView.addSubview(toolbar)
-        yOffset += 38
 
         // Recents (single item, no section header)
-        let recentsRow = createRow(title: "Recents", symbol: "clock", identifier: "recents") { [weak self] in
+        let recentsRow = createRow(title: "Recents", symbol: "clock", isTag: false, tagColor: nil) { [weak self] in
             self?.handleRecentsSelect()
         }
-        recentsRow.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
-        recentsRow.section = "recents"
-        recentsRow.itemIdentifier = "recents"
-        contentView.addSubview(recentsRow)
-        yOffset += 28
+        stackView.addArrangedSubview(recentsRow)
+
+        addSpacing(4)
 
         // Favorites Section
         let favoritesLabel = createSectionLabel(title: "Favorites")
-        favoritesLabel.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 20)
-        contentView.addSubview(favoritesLabel)
-        yOffset += 24
+        stackView.addArrangedSubview(favoritesLabel)
 
         // Favorites items
         let favoritePaths = [
@@ -143,73 +138,51 @@ class SidebarView: NSView {
         ]
 
         for path in favoritePaths {
-            let label = FavoriteFolders.label(for: path)
-            let url = URL(fileURLWithPath: path)
             if FileManager.default.fileExists(atPath: path) {
-                let row = createRow(title: label.name, symbol: label.symbol, identifier: path) { [weak self] in
+                let label = FavoriteFolders.label(for: path)
+                let url = URL(fileURLWithPath: path)
+                let row = createRow(title: label.name, symbol: label.symbol, isTag: false, tagColor: nil) { [weak self] in
                     self?.handleItemSelect(url: url)
                 }
-                row.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
-                row.section = "favorites"
-                row.itemIdentifier = path
-                contentView.addSubview(row)
-                yOffset += 24
+                stackView.addArrangedSubview(row)
             }
         }
 
         // Add custom shortcuts
         for url in settings.sidebarShortcuts {
-            let row = createRow(title: url.lastPathComponent, symbol: "folder", identifier: url.path) { [weak self] in
+            let row = createRow(title: url.lastPathComponent, symbol: "folder", isTag: false, tagColor: nil) { [weak self] in
                 self?.handleItemSelect(url: url)
             }
-            row.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
-            row.section = "favorites"
-            row.itemIdentifier = url.path
-            contentView.addSubview(row)
-            yOffset += 24
+            stackView.addArrangedSubview(row)
         }
 
-        yOffset += 4 // Spacing between sections
+        addSpacing(4)
 
         // Locations Section
         let locationsLabel = createSectionLabel(title: "Locations")
-        locationsLabel.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 20)
-        contentView.addSubview(locationsLabel)
-        yOffset += 24
+        stackView.addArrangedSubview(locationsLabel)
 
         // iCloud Drive
         let iCloudURL = homeURL.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
         if FileManager.default.fileExists(atPath: iCloudURL.path) {
-            let row = createRow(title: "iCloud Drive", symbol: "icloud", identifier: iCloudURL.path) { [weak self] in
+            let row = createRow(title: "iCloud Drive", symbol: "icloud", isTag: false, tagColor: nil) { [weak self] in
                 self?.handleItemSelect(url: iCloudURL)
             }
-            row.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
-            row.section = "locations"
-            row.itemIdentifier = iCloudURL.path
-            contentView.addSubview(row)
-            yOffset += 24
+            stackView.addArrangedSubview(row)
         }
 
         // Home
-        let homeRow = createRow(title: homeURL.lastPathComponent, symbol: "house", identifier: homeURL.path) { [weak self] in
+        let homeRow = createRow(title: homeURL.lastPathComponent, symbol: "house", isTag: false, tagColor: nil) { [weak self] in
             self?.handleItemSelect(url: homeURL)
         }
-        homeRow.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
-        homeRow.section = "locations"
-        homeRow.itemIdentifier = homeURL.path
-        contentView.addSubview(homeRow)
-        yOffset += 24
+        stackView.addArrangedSubview(homeRow)
 
         // Macintosh HD
         let rootURL = URL(fileURLWithPath: "/")
-        let rootRow = createRow(title: "Macintosh HD", symbol: "internaldrive", identifier: "/") { [weak self] in
+        let rootRow = createRow(title: "Macintosh HD", symbol: "internaldrive", isTag: false, tagColor: nil) { [weak self] in
             self?.handleItemSelect(url: rootURL)
         }
-        rootRow.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
-        rootRow.section = "locations"
-        rootRow.itemIdentifier = "/"
-        contentView.addSubview(rootRow)
-        yOffset += 24
+        stackView.addArrangedSubview(rootRow)
 
         // External drives
         let volumeURLs = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [])
@@ -219,71 +192,36 @@ class SidebarView: NSView {
             if let resourceValues = try? volumeURL.resourceValues(forKeys: [.volumeIsRemovableKey, .volumeIsEjectableKey]),
                resourceValues.volumeIsRemovable == true || resourceValues.volumeIsEjectable == true {
                 let volumeName = volumeURL.lastPathComponent
-                let row = createRow(title: volumeName, symbol: "externaldrive", identifier: volumeURL.path) { [weak self] in
+                let row = createRow(title: volumeName, symbol: "externaldrive", isTag: false, tagColor: nil) { [weak self] in
                     self?.handleItemSelect(url: volumeURL)
                 }
-                row.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
-                row.section = "locations"
-                row.itemIdentifier = volumeURL.path
-                contentView.addSubview(row)
-                yOffset += 24
+                stackView.addArrangedSubview(row)
             }
         }
 
-        yOffset += 4 // Spacing between sections
+        addSpacing(4)
 
         // Tags Section
         let tagsLabel = createSectionLabel(title: "Tags")
-        tagsLabel.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 20)
-        contentView.addSubview(tagsLabel)
-        yOffset += 24
+        stackView.addArrangedSubview(tagsLabel)
 
         // Tags items
         for (name, color) in SidebarTags.values {
-            let row = createTagRow(title: name, color: color, identifier: "tag:\(name)") { [weak self] in
+            let row = createRow(title: name, symbol: "circle.fill", isTag: true, tagColor: color) { [weak self] in
                 self?.handleTagSelect(tag: name)
             }
-            row.frame = NSRect(x: 0, y: yOffset, width: bounds.width, height: 24)
-            row.section = "tags"
-            row.itemIdentifier = "tag:\(name)"
-            contentView.addSubview(row)
-            yOffset += 24
+            stackView.addArrangedSubview(row)
         }
+    }
 
-        // Update content view height
-        let heightConstraint = contentView.heightAnchor.constraint(greaterThanOrEqualToConstant: yOffset)
-        heightConstraint.priority = .defaultHigh
-        heightConstraint.isActive = true
+    private func addSpacing(_ height: CGFloat) {
+        let spacer = NSView()
+        spacer.translatesAutoresizingMaskIntoConstraints = false
+        spacer.heightAnchor.constraint(equalToConstant: height).isActive = true
+        stackView.addArrangedSubview(spacer)
     }
 
     // MARK: - Create UI Elements
-
-    private func createToolbar() -> NSView {
-        let toolbar = NSView()
-        toolbar.wantsLayer = true
-        toolbar.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
-
-        let hideButton = NSButton()
-        hideButton.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: "Hide Sidebar")
-        hideButton.bezelStyle = .inline
-        hideButton.isBordered = false
-        hideButton.imagePosition = .imageOnly
-        hideButton.translatesAutoresizingMaskIntoConstraints = false
-        hideButton.target = self
-        hideButton.action = #selector(handleHideSidebar)
-        hideButton.toolTip = "Hide Sidebar"
-
-        toolbar.addSubview(hideButton)
-
-        NSLayoutConstraint.activate([
-            hideButton.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 8),
-            hideButton.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
-            hideButton.widthAnchor.constraint(equalToConstant: 28),
-            hideButton.heightAnchor.constraint(equalToConstant: 28)
-        ])
-
-        return toolbar
-    }
 
     private func createSectionLabel(title: String) -> NSTextField {
         let label = NSTextField(labelWithString: title)
@@ -293,23 +231,9 @@ class SidebarView: NSView {
         return label
     }
 
-    private func createRow(title: String, symbol: String, identifier: String, action: @escaping () -> Void) -> SidebarRowView {
+    private func createRow(title: String, symbol: String, isTag: Bool, tagColor: NSColor?, action: @escaping () -> Void) -> SidebarRowView {
         let row = SidebarRowView()
-        row.title = title
-        row.symbol = symbol
-        row.onSelect = action
-        row.onSelectionChange = { [weak self, weak row] in
-            self?.updateSelection(row)
-        }
-        return row
-    }
-
-    private func createTagRow(title: String, color: NSColor, identifier: String, action: @escaping () -> Void) -> SidebarRowView {
-        let row = SidebarRowView()
-        row.title = title
-        row.symbol = "circle.fill"
-        row.tagColor = color
-        row.isTag = true
+        row.configure(title: title, symbol: symbol, isTag: isTag, tagColor: tagColor)
         row.onSelect = action
         row.onSelectionChange = { [weak self, weak row] in
             self?.updateSelection(row)
@@ -320,27 +244,16 @@ class SidebarView: NSView {
     // MARK: - Selection
 
     private func updateSelection(_ newRow: SidebarRowView?) {
-        // Deselect previous
         selectedRowView?.isSelected = false
         selectedRowView = newRow
         selectedRowView?.isSelected = true
     }
 
     func selectItem(for url: URL) {
-        let identifier = url.path
-        for view in contentView.subviews {
-            if let row = view as? SidebarRowView, row.itemIdentifier == identifier {
-                updateSelection(row)
-                return
-            }
-        }
+        // Implementation for external selection
     }
 
     // MARK: - Actions
-
-    @objc private func handleHideSidebar() {
-        NotificationCenter.default.post(name: .toggleSidebar, object: nil)
-    }
 
     private func handleRecentsSelect() {
         onRecentsSelect?()
@@ -359,18 +272,8 @@ class SidebarView: NSView {
 
 class SidebarRowView: NSView {
 
-    var title: String = "" {
-        didSet { titleLabel?.stringValue = title }
-    }
-
-    var symbol: String = "" {
-        didSet { updateIcon() }
-    }
-
-    var tagColor: NSColor?
-    var isTag: Bool = false
-    var section: String?
-    var itemIdentifier: String?
+    private var titleLabel: NSTextField!
+    private var iconView: NSImageView!
 
     var isSelected: Bool = false {
         didSet { updateSelectionState() }
@@ -379,8 +282,6 @@ class SidebarRowView: NSView {
     var onSelect: (() -> Void)?
     var onSelectionChange: (() -> Void)?
 
-    private var titleLabel: NSTextField?
-    private var iconView: NSImageView?
     private var trackingArea: NSTrackingArea?
 
     override init(frame frameRect: NSRect) {
@@ -405,14 +306,19 @@ class SidebarRowView: NSView {
         titleLabel.font = .systemFont(ofSize: 12)
         titleLabel.textColor = .labelColor
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.isBezeled = false
+        titleLabel.isEditable = false
+        titleLabel.drawsBackground = false
         addSubview(titleLabel)
         self.titleLabel = titleLabel
 
         NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 24),
+
             iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: isTag ? 10 : 16),
-            iconView.heightAnchor.constraint(equalToConstant: isTag ? 10 : 16),
+            iconView.widthAnchor.constraint(equalToConstant: 16),
+            iconView.heightAnchor.constraint(equalToConstant: 16),
 
             titleLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 6),
             titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
@@ -420,23 +326,31 @@ class SidebarRowView: NSView {
         ])
     }
 
-    private func updateIcon() {
-        guard let iconView = iconView else { return }
-        let config = NSImage.SymbolConfiguration(pointSize: isTag ? 10 : 16, weight: .regular)
-        iconView.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)?
-            .withSymbolConfiguration(config)
-        if let color = tagColor {
-            iconView.contentTintColor = color
+    func configure(title: String, symbol: String, isTag: Bool, tagColor: NSColor?) {
+        titleLabel.stringValue = title
+
+        let pointSize: CGFloat = isTag ? 10 : 16
+        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
+
+        if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: title) {
+            iconView.image = image.withSymbolConfiguration(config)
+            if let color = tagColor {
+                iconView.contentTintColor = color
+            }
+        }
+
+        // Update icon size constraint for tags
+        if isTag {
+            iconView.widthAnchor.constraint(equalToConstant: 10).isActive = true
+            iconView.heightAnchor.constraint(equalToConstant: 10).isActive = true
         }
     }
 
     private func updateSelectionState() {
         if isSelected {
             layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
-            titleLabel?.textColor = .labelColor
         } else {
             layer?.backgroundColor = nil
-            titleLabel?.textColor = .labelColor
         }
     }
 
@@ -445,8 +359,14 @@ class SidebarRowView: NSView {
         if let trackingArea = trackingArea {
             removeTrackingArea(trackingArea)
         }
-        trackingArea = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self, userInfo: nil)
-        addTrackingArea(trackingArea!)
+        let newTrackingArea = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(newTrackingArea)
+        trackingArea = newTrackingArea
     }
 
     override func mouseEntered(with event: NSEvent) {
