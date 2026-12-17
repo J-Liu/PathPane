@@ -788,6 +788,14 @@ class IconGridItem: NSCollectionViewItem {
         imageView.translatesAutoresizingMaskIntoConstraints = false
         return imageView
     }()
+    
+    // Container for icon to center it
+    private lazy var iconContainer: NSView = {
+        let view = NSView()
+        view.wantsLayer = true
+        view.translatesAutoresizingMaskIntoConstraints = false
+        return view
+    }()
 
     private lazy var nameLabel: NSTextField = {
         let label = NSTextField(labelWithString: "")
@@ -830,20 +838,28 @@ class IconGridItem: NSCollectionViewItem {
         let containerView = NSView()
         containerView.wantsLayer = true
 
-        containerView.addSubview(iconView)
+        // Add icon container first
+        containerView.addSubview(iconContainer)
+        iconContainer.addSubview(iconView)
         containerView.addSubview(nameLabel)
         containerView.addSubview(editField)
         
-        iconWidthConstraint = iconView.widthAnchor.constraint(equalToConstant: 64)
-        iconHeightConstraint = iconView.heightAnchor.constraint(equalToConstant: 64)
-
+        // Icon container fills top area
+        iconContainerHeightConstraint = iconContainer.heightAnchor.constraint(equalToConstant: 64)
+        
         NSLayoutConstraint.activate([
-            iconView.topAnchor.constraint(equalTo: containerView.topAnchor),
-            iconView.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
-            iconWidthConstraint!,
-            iconHeightConstraint!,
+            iconContainer.topAnchor.constraint(equalTo: containerView.topAnchor),
+            iconContainer.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            iconContainer.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            iconContainerHeightConstraint!,
+            
+            // Icon centered in container with max size
+            iconView.centerXAnchor.constraint(equalTo: iconContainer.centerXAnchor),
+            iconView.centerYAnchor.constraint(equalTo: iconContainer.centerYAnchor),
+            iconView.widthAnchor.constraint(lessThanOrEqualToConstant: 64),
+            iconView.heightAnchor.constraint(lessThanOrEqualToConstant: 64),
 
-            nameLabel.topAnchor.constraint(equalTo: iconView.bottomAnchor, constant: 4),
+            nameLabel.topAnchor.constraint(equalTo: iconContainer.bottomAnchor, constant: 4),
             nameLabel.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 4),
             nameLabel.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -4),
             nameLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 28),
@@ -950,7 +966,7 @@ class IconGridItem: NSCollectionViewItem {
         thumbnailTask?.cancel()
         thumbnailTask = nil
 
-        let size = Int(iconWidthConstraint?.constant ?? 64)
+        let size = Int(iconContainerHeightConstraint?.constant ?? 64)
         
         // Check cache first
         if let cached = ThumbnailCache.shared.image(for: item.url, size: size) {
@@ -980,13 +996,22 @@ class IconGridItem: NSCollectionViewItem {
                 fileAt: item.url,
                 size: CGSize(width: pixels, height: pixels),
                 scale: 1,
-                representationTypes: .thumbnail
+                representationTypes: [.thumbnail, .lowQualityThumbnail]
             )
             
             let thumbnail = await withCheckedContinuation { (continuation: CheckedContinuation<NSImage?, Never>) in
                 QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, error in
                     if let representation = representation {
-                        let image = NSImage(cgImage: representation.cgImage, size: NSSize(width: size, height: size))
+                        // Keep aspect ratio
+                        let cgImage = representation.cgImage
+                        let aspectRatio = CGFloat(cgImage.width) / CGFloat(cgImage.height)
+                        let imageSize: NSSize
+                        if aspectRatio >= 1 {
+                            imageSize = NSSize(width: CGFloat(size), height: CGFloat(size) / aspectRatio)
+                        } else {
+                            imageSize = NSSize(width: CGFloat(size) * aspectRatio, height: CGFloat(size))
+                        }
+                        let image = NSImage(cgImage: cgImage, size: imageSize)
                         continuation.resume(returning: image)
                     } else {
                         continuation.resume(returning: nil)
@@ -1005,13 +1030,16 @@ class IconGridItem: NSCollectionViewItem {
     private var thumbnailTask: Task<Void, Never>?
     
     func updateIconSize(_ size: Double) {
-        iconView.image?.size = NSSize(width: size, height: size)
-        iconWidthConstraint?.constant = size
-        iconHeightConstraint?.constant = size
+        iconContainerHeightConstraint?.constant = size
+        // Update max constraints for icon
+        for constraint in iconView.constraints {
+            if constraint.firstAttribute == .width || constraint.firstAttribute == .height {
+                constraint.constant = size
+            }
+        }
     }
     
-    private var iconWidthConstraint: NSLayoutConstraint?
-    private var iconHeightConstraint: NSLayoutConstraint?
+    private var iconContainerHeightConstraint: NSLayoutConstraint?
 
     func startEditing() {
         guard let url = currentURL else { return }
