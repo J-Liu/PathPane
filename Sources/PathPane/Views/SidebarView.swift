@@ -92,7 +92,6 @@ class SidebarView: NSView {
         stackView.alignment = .leading
         stackView.spacing = 0
         stackView.translatesAutoresizingMaskIntoConstraints = false
-        stackView.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 0)
 
         scrollView.documentView = stackView
         addSubview(scrollView)
@@ -209,9 +208,6 @@ class SidebarView: NSView {
         row.onSelectionChange = { [weak self, weak row] in
             self?.updateSelection(row)
         }
-        // Set width to match stack view
-        row.translatesAutoresizingMaskIntoConstraints = false
-        row.widthAnchor.constraint(equalTo: stackView.widthAnchor).isActive = true
         return row
     }
 
@@ -248,6 +244,7 @@ class SidebarRowView: NSView {
 
     private var titleLabel: NSTextField!
     private var iconView: NSImageView!
+    private var widthConstraint: NSLayoutConstraint?
 
     var isSelected: Bool = false {
         didSet { updateSelectionState() }
@@ -267,8 +264,19 @@ class SidebarRowView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        // Set width to match superview when added to stack view
+        if let superview = superview {
+            widthConstraint?.isActive = false
+            widthConstraint = widthAnchor.constraint(equalTo: superview.widthAnchor)
+            widthConstraint?.isActive = true
+        }
+    }
+
     private func setupView() {
         wantsLayer = true
+        translatesAutoresizingMaskIntoConstraints = false
 
         let iconView = NSImageView()
         iconView.translatesAutoresizingMaskIntoConstraints = false
