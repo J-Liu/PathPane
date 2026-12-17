@@ -494,13 +494,36 @@ class MainWindowController: NSWindowController {
         item.toolTip = "Actions"
 
         let button = NSButton()
-        button.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "Actions")
+        // Use ellipsis with chevron down
+        let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
+        let ellipsis = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config)
+        let chevron = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config)
+        if let ellipsis = ellipsis, let chevron = chevron {
+            let combined = NSImage(size: NSSize(width: 28, height: 16))
+            combined.lockFocus()
+            ellipsis.draw(in: NSRect(x: 0, y: 0, width: 16, height: 16))
+            chevron.draw(in: NSRect(x: 16, y: 2, width: 12, height: 12))
+            combined.unlockFocus()
+            button.image = combined
+        } else {
+            button.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: "Actions")
+        }
         button.bezelStyle = .inline
         button.isBordered = false
         button.imagePosition = .imageOnly
+        button.target = self
+        button.action = #selector(showActionsMenu(_:))
 
+        button.frame = NSRect(x: 0, y: 0, width: 44, height: 28)
+
+        item.view = button
+        return item
+    }
+
+    @objc private func showActionsMenu(_ sender: NSButton) {
         let menu = NSMenu()
-        menu.delegate = self
 
         let openItem = NSMenuItem(title: "Open", action: #selector(openSelected(_:)), keyEquivalent: "")
         openItem.target = self
@@ -532,27 +555,23 @@ class MainWindowController: NSWindowController {
         trashItem.target = self
         menu.addItem(trashItem)
 
-        button.menu = menu
-        button.frame = NSRect(x: 0, y: 0, width: 28, height: 28)
-
-        item.view = button
-        return item
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
     }
-    
+
     private func createSearchToolbarItem() -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("search"))
         item.label = "Search"
         item.paletteLabel = "Search"
         item.toolTip = "Search"
-        
+
         let searchField = NSSearchField()
         searchField.placeholderString = "Search"
         searchField.target = self
         searchField.action = #selector(performSearch(_:))
         searchField.bezelStyle = .roundedBezel
         searchField.isBezeled = true
-        searchField.frame = NSRect(x: 0, y: 0, width: 150, height: 24)
-        
+        searchField.frame = NSRect(x: 0, y: 0, width: 100, height: 24)
+
         self.searchField = searchField
         item.view = searchField
         return item
