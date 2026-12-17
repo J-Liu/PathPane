@@ -23,6 +23,10 @@ class ColumnViewController: NSViewController {
     private var columns: [ColumnData] = []
     private var lastNavigation: URL?
     
+    // Hold references to data sources and delegates
+    private var columnDataSources: [UUID: ColumnDataSource] = [:]
+    private var columnDelegates: [UUID: ColumnDelegate] = [:]
+    
     var selectedItems: [FileItem] {
         var items: [FileItem] = []
         for column in columns {
@@ -83,35 +87,19 @@ class ColumnViewController: NSViewController {
             columnsContainer.heightAnchor.constraint(equalTo: containerView.heightAnchor)
         ])
         
-        // Observe directory changes
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(directoryDidChange),
-            name: .directoryDidChange,
-            object: nil
-        )
-        
-        // Initialize first column
-        loadColumn(for: directoryState.currentURL)
+        // Initialize first column with current directory items
+        let initialColumn = ColumnData(url: directoryState.currentURL, items: directoryState.filteredItems)
+        columns = [initialColumn]
+        rebuildColumnsUI()
     }
     
     // MARK: - Column Management
     
-    private func loadColumn(for url: URL) {
-        let column = ColumnData(url: url)
-        columns = [column]
-        rebuildColumnsUI()
-        
-        directoryState.load(url: url) { [weak self] result in
-            DispatchQueue.main.async {
-                self?.updateColumnData(for: url, items: self?.directoryState.filteredItems ?? [])
-            }
+    func reloadData() {
+        // Update first column with current items
+        if !columns.isEmpty {
+            columns[0].items = directoryState.filteredItems
         }
-    }
-    
-    private func updateColumnData(for url: URL, items: [FileItem]) {
-        guard let index = columns.firstIndex(where: { $0.url == url }) else { return }
-        columns[index].items = items
         rebuildColumnsUI()
     }
     
@@ -120,7 +108,6 @@ class ColumnViewController: NSViewController {
         columnsContainer.subviews.forEach { $0.removeFromSuperview() }
         
         var leadingAnchor = columnsContainer.leadingAnchor
-        var columnViews: [NSView] = []
         
         for (index, column) in columns.enumerated() {
             let columnView = createColumnView(for: column, index: index)
@@ -134,13 +121,13 @@ class ColumnViewController: NSViewController {
             ])
             
             leadingAnchor = columnView.trailingAnchor
-            columnViews.append(columnView)
             
-            // Add divider
+            // Add divider between columns
             if index < columns.count - 1 {
                 let divider = NSView()
                 divider.wantsLayer = true
                 divider.layer?.backgroundColor = NSColor.separatorColor.cgColor
+                divider.translatesAutoresizingMaskIntoConstraints = false
                 columnsContainer.addSubview(divider)
                 
                 NSLayoutConstraint.activate([
@@ -153,13 +140,6 @@ class ColumnViewController: NSViewController {
                 leadingAnchor = divider.trailingAnchor
             }
         }
-        
-        // Update container width constraint
-        let totalWidth = CGFloat(columns.count) * columnWidth + CGFloat(max(0, columns.count - 1))
-        columnsContainer.removeConstraints(columnsContainer.constraints.filter { $0.firstAttribute == .width })
-        NSLayoutConstraint.activate([
-            columnsContainer.widthAnchor.constraint(greaterThanOrEqualToConstant: totalWidth)
-        ])
         
         // Scroll to show last column
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
@@ -174,12 +154,12 @@ class ColumnViewController: NSViewController {
         containerView.translatesAutoresizingMaskIntoConstraints = false
         
         // Create scroll view for column content
-        let scrollView = NSScrollView()
-        scrollView.hasVerticalScroller = true
-        scrollView.hasHorizontalScroller = false
-        scrollView.autohidesScrollers = true
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        containerView.addSubview(scrollView)
+        let columnScrollView = NSScrollView()
+        columnScrollView.hasVerticalScroller = true
+        columnScrollView.hasHorizontalScroller = false
+        columnScrollView.autohidesScrollers = true
+        columnScrollView.translatesAutoresizingMaskIntoConstraints = false
+        containerView.addSubview(columnScrollView)
         
         // Create table view
         let tableView = NSTableView()
@@ -195,21 +175,33 @@ class ColumnViewController: NSViewController {
         tableColumn.title = ""
         tableView.addTableColumn(tableColumn)
         
-        tableView.dataSource = ColumnDataSource(items: column.items)
-        tableView.delegate = ColumnDelegate(
+        // Create and store data source and delegate
+        let dataSource = ColumnDataSource(items: column.items)
+        let delegate = ColumnDelegate(
             column: column,
             onSelect: { [weak self] item in
                 self?.handleItemSelection(item, in: index)
             }
         )
         
-        scrollView.documentView = tableView
+        // Store references to prevent deallocation
+        columnDataSources[column.id] = dataSource
+        columnDelegates[column.id] = delegate
+        
+        tableView.dataSource = dataSource
+        tableView.delegate = delegate
+        
+        // Set double-click action
+        tableView.target = self
+        tableView.doubleAction = #selector(handleDoubleClick(_:))
+        
+        columnScrollView.documentView = tableView
         
         NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: containerView.topAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor)
+            columnScrollView.topAnchor.constraint(equalTo: containerView.topAnchor),
+            columnScrollView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            columnScrollView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            columnScrollView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor)
         ])
         
         return containerView
@@ -225,19 +217,19 @@ class ColumnViewController: NSViewController {
         columns = Array(columns.prefix(columnIndex + 1))
         
         if item.isDirectory {
-            // Open new column for directory
-            let newColumn = ColumnData(url: item.url)
-            columns.append(newColumn)
-            rebuildColumnsUI()
-            
             // Load directory contents
             let subState = DirectoryState()
             subState.load(url: item.url) { [weak self] result in
                 DispatchQueue.main.async {
-                    if let index = self?.columns.firstIndex(where: { $0.url == item.url }) {
-                        self?.columns[index].items = subState.filteredItems
-                        self?.rebuildColumnsUI()
-                    }
+                    guard let self = self else { return }
+                    
+                    // Remove old columns after current
+                    self.columns = Array(self.columns.prefix(columnIndex + 1))
+                    
+                    // Add new column
+                    let newColumn = ColumnData(url: item.url, items: subState.filteredItems)
+                    self.columns.append(newColumn)
+                    self.rebuildColumnsUI()
                 }
             }
             
@@ -253,9 +245,30 @@ class ColumnViewController: NSViewController {
         )
     }
     
+    @objc private func handleDoubleClick(_ sender: NSTableView) {
+        let row = sender.clickedRow
+        guard row >= 0 else { return }
+        
+        // Find the column for this table view
+        for (columnId, dataSource) in columnDataSources {
+            if let item = dataSource.item(at: row) {
+                if item.isDirectory {
+                    // Find column index
+                    if let index = columns.firstIndex(where: { $0.id == columnId }) {
+                        handleItemSelection(item, in: index)
+                    }
+                } else {
+                    // Open file
+                    NSWorkspace.shared.open(item.url)
+                }
+                break
+            }
+        }
+    }
+    
     private func scrollToLastColumn() {
-        guard let lastColumn = columns.last else { return }
-        // Scroll to reveal the last column
+        guard !columns.isEmpty else { return }
+        
         let totalWidth = CGFloat(columns.count) * columnWidth
         let scrollViewWidth = scrollView.bounds.width
         
@@ -265,22 +278,7 @@ class ColumnViewController: NSViewController {
         }
     }
     
-    // MARK: - Notifications
-    
-    @objc private func directoryDidChange(_ notification: Notification) {
-        guard let url = notification.userInfo?["url"] as? URL else { return }
-        
-        if lastNavigation?.path != url.path {
-            lastNavigation = url
-            loadColumn(for: url)
-        }
-    }
-    
     // MARK: - Public Methods
-    
-    func reloadData() {
-        rebuildColumnsUI()
-    }
     
     func startRenamingSelected() {
         // TODO: Implement inline renaming
@@ -296,11 +294,12 @@ class ColumnViewController: NSViewController {
 
 // MARK: - Column Data Source
 
-private class ColumnDataSource: NSObject, NSTableViewDataSource {
+class ColumnDataSource: NSObject, NSTableViewDataSource {
     private var items: [FileItem]
     
     init(items: [FileItem]) {
         self.items = items
+        super.init()
     }
     
     func numberOfRows(in tableView: NSTableView) -> Int {
@@ -319,13 +318,14 @@ private class ColumnDataSource: NSObject, NSTableViewDataSource {
 
 // MARK: - Column Delegate
 
-private class ColumnDelegate: NSObject, NSTableViewDelegate {
+class ColumnDelegate: NSObject, NSTableViewDelegate {
     private let column: ColumnData
     private let onSelect: (FileItem) -> Void
     
     init(column: ColumnData, onSelect: @escaping (FileItem) -> Void) {
         self.column = column
         self.onSelect = onSelect
+        super.init()
     }
     
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -354,9 +354,10 @@ private class ColumnDelegate: NSObject, NSTableViewDelegate {
             cell?.textField = textField
             
             let chevron = NSImageView()
+            chevron.tag = 100
             chevron.translatesAutoresizingMaskIntoConstraints = false
             chevron.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
-            chevron.contentTintColor = .secondaryLabelColor
+            chevron.contentTintColor = .tertiaryLabelColor
             cell?.addSubview(chevron)
             
             NSLayoutConstraint.activate([
@@ -366,6 +367,7 @@ private class ColumnDelegate: NSObject, NSTableViewDelegate {
                 imageView.heightAnchor.constraint(equalToConstant: 16),
                 
                 textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 6),
+                textField.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -4),
                 textField.centerYAnchor.constraint(equalTo: cell!.centerYAnchor),
                 
                 chevron.trailingAnchor.constraint(equalTo: cell!.trailingAnchor, constant: -8),
@@ -401,10 +403,4 @@ private class ColumnDelegate: NSObject, NSTableViewDelegate {
         
         onSelect(item)
     }
-}
-
-// MARK: - Notification Extension
-
-extension Notification.Name {
-    static let directoryDidChange = Notification.Name("PathPane.directoryDidChange")
 }
