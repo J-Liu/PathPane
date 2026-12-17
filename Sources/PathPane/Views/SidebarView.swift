@@ -55,13 +55,17 @@ struct SidebarItem {
     let symbol: String
     let tagColor: NSColor?
     let action: (() -> Void)?
+    let canEject: Bool
+    let ejectAction: (() -> Void)?
 
-    init(type: SidebarItemType, title: String, symbol: String = "", tagColor: NSColor? = nil, action: (() -> Void)? = nil) {
+    init(type: SidebarItemType, title: String, symbol: String = "", tagColor: NSColor? = nil, action: (() -> Void)? = nil, canEject: Bool = false, ejectAction: (() -> Void)? = nil) {
         self.type = type
         self.title = title
         self.symbol = symbol
         self.tagColor = tagColor
         self.action = action
+        self.canEject = canEject
+        self.ejectAction = ejectAction
     }
 }
 
@@ -164,6 +168,14 @@ class SidebarView: NSView {
     @objc private func volumeDidChange(_ notification: Notification) {
         loadItems()
     }
+    
+    @objc private func handleEjectClick(_ sender: NSButton) {
+        // Find the row for this button
+        let location = sender.convert(sender.bounds.origin, to: tableView)
+        let row = tableView.row(at: location)
+        guard row >= 0 && row < items.count else { return }
+        items[row].ejectAction?()
+    }
 
     func cleanupEventMonitor() {
         if let monitor = eventMonitor {
@@ -246,23 +258,41 @@ class SidebarView: NSView {
         }))
         itemURLs.append(rootURL)
         
-        // Mounted volumes from /Volumes/ (DMGs, external drives, etc.)
-        let volumesURL = URL(fileURLWithPath: "/Volumes")
-        if let volumeContents = try? FileManager.default.contentsOfDirectory(at: volumesURL, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) {
-            for volumeURL in volumeContents {
-                let volumeName = volumeURL.lastPathComponent
-                // Skip Macintosh HD (symlink to root)
-                if volumeName == "Macintosh HD" { continue }
-                
-                // Check if it's a directory (mount point)
-                var isDir: ObjCBool = false
-                if FileManager.default.fileExists(atPath: volumeURL.path, isDirectory: &isDir), isDir.boolValue {
-                    items.append(SidebarItem(type: .item, title: volumeName, symbol: "externaldrive", action: { [weak self] in
-                        self?.onItemSelect?(volumeURL)
-                    }))
-                    itemURLs.append(volumeURL)
+        // Mounted volumes (DMGs, external drives, etc.)
+        let volumeKeys: Set<URLResourceKey> = [
+            .volumeIsEjectableKey, .volumeIsRemovableKey, .volumeIsInternalKey
+        ]
+        let mountedURLs = FileManager.default.mountedVolumeURLs(
+            includingResourceValuesForKeys: Array(volumeKeys),
+            options: [.skipHiddenVolumes]
+        ) ?? []
+        
+        for volumeURL in mountedURLs {
+            let path = volumeURL.path
+            // Skip root and system volumes
+            guard path != "/" else { continue }
+            guard !path.hasPrefix("/System/Volumes/") else { continue }
+            
+            // Check if ejectable
+            let values = try? volumeURL.resourceValues(forKeys: volumeKeys)
+            let canEject = values?.volumeIsEjectable == true
+                || values?.volumeIsRemovable == true
+                || values?.volumeIsInternal == false
+            
+            let volumeName = volumeURL.lastPathComponent
+            items.append(SidebarItem(
+                type: .item,
+                title: volumeName,
+                symbol: "externaldrive",
+                action: { [weak self] in
+                    self?.onItemSelect?(volumeURL)
+                },
+                canEject: canEject,
+                ejectAction: { [weak self] in
+                    NSWorkspace.shared.unmountAndEjectDevice(at: volumeURL)
                 }
-            }
+            ))
+            itemURLs.append(volumeURL)
         }
 
         // Tags Section
@@ -372,7 +402,7 @@ extension SidebarView: NSTableViewDelegate {
                 imageView.heightAnchor.constraint(equalToConstant: 18),
 
                 textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 6),
-                textField.trailingAnchor.constraint(equalTo: cell!.trailingAnchor, constant: -8),
+                textField.trailingAnchor.constraint(lessThanOrEqualTo: cell!.trailingAnchor, constant: -8),
                 textField.centerYAnchor.constraint(equalTo: cell!.centerYAnchor)
             ])
         }
@@ -390,6 +420,45 @@ extension SidebarView: NSTableViewDelegate {
                 cell?.imageView?.contentTintColor = tagColor
             } else {
                 cell?.imageView?.contentTintColor = nil
+            }
+        }
+        
+        // Add eject button for ejectable volumes
+        if item.canEject {
+            // Find or create eject button
+            let ejectIdentifier = NSUserInterfaceItemIdentifier("EjectButton")
+            var ejectButton = cell?.viewWithTag(100) as? NSButton
+            
+            if ejectButton == nil {
+                ejectButton = NSButton()
+                ejectButton?.tag = 100
+                ejectButton?.bezelStyle = .borderless
+                ejectButton?.isBordered = false
+                ejectButton?.imagePosition = .imageOnly
+                ejectButton?.translatesAutoresizingMaskIntoConstraints = false
+                if let ejectImage = NSImage(systemSymbolName: "eject.fill", accessibilityDescription: "Eject") {
+                    ejectButton?.image = ejectImage
+                }
+                ejectButton?.target = self
+                cell?.addSubview(ejectButton!)
+                
+                NSLayoutConstraint.activate([
+                    ejectButton!.trailingAnchor.constraint(equalTo: cell!.trailingAnchor, constant: -8),
+                    ejectButton!.centerYAnchor.constraint(equalTo: cell!.centerYAnchor),
+                    ejectButton!.widthAnchor.constraint(equalToConstant: 24),
+                    ejectButton!.heightAnchor.constraint(equalToConstant: 24)
+                ])
+                
+                // Update text field constraint
+                cell?.textField?.trailingAnchor.constraint(lessThanOrEqualTo: ejectButton!.leadingAnchor, constant: -4).isActive = true
+            }
+            
+            ejectButton?.action = #selector(handleEjectClick(_:))
+            ejectButton?.isHidden = false
+        } else {
+            // Hide eject button if exists
+            if let ejectButton = cell?.viewWithTag(100) as? NSButton {
+                ejectButton.isHidden = true
             }
         }
 
