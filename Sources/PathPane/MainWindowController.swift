@@ -967,13 +967,23 @@ class MainWindowController: NSWindowController {
             name: .sidebarShowRecents,
             object: nil
         )
-        
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleShowTag(_:)),
             name: .sidebarShowTag,
             object: nil
         )
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleToggleSidebar),
+            name: .toggleSidebar,
+            object: nil
+        )
+    }
+
+    @objc private func handleToggleSidebar() {
+        toggleSidebar(nil)
     }
     
     @objc private func handleShowRecents() {

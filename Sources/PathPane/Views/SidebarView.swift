@@ -188,13 +188,38 @@ class SidebarView: NSView {
         wantsLayer = true
         layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
 
+        // Create top toolbar with hide sidebar button
+        let toolbar = NSView()
+        toolbar.translatesAutoresizingMaskIntoConstraints = false
+        toolbar.wantsLayer = true
+        toolbar.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+
+        let hideButton = NSButton()
+        hideButton.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: "Hide Sidebar")
+        hideButton.bezelStyle = .inline
+        hideButton.isBordered = false
+        hideButton.imagePosition = .imageOnly
+        hideButton.translatesAutoresizingMaskIntoConstraints = false
+        hideButton.target = self
+        hideButton.action = #selector(handleHideSidebar)
+        hideButton.toolTip = "Hide Sidebar"
+
+        toolbar.addSubview(hideButton)
+
+        NSLayoutConstraint.activate([
+            hideButton.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 8),
+            hideButton.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
+            hideButton.widthAnchor.constraint(equalToConstant: 28),
+            hideButton.heightAnchor.constraint(equalToConstant: 28)
+        ])
+
         // Setup scroll view
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.borderType = .noBorder
-        
+
         // Setup outline view with source list style
         outlineView.style = .sourceList
         outlineView.dataSource = self
@@ -205,10 +230,10 @@ class SidebarView: NSView {
         outlineView.allowsMultipleSelection = false
         outlineView.floatsGroupRows = false
         outlineView.rowHeight = 24
-        
+
         // Register for dragged types on outline view
         outlineView.registerForDraggedTypes([.fileURL])
-        
+
         // Setup context menu
         let menu = NSMenu()
         menu.delegate = self
@@ -219,14 +244,24 @@ class SidebarView: NSView {
         outlineView.addTableColumn(column)
 
         scrollView.documentView = outlineView
+        addSubview(toolbar)
         addSubview(scrollView)
 
         NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: topAnchor),
+            toolbar.topAnchor.constraint(equalTo: topAnchor),
+            toolbar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            toolbar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            toolbar.heightAnchor.constraint(equalToConstant: 38),
+
+            scrollView.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
+    }
+
+    @objc private func handleHideSidebar() {
+        NotificationCenter.default.post(name: .toggleSidebar, object: nil)
     }
 
     // MARK: - Load Items
@@ -666,6 +701,7 @@ extension SidebarView: NSOutlineViewDelegate {
 extension Notification.Name {
     static let sidebarShowRecents = Notification.Name("PathPane.sidebarShowRecents")
     static let sidebarShowTag = Notification.Name("PathPane.sidebarShowTag")
+    static let toggleSidebar = Notification.Name("PathPane.toggleSidebar")
 }
 
 // MARK: - NSMenuDelegate
