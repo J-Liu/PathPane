@@ -11,27 +11,55 @@ class PathBarView: NSView {
 
     var currentURL: URL? {
         didSet {
-            updatePathComponents()
+            if !isEditing {
+                updatePathComponents()
+            }
+        }
+    }
+    
+    /// DirectoryState to observe for changes
+    var directoryState: DirectoryState? {
+        didSet {
+            // Remove old observer
+            if let oldState = oldValue {
+                NotificationCenter.default.removeObserver(self, name: .directoryStateURLDidChange, object: oldState)
+            }
+            // Add new observer
+            if let newState = directoryState {
+                NotificationCenter.default.addObserver(
+                    self,
+                    selector: #selector(handleURLDidChange),
+                    name: .directoryStateURLDidChange,
+                    object: newState
+                )
+                // Update immediately with current URL
+                currentURL = newState.currentURL
+            }
         }
     }
     
     /// For special routes like "recents" or "tag:"
     var specialRoute: String? {
         didSet {
-            updateSpecialRoute()
+            if !isEditing {
+                updateSpecialRoute()
+            }
         }
     }
     
     /// Title for special routes
     var specialTitle: String? {
         didSet {
-            updateSpecialRoute()
+            if !isEditing {
+                updateSpecialRoute()
+            }
         }
     }
     
     var onPathClick: ((URL) -> Void)?
     
     private var pathComponents: [(name: String, url: URL)] = []
+    private var isEditing = false
 
     // MARK: - UI Elements
 
@@ -54,6 +82,27 @@ class PathBarView: NSView {
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = false
         return scrollView
+    }()
+    
+    // Editing mode UI
+    private lazy var pathTextField: PathTextField = {
+        let textField = PathTextField()
+        textField.translatesAutoresizingMaskIntoConstraints = false
+        textField.isBordered = true
+        textField.bezelStyle = .roundedBezel
+        textField.font = .systemFont(ofSize: 11)
+        textField.placeholderString = "Enter path..."
+        textField.delegate = self
+        textField.isHidden = true
+        return textField
+    }()
+    
+    private lazy var completionWindow: PathCompletionWindow = {
+        let window = PathCompletionWindow()
+        window.onCompletionSelected = { [weak self] completion in
+            self?.applyCompletion(completion)
+        }
+        return window
     }()
 
     // MARK: - Initialization
@@ -90,6 +139,7 @@ class PathBarView: NSView {
         
         scrollView.documentView = stackView
         addSubview(scrollView)
+        addSubview(pathTextField)
     }
 
     private func setupConstraints() {
@@ -97,8 +147,146 @@ class PathBarView: NSView {
             scrollView.topAnchor.constraint(equalTo: topAnchor),
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6)
+            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+            
+            pathTextField.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            pathTextField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            pathTextField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            pathTextField.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4)
         ])
+    }
+    
+    // MARK: - Mouse Events
+    
+    override func mouseDown(with event: NSEvent) {
+        // Double click anywhere to enter edit mode
+        if event.clickCount == 2 && !isEditing {
+            enterEditMode()
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    // MARK: - Edit Mode
+    
+    func enterEditMode() {
+        guard !isEditing else { return }
+        isEditing = true
+        
+        // Set current path in text field, with trailing /
+        if let url = currentURL {
+            var path = url.path
+            if !path.hasSuffix("/") {
+                path += "/"
+            }
+            pathTextField.stringValue = path
+        } else {
+            pathTextField.stringValue = "/"
+        }
+        
+        // Show text field, hide breadcrumbs
+        scrollView.isHidden = true
+        pathTextField.isHidden = false
+        
+        // Make text field first responder and move cursor to end (don't select all)
+        window?.makeFirstResponder(pathTextField)
+        if let editor = pathTextField.currentEditor() {
+            let length = pathTextField.stringValue.count
+            editor.selectedRange = NSRange(location: length, length: 0)
+        }
+    }
+    
+    func exitEditMode(accept: Bool) {
+        guard isEditing else { return }
+        isEditing = false
+        
+        // Hide completion window
+        completionWindow.hide()
+        
+        if accept {
+            // Validate and navigate to the path
+            var path = pathTextField.stringValue.trimmingCharacters(in: .whitespaces)
+            
+            // Remove trailing / for validation (directories can have it)
+            if path.hasSuffix("/") && path != "/" {
+                path = String(path.dropLast())
+            }
+            
+            let url = URL(fileURLWithPath: path)
+            
+            // Check if path exists and is a directory
+            var isDirectory: ObjCBool = false
+            let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
+            
+            if exists && isDirectory.boolValue {
+                // Navigate to the new directory
+                onPathClick?(url)
+            } else {
+                // Path doesn't exist or is not a directory, beep and stay in edit mode
+                NSSound.beep()
+                isEditing = true  // Stay in edit mode
+                return
+            }
+        }
+        
+        // Show breadcrumbs, hide text field
+        pathTextField.isHidden = true
+        scrollView.isHidden = false
+        
+        // Update display
+        updatePathComponents()
+    }
+    
+    // MARK: - Path Completion
+    
+    private func updateCompletions() {
+        let currentPath = pathTextField.stringValue
+        
+        // Get the directory to search in
+        let directory: URL
+        let partialName: String
+        
+        if currentPath.hasSuffix("/") {
+            directory = URL(fileURLWithPath: currentPath)
+            partialName = ""
+        } else {
+            let lastSlash = currentPath.lastIndex(of: "/") ?? currentPath.startIndex
+            let dirPath = String(currentPath[..<lastSlash])
+            directory = URL(fileURLWithPath: dirPath.isEmpty ? "/" : dirPath)
+            partialName = String(currentPath[currentPath.index(after: lastSlash)...])
+        }
+        
+        // Get matching subdirectories
+        var completions: [String] = []
+        do {
+            let items = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+            for item in items {
+                let isDirectory = try item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory ?? false
+                if isDirectory && item.lastPathComponent.localizedCaseInsensitiveContains(partialName) {
+                    completions.append(item.path + "/")
+                }
+            }
+        } catch {
+            // Directory doesn't exist, no completions
+        }
+        
+        // Show completions
+        if !completions.isEmpty {
+            let textFieldRect = pathTextField.bounds
+            completionWindow.showCompletions(completions, relativeTo: textFieldRect, in: pathTextField)
+        } else {
+            completionWindow.hide()
+        }
+    }
+    
+    private func applyCompletion(_ completion: String) {
+        pathTextField.stringValue = completion
+        window?.makeFirstResponder(pathTextField)
+        // Move cursor to end
+        if let editor = pathTextField.currentEditor() {
+            editor.selectedRange = NSRange(location: completion.count, length: 0)
+        }
+        updateCompletions()
     }
 
     // MARK: - Update
@@ -263,9 +451,62 @@ class PathBarView: NSView {
     
     // MARK: - Actions
     
+    @objc private func handleURLDidChange() {
+        // Exit edit mode if active
+        if isEditing {
+            exitEditMode(accept: false)
+        }
+        // Update current URL from directory state
+        currentURL = directoryState?.currentURL
+    }
+    
     @objc private func handlePathClick(_ sender: PathBarButton) {
         guard let url = sender.pathURL else { return }
         onPathClick?(url)
+    }
+}
+
+// MARK: - NSTextFieldDelegate
+
+extension PathBarView: NSTextFieldDelegate {
+    
+    func controlTextDidChange(_ obj: Notification) {
+        // Update completions as user types
+        updateCompletions()
+    }
+    
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        switch commandSelector {
+        case #selector(insertNewline(_:)):
+            // Enter key - if completion window is visible, select completion; otherwise confirm path
+            if completionWindow.isVisible {
+                completionWindow.confirmSelection()
+                return true
+            }
+            exitEditMode(accept: true)
+            return true
+        case #selector(cancelOperation(_:)):
+            // Escape key - cancel editing
+            exitEditMode(accept: false)
+            return true
+        case #selector(moveUp(_:)):
+            // Up arrow
+            completionWindow.selectPrevious()
+            return true
+        case #selector(moveDown(_:)):
+            // Down arrow
+            completionWindow.selectNext()
+            return true
+        case #selector(insertTab(_:)):
+            // Tab key - confirm completion
+            if completionWindow.isVisible {
+                completionWindow.confirmSelection()
+                return true
+            }
+            return false
+        default:
+            return false
+        }
     }
 }
 

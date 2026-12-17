@@ -9,15 +9,16 @@ class PathTextField: NSTextField {
     
     // MARK: - Properties
     
-    var onKeyDown: ((NSEvent) -> Bool)?
+    // Using delegate methods for keyboard handling in macOS
+    // The field editor handles keyboard events, not the text field directly
     
-    // MARK: - Keyboard Handling
+    // MARK: - Initialization
     
-    override func keyDown(with event: NSEvent) {
-        // Check if handler wants to process this key
-        if onKeyDown?(event) == true {
-            return
-        }
-        super.keyDown(with: event)
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+    }
+    
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
     }
 }

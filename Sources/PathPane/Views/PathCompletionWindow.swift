@@ -22,6 +22,7 @@ class PathCompletionWindow: NSPanel {
         tableView.selectionHighlightStyle = .regular
         tableView.usesAlternatingRowBackgroundColors = false
         tableView.headerView = nil
+        tableView.rowHeight = 20
         return tableView
     }()
     
@@ -29,6 +30,8 @@ class PathCompletionWindow: NSPanel {
         let scrollView = NSScrollView()
         scrollView.hasVerticalScroller = true
         scrollView.documentView = tableView
+        scrollView.borderType = .lineBorder
+        scrollView.drawsBackground = true
         return scrollView
     }()
     
@@ -37,8 +40,8 @@ class PathCompletionWindow: NSPanel {
     // MARK: - Initialization
     
     init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200),
-                   styleMask: [.borderless, .nonactivatingPanel],
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 250, height: 150),
+                   styleMask: [.borderless],
                    backing: .buffered,
                    defer: false)
         
@@ -46,7 +49,7 @@ class PathCompletionWindow: NSPanel {
     }
     
     private func setupUI() {
-        column.width = 280
+        column.width = 230
         tableView.addTableColumn(column)
         tableView.dataSource = self
         tableView.delegate = self
@@ -56,6 +59,7 @@ class PathCompletionWindow: NSPanel {
         contentView = scrollView
         hasShadow = true
         level = .floating
+        backgroundColor = .windowBackgroundColor
     }
     
     // MARK: - Public Methods
@@ -70,9 +74,17 @@ class PathCompletionWindow: NSPanel {
             return
         }
         
-        // Calculate position
+        // Calculate height based on number of items (max 6 visible)
+        let rowCount = min(completions.count, 6)
+        let height = CGFloat(rowCount) * tableView.rowHeight + 4
+        setContentSize(NSSize(width: 250, height: height))
+        
+        // Calculate position relative to text field
         let screenRect = view.window?.convertToScreen(rect) ?? rect
-        setFrameOrigin(NSPoint(x: screenRect.origin.x, y: screenRect.origin.y - 200))
+        setFrameOrigin(NSPoint(x: screenRect.origin.x, y: screenRect.origin.y - height - 2))
+        
+        // Select first item
+        tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         
         // Show and bring to front
         makeKeyAndOrderFront(nil)
@@ -105,7 +117,11 @@ class PathCompletionWindow: NSPanel {
     // MARK: - Actions
     
     @objc private func handleDoubleAction() {
-        confirmSelection()
+        let clickedRow = tableView.clickedRow
+        if clickedRow >= 0 && clickedRow < completions.count {
+            selectedIndex = clickedRow
+            confirmSelection()
+        }
     }
 }
 
@@ -136,6 +152,7 @@ extension PathCompletionWindow: NSTableViewDelegate {
             textField.isEditable = false
             textField.isBordered = false
             textField.backgroundColor = .clear
+            textField.font = .systemFont(ofSize: 11)
             textField.translatesAutoresizingMaskIntoConstraints = false
             cell?.addSubview(textField)
             cell?.textField = textField
@@ -149,5 +166,9 @@ extension PathCompletionWindow: NSTableViewDelegate {
         
         cell?.textField?.stringValue = completions[row]
         return cell
+    }
+    
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        return true
     }
 }

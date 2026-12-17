@@ -626,7 +626,8 @@ class MainWindowController: NSWindowController {
     private func updatePathBar() {
         guard let pathBar = pathBarView,
               let activeTab = tabManager.activeTab else { return }
-        pathBar.currentURL = activeTab.directoryState.currentURL
+        // Set directoryState to observe URL changes
+        pathBar.directoryState = activeTab.directoryState
     }
     
     @objc func createNewTab() {
@@ -841,6 +842,8 @@ class MainWindowController: NSWindowController {
         tabManager.activeTab?.directoryState.load(url: url) { [weak self] result in
             DispatchQueue.main.async {
                 self?.updateActiveTab()
+                // Also explicitly update path bar
+                self?.updatePathBar()
             }
         }
     }
