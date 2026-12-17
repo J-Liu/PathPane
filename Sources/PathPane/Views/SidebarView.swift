@@ -86,6 +86,8 @@ class SidebarView: NSView {
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = true
         scrollView.backgroundColor = NSColor.controlBackgroundColor
+        // Remove default content insets
+        scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
 
         // Setup stack view with padding (no top padding so Recents is at top)
         stackView.orientation = .vertical
@@ -105,6 +107,9 @@ class SidebarView: NSView {
 
             stackView.widthAnchor.constraint(equalTo: scrollView.widthAnchor)
         ])
+
+        // Ensure document view starts at top
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 0))
     }
 
     // MARK: - Load Items
@@ -199,6 +204,16 @@ class SidebarView: NSView {
             }
             stackView.addArrangedSubview(row)
         }
+
+        // Scroll to top after loading items
+        DispatchQueue.main.async { [weak self] in
+            self?.scrollToTop()
+        }
+    }
+
+    private func scrollToTop() {
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: stackView.bounds.height))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
     private func addSpacing(_ height: CGFloat) {
