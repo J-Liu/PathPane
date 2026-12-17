@@ -380,7 +380,7 @@ class SidebarView: NSView {
         }
         
         outlineView.reloadData()
-        
+
         // Expand all sections
         for section in SidebarSection.allCases {
             outlineView.expandItem(section)
@@ -463,8 +463,9 @@ extension SidebarView: NSOutlineViewDataSource {
     }
     
     func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        if let section = item as? SidebarSection {
-            return section != .recents
+        // Section headers are not expandable (they act as labels)
+        if item is SidebarSection {
+            return false
         }
         return false
     }
