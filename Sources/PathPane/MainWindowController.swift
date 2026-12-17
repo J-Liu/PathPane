@@ -77,7 +77,8 @@ class MainWindowController: NSWindowController {
         // Set minimum size
         window.minSize = NSSize(width: 850, height: 470)
 
-        // Configure unified toolbar style
+        // Configure transparent titlebar
+        window.titlebarAppearsTransparent = true
         window.toolbarStyle = .unified
         window.titleVisibility = .hidden
 
@@ -258,6 +259,24 @@ class MainWindowController: NSWindowController {
         window.toolbar = toolbar
         window.toolbarStyle = .unified
         self.toolbar = toolbar
+    }
+    
+    private func createSidebarToggleItem() -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("sidebarToggle"))
+        item.label = "Sidebar"
+        item.paletteLabel = "Sidebar"
+        item.toolTip = "Toggle Sidebar"
+        
+        let button = NSButton()
+        button.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: nil)
+        button.bezelStyle = .texturedRounded
+        button.isBordered = false
+        button.target = self
+        button.action = #selector(toggleSidebar(_:))
+        button.frame = NSRect(x: 0, y: 0, width: 28, height: 28)
+        
+        item.view = button
+        return item
     }
 
     private func createNavigationToolbarItem() -> NSToolbarItem {
@@ -628,6 +647,9 @@ class MainWindowController: NSWindowController {
               let activeTab = tabManager.activeTab else { return }
         // Set directoryState to observe URL changes
         pathBar.directoryState = activeTab.directoryState
+        
+        // Update window title with directory name
+        window?.title = activeTab.directoryState.currentURL.lastPathComponent
     }
     
     @objc func createNewTab() {
@@ -1320,6 +1342,8 @@ extension MainWindowController: NSToolbarDelegate {
     
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch itemIdentifier.rawValue {
+        case "sidebarToggle":
+            return createSidebarToggleItem()
         case "navigation":
             return createNavigationToolbarItem()
         case "viewMode":
@@ -1341,6 +1365,7 @@ extension MainWindowController: NSToolbarDelegate {
     
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
+            NSToolbarItem.Identifier("sidebarToggle"),
             NSToolbarItem.Identifier("navigation"),
             NSToolbarItem.Identifier("viewMode"),
             .space,
