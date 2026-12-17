@@ -15,6 +15,7 @@ class ContentViewController: NSViewController {
     var fileListViewController: FileListViewController?
     var iconGridViewController: IconGridViewController?
     var thumbnailGridViewController: ThumbnailGridViewController?
+    var columnViewController: ColumnViewController?
     
     var currentViewMode: ViewMode { _currentViewMode }
     private var _currentViewMode: ViewMode = .list
@@ -155,13 +156,12 @@ class ContentViewController: NSViewController {
             self.fileListViewController = listVC
 
         case .columns:
-            // TODO: Implement columns view
-            let listVC = FileListViewController(directoryState: directoryState)
-            addChild(listVC)
-            containerView.addSubview(listVC.view)
-            listVC.view.frame = containerView.bounds
-            listVC.view.autoresizingMask = [.width, .height]
-            self.fileListViewController = listVC
+            let columnVC = ColumnViewController(directoryState: directoryState)
+            addChild(columnVC)
+            containerView.addSubview(columnVC.view)
+            columnVC.view.frame = containerView.bounds
+            columnVC.view.autoresizingMask = [.width, .height]
+            self.columnViewController = columnVC
 
         case .gallery:
             let thumbnailVC = ThumbnailGridViewController(directoryState: directoryState)
@@ -305,6 +305,12 @@ class ContentViewController: NSViewController {
         if let thumbnailVC = thumbnailGridViewController, let selected = thumbnailVC.selectedItems, !selected.isEmpty {
             return selected
         }
+        if let columnVC = columnViewController {
+            let selected = columnVC.selectedItems
+            if !selected.isEmpty {
+                return selected
+            }
+        }
         return []
     }
     
@@ -315,7 +321,7 @@ class ContentViewController: NSViewController {
         case .list:
             fileListViewController?.clearSelection()
         case .columns:
-            fileListViewController?.clearSelection()
+            columnViewController?.clearSelection()
         case .gallery:
             thumbnailGridViewController?.clearSelection()
         }
@@ -366,7 +372,7 @@ class ContentViewController: NSViewController {
         case .list:
             fileListViewController?.reloadData()
         case .columns:
-            fileListViewController?.reloadData()
+            columnViewController?.reloadData()
         case .gallery:
             thumbnailGridViewController?.reloadData()
         }
