@@ -6,18 +6,34 @@ import AppKit
 // MARK: - View Mode
 
 enum ViewMode: String, CaseIterable {
-    case list = "list"
     case icon = "icon"
-    case thumbnail = "thumbnail"
+    case list = "list"
+    case columns = "columns"
+    case gallery = "gallery"
 
     var displayName: String {
         switch self {
+        case .icon:
+            return "Icons"
         case .list:
             return "List"
+        case .columns:
+            return "Columns"
+        case .gallery:
+            return "Gallery"
+        }
+    }
+    
+    var symbol: String {
+        switch self {
         case .icon:
-            return "Icon"
-        case .thumbnail:
-            return "Thumbnail"
+            return "square.grid.2x2"
+        case .list:
+            return "list.bullet"
+        case .columns:
+            return "rectangle.split.3x1"
+        case .gallery:
+            return "rectangle.bottomthird.inset.filled"
         }
     }
 }
