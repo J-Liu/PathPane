@@ -427,7 +427,7 @@ class FileListStatusBarView: NSView {
     
     private func updateLabel() {
         if selectedCount > 0 {
-            statusLabel.stringValue = "\(selectedCount) of \(itemCount) selected"
+            statusLabel.stringValue = "\(selectedCount) selected"
         } else {
             statusLabel.stringValue = "\(itemCount) items"
         }
