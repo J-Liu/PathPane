@@ -94,13 +94,6 @@ class SidebarView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    // MARK: - Mouse events - ensure window becomes key
-
-    override func mouseDown(with event: NSEvent) {
-        window?.makeKeyAndOrderFront(nil)
-        super.mouseDown(with: event)
-    }
-
     // MARK: - Setup
 
     private func setupView() {
@@ -292,7 +285,8 @@ extension SidebarView: NSTableViewDelegate {
             textField.isBezeled = false
             textField.isEditable = false
             textField.drawsBackground = false
-            textField.font = .systemFont(ofSize: 13, weight: .medium)
+            textField.font = .systemFont(ofSize: 12, weight: .medium)
+            textField.lineBreakMode = .byTruncatingTail
             cell?.textField = textField
             cell?.addSubview(textField)
 
