@@ -81,6 +81,7 @@ class SidebarView: NSView {
     private let settings = SettingsManager.shared
 
     private var items: [SidebarItem] = []
+    private var eventMonitor: Any?
 
     // MARK: - Initialization
 
@@ -114,7 +115,6 @@ class SidebarView: NSView {
         tableView.allowsEmptySelection = true
         tableView.allowsMultipleSelection = false
         tableView.rowHeight = 26
-        tableView.intercellSpacing = NSSize(width: 1, height: 4)
         tableView.refusesFirstResponder = false
 
         // Add column with proper width
@@ -133,6 +133,29 @@ class SidebarView: NSView {
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let window = window {
+            NotificationCenter.default.addObserver(self, selector: #selector(windowKeyStatusChanged), name: NSWindow.didBecomeKeyNotification, object: window)
+            NotificationCenter.default.addObserver(self, selector: #selector(windowKeyStatusChanged), name: NSWindow.didResignKeyNotification, object: window)
+        }
+    }
+
+    @objc private func windowKeyStatusChanged(_ notification: Notification) {
+        // Selection color updates automatically based on window key status
+    }
+
+    func cleanupEventMonitor() {
+        if let monitor = eventMonitor {
+            NSEvent.removeMonitor(monitor)
+            eventMonitor = nil
+        }
     }
 
     // MARK: - Load Items
@@ -214,6 +237,23 @@ class SidebarView: NSView {
 
     func selectItem(for url: URL) {
         // Find and select the item for this URL
+        let homeURL = FileManager.default.homeDirectoryForCurrentUser
+        for (index, item) in items.enumerated() {
+            guard item.type == .item else { continue }
+            let paths: [String: String] = [
+                "Applications": "/Applications",
+                "Desktop": homeURL.appendingPathComponent("Desktop").path,
+                "Documents": homeURL.appendingPathComponent("Documents").path,
+                "Downloads": homeURL.appendingPathComponent("Downloads").path,
+                "Pictures": homeURL.appendingPathComponent("Pictures").path,
+                "Music": homeURL.appendingPathComponent("Music").path,
+                "Movies": homeURL.appendingPathComponent("Movies").path,
+            ]
+            if let itemPath = paths[item.title], itemPath == url.path {
+                tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+                return
+            }
+        }
     }
 }
 
@@ -310,7 +350,13 @@ extension SidebarView: NSTableViewDelegate {
         let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
         if let image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: item.title) {
             cell?.imageView?.image = image.withSymbolConfiguration(config)
-            cell?.imageView?.contentTintColor = item.tagColor ?? NSColor.controlAccentColor
+            // IMPORTANT: Clear contentTintColor for non-tag items so sourceList can handle selection color
+            // Tag items keep their custom color
+            if let tagColor = item.tagColor {
+                cell?.imageView?.contentTintColor = tagColor
+            } else {
+                cell?.imageView?.contentTintColor = nil
+            }
         }
 
         return cell
@@ -319,12 +365,26 @@ extension SidebarView: NSTableViewDelegate {
     func tableViewSelectionDidChange(_ notification: Notification) {
         let selectedRow = tableView.selectedRow
         guard selectedRow >= 0 && selectedRow < items.count else { return }
+
+        // Force the window to be key if needed (selection color depends on key state)
+        if window?.isKeyWindow == false {
+            window?.makeKey()
+        }
+
+        // Execute the action
         items[selectedRow].action?()
+
+        // Force refresh of the selected row's appearance after action
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if let rowView = self.tableView.rowView(atRow: selectedRow, makeIfNecessary: false) {
+                rowView.needsDisplay = true
+            }
+        }
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-        guard row < items.count else { return false }
-        return items[row].type == .item
+        return row < items.count && items[row].type == .item
     }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {

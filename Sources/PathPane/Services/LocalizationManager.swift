@@ -14,7 +14,7 @@ enum AppLanguage: String, CaseIterable {
     var displayName: String {
         switch self {
         case .system:
-            return "System Default"
+            return "System"
         case .english:
             return "English"
         case .simplifiedChinese:
@@ -120,7 +120,7 @@ extension LocalizationManager {
                 .traditionalChinese: "主題"
             ],
             "settings.theme.system": [
-                .english: "System Default",
+                .english: "System",
                 .simplifiedChinese: "跟随系统",
                 .traditionalChinese: "跟隨系統"
             ],
@@ -233,6 +233,21 @@ extension LocalizationManager {
                 .english: "Select a folder for new tabs",
                 .simplifiedChinese: "选择新标签页打开的文件夹",
                 .traditionalChinese: "選擇新分頁開啟的資料夾"
+            ],
+            "settings.log": [
+                .english: "Log",
+                .simplifiedChinese: "日志",
+                .traditionalChinese: "日誌"
+            ],
+            "settings.log.enable": [
+                .english: "Enable debug logging",
+                .simplifiedChinese: "启用调试日志",
+                .traditionalChinese: "啟用除錯日誌"
+            ],
+            "settings.log.path": [
+                .english: "Log file path",
+                .simplifiedChinese: "日志文件路径",
+                .traditionalChinese: "日誌檔案路徑"
             ]
         ]
 

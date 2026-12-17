@@ -60,7 +60,8 @@ class ContentViewController: NSViewController {
             _currentViewMode = settings.viewMode
             usesCustomViewMode = false
         }
-        switchToViewMode(currentViewMode)
+        // Force create the initial view
+        switchToViewMode(currentViewMode, force: true)
 
         // Observe directory changes
         NotificationCenter.default.addObserver(
@@ -85,6 +86,12 @@ class ContentViewController: NSViewController {
             name: .globalViewModeDidChange,
             object: nil
         )
+        
+        // If DirectoryState already has items, load them immediately
+        // (notification may have been sent before we started observing)
+        if !directoryState.filteredItems.isEmpty {
+            reloadCurrentView()
+        }
     }
     
     // MARK: - Setup
@@ -105,7 +112,12 @@ class ContentViewController: NSViewController {
     
     // MARK: - View Mode Switching
 
-    func switchToViewMode(_ mode: ViewMode) {
+    func switchToViewMode(_ mode: ViewMode, force: Bool = false) {
+        // Skip if mode hasn't changed and not forcing
+        if mode == _currentViewMode && !force {
+            return
+        }
+        
         _currentViewMode = mode
 
         // Save custom view mode if different from global default
@@ -303,14 +315,23 @@ class ContentViewController: NSViewController {
     @objc private func directoryURLDidChange() {
         // Directory changed, check if it has custom view mode
         let currentPath = directoryState.currentURL.path
+        let newMode: ViewMode
+        var newUsesCustomViewMode: Bool
+        
         if let customMode = settings.viewMode(for: currentPath) {
-            _currentViewMode = customMode
-            usesCustomViewMode = true
+            newMode = customMode
+            newUsesCustomViewMode = true
         } else {
-            _currentViewMode = settings.viewMode
-            usesCustomViewMode = false
+            newMode = settings.viewMode
+            newUsesCustomViewMode = false
         }
-        switchToViewMode(_currentViewMode)
+        
+        // Only update if mode actually changed
+        if newMode != _currentViewMode || newUsesCustomViewMode != usesCustomViewMode {
+            _currentViewMode = newMode
+            usesCustomViewMode = newUsesCustomViewMode
+            switchToViewMode(_currentViewMode, force: true)
+        }
     }
 
     @objc private func globalViewModeDidChange() {

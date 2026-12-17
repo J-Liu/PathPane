@@ -22,6 +22,8 @@ class DualPaneContainerView: NSView {
     
     weak var leftContentView: NSView? {
         didSet {
+            // Remove old view first
+            oldValue?.removeFromSuperview()
             if let left = leftContentView {
                 leftPane?.addSubview(left)
                 setupConstraints(for: left, in: leftPane)
@@ -31,6 +33,8 @@ class DualPaneContainerView: NSView {
     
     weak var rightContentView: NSView? {
         didSet {
+            // Remove old view first
+            oldValue?.removeFromSuperview()
             if let right = rightContentView, let rightPane = rightPane {
                 rightPane.addSubview(right)
                 setupConstraints(for: right, in: rightPane)

@@ -250,6 +250,25 @@ class SettingsWindowController: NSWindowController {
         locationPopup.widthAnchor.constraint(equalToConstant: controlWidth).isActive = true
         stack.addArrangedSubview(makeRow(label: L("settings.newtab.location"), control: locationPopup))
 
+        // Section: Log
+        let logLabel = NSTextField(labelWithString: L("settings.log"))
+        logLabel.font = .systemFont(ofSize: 13, weight: .semibold)
+        stack.addArrangedSubview(logLabel)
+
+        // Row: Enable Log
+        let logCheckbox = NSButton(checkboxWithTitle: L("settings.log.enable"), target: self, action: #selector(logEnabledChanged(_:)))
+        logCheckbox.state = LogManager.shared.logEnabled ? .on : .off
+        stack.addArrangedSubview(makeRow(label: "", control: logCheckbox))
+
+        // Row: Log Path
+        let logPathField = NSTextField()
+        logPathField.stringValue = "~/Library/Application Support/PathPane/pathpane.log"
+        logPathField.isEditable = false
+        logPathField.isBezeled = true
+        logPathField.bezelStyle = .roundedBezel
+        logPathField.widthAnchor.constraint(equalToConstant: 300).isActive = true
+        stack.addArrangedSubview(makeRow(label: L("settings.log.path"), control: logPathField))
+
         return wrapInTopAlignedContainer(stack)
     }
 
@@ -329,6 +348,12 @@ class SettingsWindowController: NSWindowController {
         } else if let selected = sender.selectedItem?.representedObject as? DefaultNewTabLocation {
             SettingsManager.shared.defaultNewTabLocation = selected
         }
+    }
+
+    // MARK: - Log Actions
+
+    @objc private func logEnabledChanged(_ sender: NSButton) {
+        LogManager.shared.logEnabled = sender.state == .on
     }
 
     private func createAboutTab() -> NSView {

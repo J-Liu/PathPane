@@ -68,6 +68,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let windowController = MainWindowController()
         windowController.showWindow()
         windowControllers.append(windowController)
+        
+        // Activate the application
+        NSApp.activate(ignoringOtherApps: true)
 
         // Clean up closed windows
         NotificationCenter.default.addObserver(

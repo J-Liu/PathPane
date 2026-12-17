@@ -580,17 +580,26 @@ class MainWindowController: NSWindowController {
             }
         }
 
-        // Create new left content view controller for active tab
-        let leftVC = ContentViewController(directoryState: activeTab.directoryState)
-        leftContentViewController = leftVC
-        dualPane.leftContentView = leftVC.view
+        // Check if we need to create a new content view controller
+        // Only create new one if:
+        // 1. There is no existing controller
+        // 2. The DirectoryState instance changed (different tab)
+        let needsNewController = leftContentViewController == nil 
+            || leftContentViewController?.directoryState !== activeTab.directoryState
+        
+        if needsNewController {
+            // Create new left content view controller for active tab
+            let leftVC = ContentViewController(directoryState: activeTab.directoryState)
+            leftContentViewController = leftVC
+            dualPane.leftContentView = leftVC.view
 
-        // Create right content view controller for dual pane mode if needed
-        if isDualPaneMode {
-            let rightDirectoryState = DirectoryState(initialURL: activeTab.directoryState.currentURL)
-            let rightVC = ContentViewController(directoryState: rightDirectoryState)
-            rightContentViewController = rightVC
-            dualPane.rightContentView = rightVC.view
+            // Create right content view controller for dual pane mode if needed
+            if isDualPaneMode {
+                let rightDirectoryState = DirectoryState(initialURL: activeTab.directoryState.currentURL)
+                let rightVC = ContentViewController(directoryState: rightDirectoryState)
+                rightContentViewController = rightVC
+                dualPane.rightContentView = rightVC.view
+            }
         }
 
         // Update tab bar
@@ -832,7 +841,6 @@ class MainWindowController: NSWindowController {
         tabManager.activeTab?.directoryState.load(url: url) { [weak self] result in
             DispatchQueue.main.async {
                 self?.updateActiveTab()
-                self?.updateSidebarSelection()
             }
         }
     }
@@ -980,15 +988,13 @@ class MainWindowController: NSWindowController {
     }
 
     private func showRecents() {
-        if let fileVC = contentViewController as? ContentViewController {
-            fileVC.directoryState.loadRecents()
-        }
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.directoryState.loadRecents()
     }
 
     private func showTag(_ tag: String) {
-        if let fileVC = contentViewController as? ContentViewController {
-            fileVC.directoryState.loadTag(tag)
-        }
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.directoryState.loadTag(tag)
     }
 
     // MARK: - Keyboard Handlers

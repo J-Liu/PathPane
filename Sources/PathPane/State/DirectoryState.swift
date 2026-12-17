@@ -150,7 +150,6 @@ class DirectoryState {
         if previousURL != url {
             sortBy = Self.loadSortBy(for: url)
             sortAscending = Self.loadSortAscending(for: url)
-            NotificationCenter.default.post(name: .directoryStateURLDidChange, object: self)
         }
 
         // Add to history if requested
@@ -171,6 +170,10 @@ class DirectoryState {
                     self.sortItems()
                     self.filterItems()
                     self.loadCompletion?(.success(self.filteredItems))
+                    // Send URL change notification after load completes
+                    if previousURL != url {
+                        NotificationCenter.default.post(name: .directoryStateURLDidChange, object: self)
+                    }
                     NotificationCenter.default.post(name: .directoryStateItemsDidChange, object: self)
                 }
             } catch {
