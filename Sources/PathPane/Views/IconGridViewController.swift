@@ -791,14 +791,6 @@ class IconGridItem: NSCollectionViewItem {
         imageView.translatesAutoresizingMaskIntoConstraints = false
         return imageView
     }()
-    
-    // Container for icon to center it
-    private lazy var iconContainer: NSView = {
-        let view = NSView()
-        view.wantsLayer = true
-        view.translatesAutoresizingMaskIntoConstraints = false
-        return view
-    }()
 
     private lazy var nameLabel: NSTextField = {
         let label = NSTextField(labelWithString: "")
@@ -847,17 +839,17 @@ class IconGridItem: NSCollectionViewItem {
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
         containerView.addSubview(contentContainer)
         
-        // Add icon container to content container
-        contentContainer.addSubview(iconContainer)
-        iconContainer.addSubview(iconView)
+        // Add views directly to content container
+        contentContainer.addSubview(iconView)
         contentContainer.addSubview(nameLabel)
         contentContainer.addSubview(editField)
         
         // Store reference for selection background
         self.selectionContainer = contentContainer
         
-        // Icon container height based on icon size
-        iconContainerHeightConstraint = iconContainer.heightAnchor.constraint(equalToConstant: 64)
+        // Icon size constraints
+        iconWidthConstraint = iconView.widthAnchor.constraint(lessThanOrEqualToConstant: 64)
+        iconHeightConstraint = iconView.heightAnchor.constraint(lessThanOrEqualToConstant: 64)
         
         NSLayoutConstraint.activate([
             // Content container centered with padding
@@ -866,18 +858,13 @@ class IconGridItem: NSCollectionViewItem {
             contentContainer.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -4),
             contentContainer.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -4),
             
-            iconContainer.topAnchor.constraint(equalTo: contentContainer.topAnchor),
-            iconContainer.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
-            iconContainer.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
-            iconContainerHeightConstraint!,
-            
-            // Icon centered in container with max size
-            iconView.centerXAnchor.constraint(equalTo: iconContainer.centerXAnchor),
-            iconView.centerYAnchor.constraint(equalTo: iconContainer.centerYAnchor),
-            iconView.widthAnchor.constraint(lessThanOrEqualToConstant: 64),
-            iconView.heightAnchor.constraint(lessThanOrEqualToConstant: 64),
+            // Icon centered at top with fixed size
+            iconView.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+            iconView.centerXAnchor.constraint(equalTo: contentContainer.centerXAnchor),
+            iconWidthConstraint!,
+            iconHeightConstraint!,
 
-            nameLabel.topAnchor.constraint(equalTo: iconContainer.bottomAnchor, constant: 4),
+            nameLabel.topAnchor.constraint(equalTo: iconView.bottomAnchor, constant: 4),
             nameLabel.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor, constant: 4),
             nameLabel.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor, constant: -4),
             nameLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 28),
@@ -896,6 +883,8 @@ class IconGridItem: NSCollectionViewItem {
     }
     
     private var selectionContainer: NSView?
+    private var iconWidthConstraint: NSLayoutConstraint?
+    private var iconHeightConstraint: NSLayoutConstraint?
 
     // MARK: - Selection State
 
@@ -979,7 +968,7 @@ class IconGridItem: NSCollectionViewItem {
         thumbnailTask?.cancel()
         thumbnailTask = nil
 
-        let size = Int(iconContainerHeightConstraint?.constant ?? 64)
+        let size = Int(iconWidthConstraint?.constant ?? 64)
         
         // Check cache first
         if let cached = ThumbnailCache.shared.image(for: item.url, size: size) {
@@ -1043,16 +1032,9 @@ class IconGridItem: NSCollectionViewItem {
     private var thumbnailTask: Task<Void, Never>?
     
     func updateIconSize(_ size: Double) {
-        iconContainerHeightConstraint?.constant = size
-        // Update max constraints for icon
-        for constraint in iconView.constraints {
-            if constraint.firstAttribute == .width || constraint.firstAttribute == .height {
-                constraint.constant = size
-            }
-        }
+        iconWidthConstraint?.constant = size
+        iconHeightConstraint?.constant = size
     }
-    
-    private var iconContainerHeightConstraint: NSLayoutConstraint?
 
     func startEditing() {
         guard let url = currentURL else { return }
