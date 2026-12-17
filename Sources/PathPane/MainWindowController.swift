@@ -980,34 +980,14 @@ class MainWindowController: NSWindowController {
     }
 
     private func showRecents() {
-        let recentFiles = RecentFilesManager.shared.getRecentFiles()
-        if recentFiles.isEmpty {
-            let alert = NSAlert()
-            alert.messageText = "Recents"
-            alert.informativeText = "No recent files."
-            alert.alertStyle = .informational
-            alert.addButton(withTitle: "OK")
-            if let window = window {
-                alert.beginSheetModal(for: window)
-            }
-        } else {
-            NotificationCenter.default.post(name: .showRecents, object: nil, userInfo: ["files": recentFiles])
+        if let fileVC = contentViewController as? ContentViewController {
+            fileVC.directoryState.loadRecents()
         }
     }
 
     private func showTag(_ tag: String) {
-        let taggedFiles = TagManager.shared.filesWithTag(tag)
-        if taggedFiles.isEmpty {
-            let alert = NSAlert()
-            alert.messageText = "Tag: \(tag)"
-            alert.informativeText = "No files with this tag."
-            alert.alertStyle = .informational
-            alert.addButton(withTitle: "OK")
-            if let window = window {
-                alert.beginSheetModal(for: window)
-            }
-        } else {
-            NotificationCenter.default.post(name: .showTagFiles, object: nil, userInfo: ["files": taggedFiles, "tag": tag])
+        if let fileVC = contentViewController as? ContentViewController {
+            fileVC.directoryState.loadTag(tag)
         }
     }
 

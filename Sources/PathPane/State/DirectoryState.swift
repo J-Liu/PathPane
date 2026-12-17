@@ -11,6 +11,14 @@ extension Notification.Name {
     static let globalViewModeDidChange = Notification.Name("GlobalViewModeDidChange")
 }
 
+// MARK: - Virtual Mode
+
+enum VirtualMode: Equatable {
+    case none
+    case recents
+    case tag(String)
+}
+
 // MARK: - Sort Options
 
 enum SortBy: String, CaseIterable {
@@ -53,6 +61,7 @@ class DirectoryState {
     private(set) var currentURL: URL
     private(set) var items: [FileItem] = []
     private(set) var filteredItems: [FileItem] = []
+    private(set) var virtualMode: VirtualMode = .none
 
     // Navigation history
     private(set) var history: [URL] = []
@@ -190,6 +199,18 @@ class DirectoryState {
 
     /// Reload current directory
     func reload() {
+        // If in virtual mode, reload virtual content
+        switch virtualMode {
+        case .recents:
+            loadRecents()
+            return
+        case .tag(let tag):
+            loadTag(tag)
+            return
+        case .none:
+            break
+        }
+
         Task {
             do {
                 let loadedItems = try await fileSystemProvider.listContents(of: currentURL, showHidden: showHiddenFiles)
@@ -208,6 +229,32 @@ class DirectoryState {
                 }
             }
         }
+    }
+
+    /// Load recent files
+    func loadRecents() {
+        virtualMode = .recents
+        let urls = RecentFilesManager.shared.getAllRecentItems()
+        items = urls.compactMap { FileItem(url: $0) }
+        sortItems()
+        filterItems()
+        NotificationCenter.default.post(name: .directoryStateItemsDidChange, object: self)
+    }
+
+    /// Load files with a specific tag
+    func loadTag(_ tag: String) {
+        virtualMode = .tag(tag)
+        let urls = TagManager.shared.filesWithTag(tag)
+        items = urls.compactMap { FileItem(url: $0) }
+        sortItems()
+        filterItems()
+        NotificationCenter.default.post(name: .directoryStateItemsDidChange, object: self)
+    }
+
+    /// Exit virtual mode and load a directory
+    func loadDirectory(url: URL, completion: LoadCompletion? = nil, addToHistory: Bool = true) {
+        virtualMode = .none
+        load(url: url, completion: completion, addToHistory: addToHistory)
     }
     
     // MARK: - Sort Persistence

@@ -87,11 +87,12 @@ class SidebarView: NSView {
         scrollView.drawsBackground = true
         scrollView.backgroundColor = NSColor.controlBackgroundColor
 
-        // Setup stack view
+        // Setup stack view with padding
         stackView.orientation = .vertical
         stackView.alignment = .leading
         stackView.spacing = 0
         stackView.translatesAutoresizingMaskIntoConstraints = false
+        stackView.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
 
         scrollView.documentView = stackView
         addSubview(scrollView)
@@ -162,7 +163,23 @@ class SidebarView: NSView {
         let locationsLabel = createSectionLabel(title: "Locations")
         stackView.addArrangedSubview(locationsLabel)
 
-        // Macintosh HD only
+        // iCloud Drive
+        let iCloudPath = homeURL.path + "/Library/Mobile Documents/com~apple~CloudDocs"
+        if FileManager.default.fileExists(atPath: iCloudPath) {
+            let iCloudURL = URL(fileURLWithPath: iCloudPath)
+            let iCloudRow = createRow(title: "iCloud Drive", symbol: "icloud", isTag: false, tagColor: nil) { [weak self] in
+                self?.handleItemSelect(url: iCloudURL)
+            }
+            stackView.addArrangedSubview(iCloudRow)
+        }
+
+        // User home directory
+        let homeRow = createRow(title: (homeURL.path as NSString).lastPathComponent, symbol: "house", isTag: false, tagColor: nil) { [weak self] in
+            self?.handleItemSelect(url: homeURL)
+        }
+        stackView.addArrangedSubview(homeRow)
+
+        // Macintosh HD
         let rootURL = URL(fileURLWithPath: "/")
         let rootRow = createRow(title: "Macintosh HD", symbol: "internaldrive", isTag: false, tagColor: nil) { [weak self] in
             self?.handleItemSelect(url: rootURL)
@@ -299,8 +316,8 @@ class SidebarRowView: NSView {
 
             iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 18),
-            iconView.heightAnchor.constraint(equalToConstant: 18),
+            iconView.widthAnchor.constraint(equalToConstant: 20),
+            iconView.heightAnchor.constraint(equalToConstant: 20),
 
             titleLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 6),
             titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
@@ -311,13 +328,16 @@ class SidebarRowView: NSView {
     func configure(title: String, symbol: String, isTag: Bool, tagColor: NSColor?) {
         titleLabel.stringValue = title
 
-        let pointSize: CGFloat = isTag ? 10 : 18
+        let pointSize: CGFloat = isTag ? 10 : 20
         let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
 
         if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: title) {
             iconView.image = image.withSymbolConfiguration(config)
+            // Use tag color for tags, otherwise use system blue (accent color)
             if let color = tagColor {
                 iconView.contentTintColor = color
+            } else {
+                iconView.contentTintColor = NSColor.controlAccentColor
             }
         }
     }
@@ -325,8 +345,13 @@ class SidebarRowView: NSView {
     private func updateSelectionState() {
         if isSelected {
             layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+            // Invert icon color on selection for contrast
+            iconView.contentTintColor = NSColor.white
+            titleLabel.textColor = NSColor.white
         } else {
             layer?.backgroundColor = nil
+            // Restore original colors
+            titleLabel.textColor = NSColor.labelColor
         }
     }
 

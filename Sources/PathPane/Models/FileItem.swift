@@ -18,7 +18,7 @@ struct FileItem: Identifiable, Hashable {
     let kind: String
     
     // MARK: - Initialization
-    
+
     init(url: URL, name: String, isDirectory: Bool, isHidden: Bool, size: UInt64, modifiedDate: Date, createdDate: Date, isSymlink: Bool, kind: String) {
         self.id = UUID()
         self.url = url
@@ -30,6 +30,36 @@ struct FileItem: Identifiable, Hashable {
         self.createdDate = createdDate
         self.isSymlink = isSymlink
         self.kind = kind
+    }
+
+    /// Create FileItem from URL, automatically fetching file attributes
+    init?(url: URL) {
+        self.id = UUID()
+        self.url = url
+
+        do {
+            let resourceValues = try url.resourceValues(forKeys: [
+                .nameKey, .isDirectoryKey, .isHiddenKey, .fileSizeKey,
+                .contentModificationDateKey, .creationDateKey, .isSymbolicLinkKey
+            ])
+
+            self.name = resourceValues.name ?? url.lastPathComponent
+            self.isDirectory = resourceValues.isDirectory ?? false
+            self.isHidden = resourceValues.isHidden ?? false
+            self.size = UInt64(resourceValues.fileSize ?? 0)
+            self.modifiedDate = resourceValues.contentModificationDate ?? Date.distantPast
+            self.createdDate = resourceValues.creationDate ?? Date.distantPast
+            self.isSymlink = resourceValues.isSymbolicLink ?? false
+
+            // Determine kind
+            if isDirectory {
+                kind = "Folder"
+            } else {
+                kind = url.pathExtension.isEmpty ? "Document" : url.pathExtension.uppercased()
+            }
+        } catch {
+            return nil
+        }
     }
     
     // MARK: - Convenience Properties
