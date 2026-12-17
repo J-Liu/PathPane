@@ -150,10 +150,23 @@ class SidebarView: NSView {
             NotificationCenter.default.addObserver(self, selector: #selector(windowKeyStatusChanged), name: NSWindow.didBecomeKeyNotification, object: window)
             NotificationCenter.default.addObserver(self, selector: #selector(windowKeyStatusChanged), name: NSWindow.didResignKeyNotification, object: window)
         }
+        
+        // Listen for volume mount/unmount notifications
+        let workspace = NSWorkspace.shared
+        workspace.notificationCenter.addObserver(self, selector: #selector(volumeDidMount), name: NSWorkspace.didMountNotification, object: nil)
+        workspace.notificationCenter.addObserver(self, selector: #selector(volumeDidUnmount), name: NSWorkspace.didUnmountNotification, object: nil)
     }
 
     @objc private func windowKeyStatusChanged(_ notification: Notification) {
         // Selection color updates automatically based on window key status
+    }
+    
+    @objc private func volumeDidMount(_ notification: Notification) {
+        loadItems()
+    }
+    
+    @objc private func volumeDidUnmount(_ notification: Notification) {
+        loadItems()
     }
 
     func cleanupEventMonitor() {
@@ -236,6 +249,24 @@ class SidebarView: NSView {
             self?.onItemSelect?(rootURL)
         }))
         itemURLs.append(rootURL)
+        
+        // Mounted volumes (DMGs, external drives, etc.)
+        let volumeURLs = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [])
+        let excludedPaths: Set<String> = ["/", homeURL.path, "/System/Volumes/Data"]
+        
+        for volumeURL in volumeURLs ?? [] {
+            let path = volumeURL.path
+            // Skip root, home, and system volumes
+            guard !excludedPaths.contains(path) else { continue }
+            // Skip if it's a hidden system volume (starts with /System/Volumes/)
+            guard !path.hasPrefix("/System/Volumes/") || path == "/System/Volumes/Data" else { continue }
+            
+            let volumeName = volumeURL.lastPathComponent
+            items.append(SidebarItem(type: .item, title: volumeName, symbol: "externaldrive", action: { [weak self] in
+                self?.onItemSelect?(volumeURL)
+            }))
+            itemURLs.append(volumeURL)
+        }
 
         // Tags Section
         items.append(SidebarItem(type: .header, title: "Tags"))
