@@ -991,6 +991,13 @@ class MainWindowController: NSWindowController {
             name: .directoryStateItemsDidChange,
             object: nil
         )
+        
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleSelectionDidChange),
+            name: .selectionDidChange,
+            object: nil
+        )
     }
 
     @objc private func handleToggleSidebar() {
@@ -1003,6 +1010,12 @@ class MainWindowController: NSWindowController {
               let directoryState = notification.object as? DirectoryState,
               directoryState === activeTab.directoryState else { return }
         updateStatusBar()
+    }
+    
+    @objc private func handleSelectionDidChange(_ notification: Notification) {
+        guard let statusBar = statusBarView,
+              let count = notification.userInfo?["count"] as? Int else { return }
+        statusBar.selectedCount = count
     }
 
     private func showRecents() {

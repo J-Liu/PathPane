@@ -860,6 +860,9 @@ extension FileListViewController: NSTableViewDelegate {
         }
 
         updateStatusBar()
+        
+        // Notify MainWindowController to update status bar
+        NotificationCenter.default.post(name: .selectionDidChange, object: self, userInfo: ["count": tableView.selectedRowIndexes.count])
 
         // If open behavior is single click, open the selected item
         if settings.openBehavior == .singleClick {
