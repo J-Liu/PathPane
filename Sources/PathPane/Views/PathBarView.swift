@@ -8,6 +8,9 @@ import AppKit
 class PathBarView: NSView {
 
     // MARK: - Properties
+    
+    // Associated object key for arrow button URL
+    private var arrowURLKey: UInt8 = 0
 
     var currentURL: URL? {
         didSet {
@@ -372,19 +375,12 @@ class PathBarView: NSView {
         for (index, component) in components.enumerated() {
             let isLast = index == components.count - 1
             
-            // Add separator if not first
+            // Add separator arrow if not first
             if index > 0 {
-                let separator = NSImageView()
-                separator.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
-                separator.contentTintColor = .tertiaryLabelColor
-                separator.translatesAutoresizingMaskIntoConstraints = false
-                
-                NSLayoutConstraint.activate([
-                    separator.widthAnchor.constraint(equalToConstant: 8),
-                    separator.heightAnchor.constraint(equalToConstant: 8)
-                ])
-                
-                stackView.addArrangedSubview(separator)
+                // Arrow shows subdirectories of the parent component
+                let parentURL = components[index - 1].1
+                let arrowButton = createArrowButton(parentURL: parentURL)
+                stackView.addArrangedSubview(arrowButton)
             }
             
             // Create button
@@ -462,6 +458,75 @@ class PathBarView: NSView {
     
     @objc private func handlePathClick(_ sender: PathBarButton) {
         guard let url = sender.pathURL else { return }
+        onPathClick?(url)
+    }
+    
+    // MARK: - Arrow Button
+    
+    private func createArrowButton(parentURL: URL) -> NSButton {
+        let button = NSButton()
+        button.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
+        button.contentTintColor = .tertiaryLabelColor
+        button.bezelStyle = .inline
+        button.isBordered = false
+        button.target = self
+        button.action = #selector(handleArrowClick(_:))
+        button.toolTip = "Show subdirectories"
+        
+        // Store URL in associated object
+        objc_setAssociatedObject(button, &arrowURLKey, parentURL, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        
+        return button
+    }
+    
+    @objc private func handleArrowClick(_ sender: NSButton) {
+        guard let parentURL = objc_getAssociatedObject(sender, &arrowURLKey) as? URL else { return }
+        showSubdirectoryMenu(for: parentURL, from: sender)
+    }
+    
+    private func showSubdirectoryMenu(for parentURL: URL, from view: NSView) {
+        let menu = NSMenu()
+        
+        // Get subdirectories
+        do {
+            let items = try FileManager.default.contentsOfDirectory(
+                at: parentURL,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            )
+            
+            // Sort by name
+            let sortedItems = items.sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+            
+            for item in sortedItems {
+                let isDirectory = try item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory ?? false
+                if isDirectory {
+                    let menuItem = NSMenuItem(title: item.lastPathComponent, action: #selector(handleSubdirMenuClick(_:)), keyEquivalent: "")
+                    menuItem.target = self
+                    menuItem.representedObject = item
+                    menuItem.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+                    menu.addItem(menuItem)
+                }
+            }
+        } catch {
+            // Cannot read directory, add empty item
+            let emptyItem = NSMenuItem(title: "Cannot access", action: nil, keyEquivalent: "")
+            emptyItem.isEnabled = false
+            menu.addItem(emptyItem)
+        }
+        
+        if menu.items.isEmpty {
+            let emptyItem = NSMenuItem(title: "No subdirectories", action: nil, keyEquivalent: "")
+            emptyItem.isEnabled = false
+            menu.addItem(emptyItem)
+        }
+        
+        // Show menu
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
+    }
+    
+    @objc private func handleSubdirMenuClick(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
         onPathClick?(url)
     }
 }
