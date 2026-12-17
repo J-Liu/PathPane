@@ -1001,6 +1001,7 @@ extension FileListViewController: NSTableViewDelegate {
             textField.backgroundColor = .clear
             textField.alignment = .right
             textField.lineBreakMode = .byTruncatingTail
+            textField.textColor = .tertiaryLabelColor
             textField.translatesAutoresizingMaskIntoConstraints = false
             cell?.addSubview(textField)
             cell?.textField = textField
@@ -1038,6 +1039,7 @@ extension FileListViewController: NSTableViewDelegate {
             textField.isBordered = false
             textField.backgroundColor = .clear
             textField.lineBreakMode = .byTruncatingTail
+            textField.textColor = .tertiaryLabelColor
             textField.translatesAutoresizingMaskIntoConstraints = false
             cell?.addSubview(textField)
             cell?.textField = textField
@@ -1076,6 +1078,7 @@ extension FileListViewController: NSTableViewDelegate {
             textField.isBordered = false
             textField.backgroundColor = .clear
             textField.lineBreakMode = .byTruncatingTail
+            textField.textColor = .tertiaryLabelColor
             textField.translatesAutoresizingMaskIntoConstraints = false
             cell?.addSubview(textField)
             cell?.textField = textField
