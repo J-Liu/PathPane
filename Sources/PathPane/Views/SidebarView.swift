@@ -44,13 +44,20 @@ enum FavoriteFolders {
 
 // MARK: - Sidebar Item
 
+enum SidebarItemType {
+    case header
+    case item
+}
+
 struct SidebarItem {
+    let type: SidebarItemType
     let title: String
     let symbol: String
     let tagColor: NSColor?
-    let action: () -> Void
+    let action: (() -> Void)?
 
-    init(title: String, symbol: String, tagColor: NSColor? = nil, action: @escaping () -> Void) {
+    init(type: SidebarItemType, title: String, symbol: String = "", tagColor: NSColor? = nil, action: (() -> Void)? = nil) {
+        self.type = type
         self.title = title
         self.symbol = symbol
         self.tagColor = tagColor
@@ -106,7 +113,8 @@ class SidebarView: NSView {
         tableView.headerView = nil
         tableView.allowsEmptySelection = true
         tableView.allowsMultipleSelection = false
-        tableView.intercellSpacing = NSSize(width: 0, height: 0)
+        tableView.rowHeight = 24
+        tableView.intercellSpacing = NSSize(width: 0, height: 2)
 
         // Add column
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("item"))
@@ -135,11 +143,13 @@ class SidebarView: NSView {
         let homeURL = FileManager.default.homeDirectoryForCurrentUser
 
         // Recents
-        items.append(SidebarItem(title: "Recents", symbol: "clock") { [weak self] in
+        items.append(SidebarItem(type: .item, title: "Recents", symbol: "clock", action: { [weak self] in
             self?.onRecentsSelect?()
-        })
+        }))
 
-        // Favorites
+        // Favorites Section
+        items.append(SidebarItem(type: .header, title: "Favorites"))
+
         let favoritePaths = [
             "/Applications",
             homeURL.appendingPathComponent("Documents").path,
@@ -154,45 +164,49 @@ class SidebarView: NSView {
             if FileManager.default.fileExists(atPath: path) {
                 let label = FavoriteFolders.label(for: path)
                 let url = URL(fileURLWithPath: path)
-                items.append(SidebarItem(title: label.name, symbol: label.symbol) { [weak self] in
+                items.append(SidebarItem(type: .item, title: label.name, symbol: label.symbol, action: { [weak self] in
                     self?.onItemSelect?(url)
-                })
+                }))
             }
         }
 
         // Custom shortcuts
         for url in settings.sidebarShortcuts {
-            items.append(SidebarItem(title: url.lastPathComponent, symbol: "folder") { [weak self] in
+            items.append(SidebarItem(type: .item, title: url.lastPathComponent, symbol: "folder", action: { [weak self] in
                 self?.onItemSelect?(url)
-            })
+            }))
         }
 
-        // Locations
+        // Locations Section
+        items.append(SidebarItem(type: .header, title: "Locations"))
+
         // iCloud Drive
         let iCloudPath = homeURL.path + "/Library/Mobile Documents/com~apple~CloudDocs"
         if FileManager.default.fileExists(atPath: iCloudPath) {
             let iCloudURL = URL(fileURLWithPath: iCloudPath)
-            items.append(SidebarItem(title: "iCloud Drive", symbol: "icloud") { [weak self] in
+            items.append(SidebarItem(type: .item, title: "iCloud Drive", symbol: "icloud", action: { [weak self] in
                 self?.onItemSelect?(iCloudURL)
-            })
+            }))
         }
 
         // User home
-        items.append(SidebarItem(title: (homeURL.path as NSString).lastPathComponent, symbol: "house") { [weak self] in
+        items.append(SidebarItem(type: .item, title: (homeURL.path as NSString).lastPathComponent, symbol: "house", action: { [weak self] in
             self?.onItemSelect?(homeURL)
-        })
+        }))
 
         // Macintosh HD
         let rootURL = URL(fileURLWithPath: "/")
-        items.append(SidebarItem(title: "Macintosh HD", symbol: "internaldrive") { [weak self] in
+        items.append(SidebarItem(type: .item, title: "Macintosh HD", symbol: "internaldrive", action: { [weak self] in
             self?.onItemSelect?(rootURL)
-        })
+        }))
 
-        // Tags
+        // Tags Section
+        items.append(SidebarItem(type: .header, title: "Tags"))
+
         for (name, color) in SidebarTags.values {
-            items.append(SidebarItem(title: name, symbol: "circle.fill", tagColor: color) { [weak self] in
+            items.append(SidebarItem(type: .item, title: name, symbol: "circle.fill", tagColor: color, action: { [weak self] in
                 self?.onTagSelect?(name)
-            })
+            }))
         }
 
         tableView.reloadData()
@@ -200,7 +214,6 @@ class SidebarView: NSView {
 
     func selectItem(for url: URL) {
         // Find and select the item for this URL
-        // TODO: Match URL with item action
     }
 }
 
@@ -210,6 +223,11 @@ extension SidebarView: NSTableViewDataSource {
 
     func numberOfRows(in tableView: NSTableView) -> Int {
         return items.count
+    }
+
+    func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
+        guard row < items.count else { return false }
+        return items[row].type == .header
     }
 }
 
@@ -221,7 +239,37 @@ extension SidebarView: NSTableViewDelegate {
         guard row < items.count else { return nil }
         let item = items[row]
 
-        let cellIdentifier = NSUserInterfaceItemIdentifier("SidebarCell")
+        if item.type == .header {
+            let headerIdentifier = NSUserInterfaceItemIdentifier("HeaderCell")
+            var cell = tableView.makeView(withIdentifier: headerIdentifier, owner: self) as? NSTableCellView
+
+            if cell == nil {
+                cell = NSTableCellView()
+                cell?.identifier = headerIdentifier
+
+                let textField = NSTextField()
+                textField.translatesAutoresizingMaskIntoConstraints = false
+                textField.isBezeled = false
+                textField.isEditable = false
+                textField.drawsBackground = false
+                textField.font = .systemFont(ofSize: 11, weight: .semibold)
+                textField.textColor = .secondaryLabelColor
+                cell?.textField = textField
+                cell?.addSubview(textField)
+
+                NSLayoutConstraint.activate([
+                    textField.leadingAnchor.constraint(equalTo: cell!.leadingAnchor, constant: 8),
+                    textField.trailingAnchor.constraint(equalTo: cell!.trailingAnchor),
+                    textField.centerYAnchor.constraint(equalTo: cell!.centerYAnchor)
+                ])
+            }
+
+            cell?.textField?.stringValue = item.title
+            return cell
+        }
+
+        // Regular item cell
+        let cellIdentifier = NSUserInterfaceItemIdentifier("ItemCell")
         var cell = tableView.makeView(withIdentifier: cellIdentifier, owner: self) as? NSTableCellView
 
         if cell == nil {
@@ -230,7 +278,6 @@ extension SidebarView: NSTableViewDelegate {
 
             let imageView = NSImageView()
             imageView.translatesAutoresizingMaskIntoConstraints = false
-            imageView.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 16, weight: .medium)
             cell?.imageView = imageView
             cell?.addSubview(imageView)
 
@@ -244,31 +291,97 @@ extension SidebarView: NSTableViewDelegate {
             cell?.addSubview(textField)
 
             NSLayoutConstraint.activate([
-                imageView.leadingAnchor.constraint(equalTo: cell!.leadingAnchor, constant: 0),
+                imageView.leadingAnchor.constraint(equalTo: cell!.leadingAnchor, constant: 8),
                 imageView.centerYAnchor.constraint(equalTo: cell!.centerYAnchor),
-                imageView.widthAnchor.constraint(equalToConstant: 20),
-                imageView.heightAnchor.constraint(equalToConstant: 20),
+                imageView.widthAnchor.constraint(equalToConstant: 18),
+                imageView.heightAnchor.constraint(equalToConstant: 18),
 
                 textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 6),
-                textField.trailingAnchor.constraint(equalTo: cell!.trailingAnchor),
+                textField.trailingAnchor.constraint(equalTo: cell!.trailingAnchor, constant: -8),
                 textField.centerYAnchor.constraint(equalTo: cell!.centerYAnchor)
             ])
         }
 
         cell?.textField?.stringValue = item.title
 
+        // Configure icon
+        let pointSize: CGFloat = item.tagColor != nil ? 12 : 18
+        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
         if let image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: item.title) {
-            cell?.imageView?.image = image
+            cell?.imageView?.image = image.withSymbolConfiguration(config)
             cell?.imageView?.contentTintColor = item.tagColor ?? NSColor.controlAccentColor
         }
 
         return cell
     }
 
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let rowIdentifier = NSUserInterfaceItemIdentifier("RowView")
+        var rowView = tableView.makeView(withIdentifier: rowIdentifier, owner: self) as? SidebarRowView
+
+        if rowView == nil {
+            rowView = SidebarRowView()
+            rowView?.identifier = rowIdentifier
+        }
+
+        rowView?.isGroupRow = items[row].type == .header
+        return rowView
+    }
+
     func tableViewSelectionDidChange(_ notification: Notification) {
+        // Redraw cells to update appearance
+        tableView.reloadData()
+
         let selectedRow = tableView.selectedRow
         guard selectedRow >= 0 && selectedRow < items.count else { return }
-        items[selectedRow].action()
+        items[selectedRow].action?()
+    }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        guard row < items.count else { return false }
+        return items[row].type == .item
+    }
+
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        guard row < items.count else { return 24 }
+        if items[row].type == .header {
+            return 20
+        }
+        return 24
+    }
+}
+
+// MARK: - Sidebar Row View
+
+class SidebarRowView: NSTableRowView {
+
+    var isGroupRow: Bool = false
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        if isGroupRow { return }
+
+        let selectionRect = NSRect(x: 4, y: 2, width: bounds.width - 8, height: bounds.height - 4)
+        let path = NSBezierPath(roundedRect: selectionRect, xRadius: 6, yRadius: 6)
+        NSColor.controlAccentColor.setFill()
+        path.fill()
+    }
+
+    override var isSelected: Bool {
+        didSet {
+            // Update text color based on selection
+            if let cell = subviews.first as? NSTableCellView {
+                if isSelected {
+                    cell.textField?.textColor = .white
+                    cell.textField?.font = .systemFont(ofSize: 13, weight: .bold)
+                    if let imageView = cell.imageView {
+                        imageView.contentTintColor = .white
+                    }
+                } else {
+                    cell.textField?.textColor = .labelColor
+                    cell.textField?.font = .systemFont(ofSize: 13, weight: .medium)
+                }
+            }
+        }
     }
 }
 
