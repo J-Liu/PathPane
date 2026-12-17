@@ -81,7 +81,12 @@ class SidebarView: NSView {
     private let settings = SettingsManager.shared
 
     private var items: [SidebarItem] = []
+    private var itemURLs: [URL] = []
     private var eventMonitor: Any?
+    
+    // Row heights - customize these
+    var itemRowHeight: CGFloat = 35 { didSet { tableView.rowHeight = itemRowHeight } }
+    var headerRowHeight: CGFloat = 20
 
     // MARK: - Initialization
 
@@ -114,7 +119,7 @@ class SidebarView: NSView {
         tableView.headerView = nil
         tableView.allowsEmptySelection = true
         tableView.allowsMultipleSelection = false
-        tableView.rowHeight = 26
+        tableView.rowHeight = itemRowHeight
         tableView.refusesFirstResponder = false
 
         // Add column with proper width
@@ -162,6 +167,7 @@ class SidebarView: NSView {
 
     private func loadItems() {
         items.removeAll()
+        itemURLs.removeAll()
 
         let homeURL = FileManager.default.homeDirectoryForCurrentUser
 
@@ -169,9 +175,11 @@ class SidebarView: NSView {
         items.append(SidebarItem(type: .item, title: "Recents", symbol: "clock", action: { [weak self] in
             self?.onRecentsSelect?()
         }))
+        itemURLs.append(URL(fileURLWithPath: "recents"))
 
         // Favorites Section
         items.append(SidebarItem(type: .header, title: "Favorites"))
+        itemURLs.append(URL(fileURLWithPath: "header"))
 
         let favoritePaths = [
             "/Applications",
@@ -190,6 +198,7 @@ class SidebarView: NSView {
                 items.append(SidebarItem(type: .item, title: label.name, symbol: label.symbol, action: { [weak self] in
                     self?.onItemSelect?(url)
                 }))
+                itemURLs.append(url)
             }
         }
 
@@ -198,10 +207,12 @@ class SidebarView: NSView {
             items.append(SidebarItem(type: .item, title: url.lastPathComponent, symbol: "folder", action: { [weak self] in
                 self?.onItemSelect?(url)
             }))
+            itemURLs.append(url)
         }
 
         // Locations Section
         items.append(SidebarItem(type: .header, title: "Locations"))
+        itemURLs.append(URL(fileURLWithPath: "header"))
 
         // iCloud Drive
         let iCloudPath = homeURL.path + "/Library/Mobile Documents/com~apple~CloudDocs"
@@ -210,50 +221,45 @@ class SidebarView: NSView {
             items.append(SidebarItem(type: .item, title: "iCloud Drive", symbol: "icloud", action: { [weak self] in
                 self?.onItemSelect?(iCloudURL)
             }))
+            itemURLs.append(iCloudURL)
         }
 
         // User home
         items.append(SidebarItem(type: .item, title: (homeURL.path as NSString).lastPathComponent, symbol: "house", action: { [weak self] in
             self?.onItemSelect?(homeURL)
         }))
+        itemURLs.append(homeURL)
 
         // Macintosh HD
         let rootURL = URL(fileURLWithPath: "/")
         items.append(SidebarItem(type: .item, title: "Macintosh HD", symbol: "internaldrive", action: { [weak self] in
             self?.onItemSelect?(rootURL)
         }))
+        itemURLs.append(rootURL)
 
         // Tags Section
         items.append(SidebarItem(type: .header, title: "Tags"))
+        itemURLs.append(URL(fileURLWithPath: "header"))
 
         for (name, color) in SidebarTags.values {
             items.append(SidebarItem(type: .item, title: name, symbol: "circle.fill", tagColor: color, action: { [weak self] in
                 self?.onTagSelect?(name)
             }))
+            itemURLs.append(URL(fileURLWithPath: "tag:\(name)"))
         }
 
         tableView.reloadData()
     }
 
     func selectItem(for url: URL) {
-        // Find and select the item for this URL
-        let homeURL = FileManager.default.homeDirectoryForCurrentUser
-        for (index, item) in items.enumerated() {
-            guard item.type == .item else { continue }
-            let paths: [String: String] = [
-                "Applications": "/Applications",
-                "Desktop": homeURL.appendingPathComponent("Desktop").path,
-                "Documents": homeURL.appendingPathComponent("Documents").path,
-                "Downloads": homeURL.appendingPathComponent("Downloads").path,
-                "Pictures": homeURL.appendingPathComponent("Pictures").path,
-                "Music": homeURL.appendingPathComponent("Music").path,
-                "Movies": homeURL.appendingPathComponent("Movies").path,
-            ]
-            if let itemPath = paths[item.title], itemPath == url.path {
+        for (index, itemURL) in itemURLs.enumerated() {
+            if itemURL == url {
                 tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
                 return
             }
         }
+        // No match, clear selection
+        tableView.deselectAll(nil)
     }
 }
 
@@ -326,7 +332,7 @@ extension SidebarView: NSTableViewDelegate {
             textField.isBezeled = false
             textField.isEditable = false
             textField.drawsBackground = false
-            textField.font = .systemFont(ofSize: 12, weight: .medium)
+            textField.font = .systemFont(ofSize: 13, weight: .medium)
             textField.lineBreakMode = .byTruncatingTail
             cell?.textField = textField
             cell?.addSubview(textField)
@@ -388,11 +394,11 @@ extension SidebarView: NSTableViewDelegate {
     }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        guard row < items.count else { return 26 }
+        guard row < items.count else { return tableView.rowHeight }
         if items[row].type == .header {
-            return 20
+            return headerRowHeight
         }
-        return 26
+        return tableView.rowHeight
     }
 }
 
