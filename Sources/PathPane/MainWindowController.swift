@@ -253,10 +253,38 @@ class MainWindowController: NSWindowController {
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
+        toolbar.autosavesConfiguration = false
 
         window.toolbar = toolbar
         window.toolbarStyle = .unified
         self.toolbar = toolbar
+        
+        // Force reload default items
+        toolbar.items.forEach { _ in toolbar.removeItem(at: 0) }
+        for identifier in toolbarDefaultItemIdentifiers(toolbar) {
+            if identifier == .flexibleSpace || identifier == .space {
+                toolbar.insertItem(withItemIdentifier: identifier, at: toolbar.items.count)
+            } else if let item = self.toolbar(toolbar, itemForItemIdentifier: identifier, willBeInsertedIntoToolbar: true) {
+                toolbar.insertItem(withItemIdentifier: item.itemIdentifier, at: toolbar.items.count)
+            }
+        }
+    }
+
+    private func createSidebarToggleToolbarItem() -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("sidebarToggle"))
+        item.label = "Sidebar"
+        item.paletteLabel = "Sidebar"
+        item.toolTip = "Toggle Sidebar"
+        
+        let button = NSButton()
+        button.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: "Sidebar")
+        button.bezelStyle = .inline
+        button.isBordered = false
+        button.target = self
+        button.action = #selector(toggleSidebar(_:))
+        
+        item.view = button
+        return item
     }
 
     private func createNavigationToolbarItem() -> NSToolbarItem {
@@ -265,23 +293,32 @@ class MainWindowController: NSWindowController {
         item.paletteLabel = "Navigation"
         
         let segmentedControl = NSSegmentedControl()
-        segmentedControl.segmentCount = 2
-        segmentedControl.trackingMode = .momentary
+        segmentedControl.segmentCount = 3
+        segmentedControl.trackingMode = .selectOne
         segmentedControl.segmentStyle = .rounded
         
-        let backImage = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "Back")
+        let backImage = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "Back")?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
         segmentedControl.setImage(backImage, forSegment: 0)
         segmentedControl.setToolTip("Back", forSegment: 0)
-        segmentedControl.setWidth(28, forSegment: 0)
+        segmentedControl.setWidth(34, forSegment: 0)
         
-        let forwardImage = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Forward")
-        segmentedControl.setImage(forwardImage, forSegment: 1)
-        segmentedControl.setToolTip("Forward", forSegment: 1)
-        segmentedControl.setWidth(28, forSegment: 1)
+        let upImage = NSImage(systemSymbolName: "chevron.up", accessibilityDescription: "Up")?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
+        segmentedControl.setImage(upImage, forSegment: 1)
+        segmentedControl.setToolTip("Enclosing Folder", forSegment: 1)
+        segmentedControl.setWidth(34, forSegment: 1)
+        
+        let forwardImage = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Forward")?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
+        segmentedControl.setImage(forwardImage, forSegment: 2)
+        segmentedControl.setToolTip("Forward", forSegment: 2)
+        segmentedControl.setWidth(34, forSegment: 2)
         
         segmentedControl.target = self
         segmentedControl.action = #selector(handleNavigationSegment(_:))
-        segmentedControl.frame = NSRect(x: 0, y: 0, width: 60, height: 28)
+        segmentedControl.selectedSegment = -1  // No initial selection
+        segmentedControl.frame = NSRect(x: 0, y: 0, width: 110, height: 28)
         
         item.view = segmentedControl
         return item
@@ -293,31 +330,24 @@ class MainWindowController: NSWindowController {
         item.paletteLabel = "View Mode"
         
         let segmentedControl = NSSegmentedControl()
-        segmentedControl.segmentCount = 3
+        segmentedControl.segmentCount = 4
         segmentedControl.trackingMode = .selectOne
         segmentedControl.segmentStyle = .rounded
         
-        let listImage = NSImage(systemSymbolName: "list.bullet", accessibilityDescription: "List")
-        segmentedControl.setImage(listImage, forSegment: 0)
-        segmentedControl.setToolTip("List", forSegment: 0)
-        segmentedControl.setWidth(34, forSegment: 0)
-        
-        let iconImage = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: "Icons")
-        segmentedControl.setImage(iconImage, forSegment: 1)
-        segmentedControl.setToolTip("Icons", forSegment: 1)
-        segmentedControl.setWidth(34, forSegment: 1)
-        
-        let thumbnailImage = NSImage(systemSymbolName: "square.grid.3x3", accessibilityDescription: "Thumbnails")
-        segmentedControl.setImage(thumbnailImage, forSegment: 2)
-        segmentedControl.setToolTip("Thumbnails", forSegment: 2)
-        segmentedControl.setWidth(34, forSegment: 2)
+        for (index, mode) in ViewMode.allCases.enumerated() {
+            let image = NSImage(systemSymbolName: mode.symbol, accessibilityDescription: mode.displayName)?
+                .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
+            segmentedControl.setImage(image, forSegment: index)
+            segmentedControl.setToolTip(mode.displayName, forSegment: index)
+            segmentedControl.setWidth(34, forSegment: index)
+        }
         
         // Set initial selection
         updateViewModeSelection(segmentedControl)
         
         segmentedControl.target = self
         segmentedControl.action = #selector(handleViewModeSegment(_:))
-        segmentedControl.frame = NSRect(x: 0, y: 0, width: 112, height: 28)
+        segmentedControl.frame = NSRect(x: 0, y: 0, width: 150, height: 28)
         
         viewModeSegmentedControl = segmentedControl
         item.view = segmentedControl
@@ -326,13 +356,8 @@ class MainWindowController: NSWindowController {
     
     private func updateViewModeSelection(_ control: NSSegmentedControl) {
         let mode = SettingsManager.shared.viewMode
-        switch mode {
-        case .list:
-            control.selectedSegment = 0
-        case .icon:
-            control.selectedSegment = 1
-        case .thumbnail:
-            control.selectedSegment = 2
+        if let index = ViewMode.allCases.firstIndex(of: mode) {
+            control.selectedSegment = index
         }
     }
     
@@ -346,8 +371,14 @@ class MainWindowController: NSWindowController {
         button.image = NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: "Sort")
         button.bezelStyle = .inline
         button.isBordered = false
-        button.imagePosition = .imageOnly
+        button.target = self
+        button.action = #selector(showSortMenu(_:))
         
+        item.view = button
+        return item
+    }
+    
+    @objc private func showSortMenu(_ sender: NSButton) {
         let menu = NSMenu()
         menu.delegate = self
         
@@ -393,11 +424,7 @@ class MainWindowController: NSWindowController {
         showHiddenItem.target = self
         menu.addItem(showHiddenItem)
         
-        button.menu = menu
-        button.frame = NSRect(x: 0, y: 0, width: 28, height: 28)
-        
-        item.view = button
-        return item
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
     }
     
     // MARK: - Sort Actions
@@ -449,13 +476,15 @@ class MainWindowController: NSWindowController {
         button.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: "Share")
         button.bezelStyle = .inline
         button.isBordered = false
-        button.imagePosition = .imageOnly
         button.target = self
-        button.action = #selector(shareSelectedItems(_:))
-        button.frame = NSRect(x: 0, y: 0, width: 28, height: 28)
+        button.action = #selector(showShareMenu(_:))
         
         item.view = button
         return item
+    }
+    
+    @objc private func showShareMenu(_ sender: NSButton) {
+        shareSelectedItems(sender)
     }
     
     private func createTagsToolbarItem() -> NSToolbarItem {
@@ -468,8 +497,14 @@ class MainWindowController: NSWindowController {
         button.image = NSImage(systemSymbolName: "tag", accessibilityDescription: "Tags")
         button.bezelStyle = .inline
         button.isBordered = false
-        button.imagePosition = .imageOnly
+        button.target = self
+        button.action = #selector(showTagsMenu(_:))
         
+        item.view = button
+        return item
+    }
+    
+    @objc private func showTagsMenu(_ sender: NSButton) {
         let menu = NSMenu()
         
         let colors = ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray"]
@@ -480,11 +515,7 @@ class MainWindowController: NSWindowController {
             menu.addItem(menuItem)
         }
         
-        button.menu = menu
-        button.frame = NSRect(x: 0, y: 0, width: 28, height: 28)
-        
-        item.view = button
-        return item
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
     }
     
     private func createActionsToolbarItem() -> NSToolbarItem {
@@ -493,32 +524,15 @@ class MainWindowController: NSWindowController {
         item.paletteLabel = "Actions"
         item.toolTip = "Actions"
 
-        // Create rounded button container
-        let container = NSView()
-        container.wantsLayer = true
-        container.translatesAutoresizingMaskIntoConstraints = false
-
+        // Use ellipsis.circle for circular button with 3 dots
         let button = NSButton()
-        button.bezelStyle = .circular
-        button.isBordered = true
+        button.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: "Actions")
+        button.bezelStyle = .inline
+        button.isBordered = false
         button.target = self
         button.action = #selector(showActionsMenu(_:))
-        button.translatesAutoresizingMaskIntoConstraints = false
-
-        // Use centered dots + chevron
-        button.title = "···▾"
-        button.font = .systemFont(ofSize: 13, weight: .bold)
-
-        container.addSubview(button)
-
-        NSLayoutConstraint.activate([
-            button.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            button.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            container.widthAnchor.constraint(equalToConstant: 44),
-            container.heightAnchor.constraint(equalToConstant: 28)
-        ])
-
-        item.view = container
+        
+        item.view = button
         return item
     }
 
@@ -570,7 +584,8 @@ class MainWindowController: NSWindowController {
         searchField.action = #selector(performSearch(_:))
         searchField.bezelStyle = .roundedBezel
         searchField.isBezeled = true
-        searchField.frame = NSRect(x: 0, y: 0, width: 50, height: 24)
+        searchField.translatesAutoresizingMaskIntoConstraints = false
+        searchField.widthAnchor.constraint(equalToConstant: 150).isActive = true
 
         self.searchField = searchField
         item.view = searchField
@@ -636,6 +651,9 @@ class MainWindowController: NSWindowController {
         if let control = viewModeSegmentedControl {
             updateViewModeSelection(control)
         }
+        
+        // Update sidebar selection to match current directory
+        updateSidebarSelection()
     }
 
     private func updateStatusBar() {
@@ -713,10 +731,15 @@ class MainWindowController: NSWindowController {
     }
     
     @objc private func handleNavigationSegment(_ sender: NSSegmentedControl) {
-        switch sender.selectedSegment {
+        let selectedSegment = sender.selectedSegment
+        sender.selectedSegment = -1  // Clear selection immediately
+        
+        switch selectedSegment {
         case 0:
             goBack(sender)
         case 1:
+            goUp(sender)
+        case 2:
             goForward(sender)
         default:
             break
@@ -724,16 +747,13 @@ class MainWindowController: NSWindowController {
     }
     
     @objc private func handleViewModeSegment(_ sender: NSSegmentedControl) {
-        switch sender.selectedSegment {
-        case 0:
-            switchToListView(sender)
-        case 1:
-            switchToIconView(sender)
-        case 2:
-            switchToThumbnailView(sender)
-        default:
-            break
-        }
+        guard ViewMode.allCases.indices.contains(sender.selectedSegment) else { return }
+        let mode = ViewMode.allCases[sender.selectedSegment]
+        SettingsManager.shared.viewMode = mode
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.switchToViewMode(mode)
+        statusBarView?.showIconSizeSlider = (mode == .icon || mode == .gallery)
+        viewModeSegmentedControl?.selectedSegment = sender.selectedSegment
     }
 
     @objc func goToFolder(_ sender: Any?) {
@@ -897,12 +917,24 @@ class MainWindowController: NSWindowController {
         viewModeSegmentedControl?.selectedSegment = 1
     }
 
-    @objc func switchToThumbnailView(_ sender: Any?) {
-        SettingsManager.shared.viewMode = .thumbnail
+    @objc func switchToColumnView(_ sender: Any?) {
+        SettingsManager.shared.viewMode = .columns
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
-        contentVC?.switchToViewMode(.thumbnail)
+        contentVC?.switchToViewMode(.columns)
+        statusBarView?.showIconSizeSlider = false
+        if let index = ViewMode.allCases.firstIndex(of: .columns) {
+            viewModeSegmentedControl?.selectedSegment = index
+        }
+    }
+
+    @objc func switchToGalleryView(_ sender: Any?) {
+        SettingsManager.shared.viewMode = .gallery
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.switchToViewMode(.gallery)
         statusBarView?.showIconSizeSlider = true
-        viewModeSegmentedControl?.selectedSegment = 2
+        if let index = ViewMode.allCases.firstIndex(of: .gallery) {
+            viewModeSegmentedControl?.selectedSegment = index
+        }
     }
     
     private func setIconSize(_ size: Double) {
@@ -984,7 +1016,8 @@ class MainWindowController: NSWindowController {
     
     @objc func shareSelectedItems(_ sender: Any?) {
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
-        if let items = contentVC?.fileListViewController?.selectedItems, !items.isEmpty {
+        let items = contentVC?.getSelectedItems() ?? []
+        if !items.isEmpty {
             let urls = items.map { $0.url }
             let sharingServicePicker = NSSharingServicePicker(items: urls)
             if let button = sender as? NSButton {
@@ -1018,6 +1051,13 @@ class MainWindowController: NSWindowController {
         
         NotificationCenter.default.addObserver(
             self,
+            selector: #selector(handleURLDidChange),
+            name: .directoryStateURLDidChange,
+            object: nil
+        )
+        
+        NotificationCenter.default.addObserver(
+            self,
             selector: #selector(handleSelectionDidChange),
             name: .selectionDidChange,
             object: nil
@@ -1026,6 +1066,15 @@ class MainWindowController: NSWindowController {
 
     @objc private func handleToggleSidebar() {
         toggleSidebar(nil)
+    }
+    
+    @objc private func handleURLDidChange(_ notification: Notification) {
+        // Update window title when directory URL changes
+        guard let activeTab = tabManager.activeTab,
+              let directoryState = notification.object as? DirectoryState,
+              directoryState === activeTab.directoryState else { return }
+        window?.title = directoryState.currentURL.lastPathComponent
+        updateSidebarSelection()
     }
     
     @objc private func handleItemsDidChange(_ notification: Notification) {
@@ -1344,6 +1393,8 @@ extension MainWindowController: NSToolbarDelegate {
     
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch itemIdentifier.rawValue {
+        case "sidebarToggle":
+            return createSidebarToggleToolbarItem()
         case "navigation":
             return createNavigationToolbarItem()
         case "viewMode":
@@ -1365,14 +1416,20 @@ extension MainWindowController: NSToolbarDelegate {
     
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
-            .flexibleSpace,  // Push everything to the right
+            NSToolbarItem.Identifier("sidebarToggle"),
+            .flexibleSpace,
             NSToolbarItem.Identifier("navigation"),
+            .space,
             NSToolbarItem.Identifier("viewMode"),
             .space,
             NSToolbarItem.Identifier("sort"),
+            .space,
             NSToolbarItem.Identifier("share"),
+            .space,
             NSToolbarItem.Identifier("tags"),
+            .space,
             NSToolbarItem.Identifier("actions"),
+            .space,
             NSToolbarItem.Identifier("search")
         ]
     }
