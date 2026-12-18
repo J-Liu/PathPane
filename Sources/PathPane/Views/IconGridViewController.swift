@@ -78,13 +78,16 @@ class IconGridViewController: NSViewController {
     // MARK: - Lifecycle
 
     override func loadView() {
-        let dropTargetView = DropTargetView()
+        let dropTargetView = ContextMenuDropTargetView()
         dropTargetView.delegate = self
         dropTargetView.wantsLayer = true
         dropTargetView.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
         dropTargetView.showHighlight = false // We handle highlighting ourselves
         dropTargetView.onKeyDown = { [weak self] event in
             self?.handleKeyDown(event)
+        }
+        dropTargetView.onRightClick = { [weak self] point in
+            self?.handleRightClick(at: point)
         }
         view = dropTargetView
 
@@ -115,9 +118,6 @@ class IconGridViewController: NSViewController {
         
         // Enable dragging to other apps (Dock trash, Desktop, Finder)
         collectionView.setDraggingSourceOperationMask([.copy, .move, .delete], forLocal: false)
-
-        // Setup context menu
-        collectionView.menu = buildContextMenu()
 
         scrollView.documentView = collectionView
         view.addSubview(scrollView)
@@ -238,168 +238,6 @@ class IconGridViewController: NSViewController {
                 iconItem.updateCutAppearance()
             }
         }
-    }
-
-    // MARK: - Context Menu
-
-    private func buildContextMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.delegate = self
-        menu.autoenablesItems = false
-
-        // Open
-        menu.addItem(
-            NSMenuItem(
-                title: "Open",
-                action: #selector(openSelectedItems),
-                keyEquivalent: ""
-            )
-        )
-
-        // Open With submenu
-        let openWithItem = NSMenuItem(
-            title: "Open With",
-            action: nil,
-            keyEquivalent: ""
-        )
-        openWithItem.submenu = NSMenu()
-        openWithItem.submenu?.autoenablesItems = false
-        menu.addItem(openWithItem)
-
-        // Open in New Tab
-        menu.addItem(
-            NSMenuItem(
-                title: "Open in New Tab",
-                action: #selector(openInNewTab),
-                keyEquivalent: ""
-            )
-        )
-
-        // Quick Look
-        menu.addItem(
-            NSMenuItem(
-                title: "Quick Look",
-                action: #selector(quickLookSelectedItem),
-                keyEquivalent: ""
-            )
-        )
-
-        // Open Enclosing Folder
-        menu.addItem(
-            NSMenuItem(
-                title: "Open Enclosing Folder",
-                action: #selector(openEnclosingFolder),
-                keyEquivalent: ""
-            )
-        )
-
-        menu.addItem(NSMenuItem.separator())
-
-        // Get Info
-        menu.addItem(
-            NSMenuItem(
-                title: "Get Info",
-                action: #selector(getInfoForSelectedItem),
-                keyEquivalent: ""
-            )
-        )
-
-        // Rename
-        menu.addItem(
-            NSMenuItem(
-                title: "Rename…",
-                action: #selector(renameSelectedItem),
-                keyEquivalent: ""
-            )
-        )
-
-        // Compress
-        menu.addItem(
-            NSMenuItem(
-                title: "Compress",
-                action: #selector(compressSelectedItems),
-                keyEquivalent: ""
-            )
-        )
-
-        // Extract ZIP
-        menu.addItem(
-            NSMenuItem(
-                title: "Extract ZIP",
-                action: #selector(extractZip),
-                keyEquivalent: ""
-            )
-        )
-
-        // Duplicate
-        menu.addItem(
-            NSMenuItem(
-                title: "Duplicate",
-                action: #selector(duplicateSelectedItems),
-                keyEquivalent: ""
-            )
-        )
-
-        menu.addItem(NSMenuItem.separator())
-
-        // Cut
-        menu.addItem(
-            NSMenuItem(
-                title: "Cut",
-                action: #selector(cutSelectedItems),
-                keyEquivalent: ""
-            )
-        )
-
-        // Copy
-        menu.addItem(
-            NSMenuItem(
-                title: "Copy",
-                action: #selector(copySelectedItems),
-                keyEquivalent: ""
-            )
-        )
-
-        // Copy Path
-        menu.addItem(
-            NSMenuItem(
-                title: "Copy Path",
-                action: #selector(copyPath),
-                keyEquivalent: ""
-            )
-        )
-
-        // Tags submenu
-        let tagsItem = NSMenuItem(
-            title: "Tags",
-            action: nil,
-            keyEquivalent: ""
-        )
-        tagsItem.submenu = NSMenu()
-        tagsItem.submenu?.autoenablesItems = false
-        for (name, _) in SidebarTags.values {
-            let tagMenuItem = NSMenuItem(
-                title: name,
-                action: #selector(tagSelectedItems(_:)),
-                keyEquivalent: ""
-            )
-            tagMenuItem.target = self
-            tagsItem.submenu?.addItem(tagMenuItem)
-        }
-        menu.addItem(tagsItem)
-
-        menu.addItem(NSMenuItem.separator())
-
-        // Move to Trash
-        menu.addItem(
-            NSMenuItem(
-                title: "Move to Trash",
-                action: #selector(moveToTrash),
-                keyEquivalent: ""
-            )
-        )
-
-        return menu
     }
 
     @objc private func openInNewTab() {
@@ -1401,6 +1239,306 @@ extension IconGridViewController: DropTargetViewDelegate {
         return true
     }
     
+    // MARK: - Right Click Handling
+    
+    private func handleRightClick(at point: NSPoint) -> NSMenu? {
+        // Convert to collection view coordinates
+        let collectionViewPoint = collectionView.convert(point, from: self.view)
+        
+        // Check if clicking on an item
+        if let indexPath = collectionView.indexPathForItem(at: collectionViewPoint),
+           indexPath.item < directoryState.filteredItems.count {
+            let item = directoryState.filteredItems[indexPath.item]
+            
+            // If item is not selected, select only this item
+            if !collectionView.selectionIndexPaths.contains(indexPath) {
+                collectionView.deselectAll(nil)
+                collectionView.selectItems(at: [indexPath], scrollPosition: [])
+            }
+            
+            // Show item context menu
+            return buildItemContextMenu(for: item)
+        }
+        
+        // Show background context menu
+        return buildBackgroundContextMenu()
+    }
+    
+    // MARK: - Item Context Menu
+    
+    private func buildItemContextMenu(for item: FileItem) -> NSMenu {
+        let items = selectedItems ?? []
+        
+        return ContextMenuBuilder.buildItemContextMenu(
+            selectedItems: items,
+            directoryState: directoryState,
+            openAction: { [weak self] items in
+                self?.openItems(items)
+            },
+            openWithAction: { [weak self] item in
+                self?.openWithApplication(for: item)
+            },
+            openInNewTabAction: { [weak self] url in
+                Task { @MainActor in
+                    self?.directoryState.load(url: url) { _ in
+                        DispatchQueue.main.async {
+                            self?.collectionView.reloadData()
+                        }
+                    }
+                }
+            },
+            quickLookAction: { [weak self] urls in
+                self?.showQuickLook(urls: urls)
+            },
+            getInfoAction: { [weak self] item in
+                self?.showInfo(for: item)
+            },
+            renameAction: { [weak self] in
+                self?.startRenamingSelected()
+            },
+            compressAction: { [weak self] items in
+                self?.compressItems(items)
+            },
+            extractAction: { [weak self] item in
+                self?.extractZipItem(item)
+            },
+            duplicateAction: { [weak self] items in
+                self?.duplicateItems(items)
+            },
+            copyAction: { [weak self] items in
+                self?.copyItems(items)
+            },
+            copyPathAction: { [weak self] item in
+                self?.copyPath(for: item)
+            },
+            tagAction: { [weak self] tag in
+                self?.applyTag(tag)
+            },
+            trashAction: { [weak self] items in
+                self?.trashItems(items)
+            },
+            revealAction: { [weak self] url in
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
+        )
+    }
+    
+    // MARK: - Background Context Menu
+    
+    private func buildBackgroundContextMenu() -> NSMenu {
+        let clipboard = FileClipboard.shared
+        let canPaste = clipboard.hasContent()
+        let canMoveHere = clipboard.hasContent() && clipboard.isCut
+        
+        return ContextMenuBuilder.buildBackgroundContextMenu(
+            directoryState: directoryState,
+            newFolderAction: { [weak self] in
+                self?.createNewFolder()
+            },
+            newTextFileAction: { [weak self] in
+                self?.createNewTextFile()
+            },
+            pasteAction: { [weak self] in
+                self?.pasteItems()
+            },
+            moveHereAction: { [weak self] in
+                self?.moveItemsHere()
+            },
+            openInNewTabAction: { [weak self] in
+                // Open current directory in new tab
+            },
+            addToSidebarAction: { [weak self] in
+                self?.addCurrentFolderToSidebar()
+            },
+            viewModeAction: { [weak self] mode in
+                self?.switchToViewMode(mode)
+            },
+            toggleHiddenAction: { [weak self] in
+                self?.toggleHiddenFiles()
+            },
+            refreshAction: { [weak self] in
+                self?.directoryState.reload()
+                self?.collectionView.reloadData()
+            },
+            currentViewMode: .icon,
+            showHidden: directoryState.showHiddenFiles,
+            canPaste: canPaste,
+            canMoveHere: canMoveHere
+        )
+    }
+    
+    // MARK: - Context Menu Actions
+    
+    private func openItems(_ items: [FileItem]) {
+        for item in items {
+            if item.isDirectory {
+                directoryState.load(url: item.url) { [weak self] _ in
+                    DispatchQueue.main.async {
+                        self?.collectionView.reloadData()
+                    }
+                }
+                break
+            } else if item.fileExtension.lowercased() == "zip" {
+                extractZipItem(item)
+            } else {
+                NSWorkspace.shared.open(item.url)
+            }
+        }
+    }
+    
+    private func openWithApplication(for item: FileItem) {
+        let urls = NSWorkspace.shared.urlsForApplications(toOpen: item.url)
+        guard let appURL = urls.first else { return }
+        NSWorkspace.shared.open([item.url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
+    }
+    
+    private func showQuickLook(urls: [URL]) {
+        if view.window != nil {
+            previewURLs = urls
+            if QLPreviewPanel.shared().isVisible {
+                QLPreviewPanel.shared().reloadData()
+            } else {
+                QLPreviewPanel.shared().makeKeyAndOrderFront(nil)
+            }
+        }
+    }
+    
+    private func showInfo(for item: FileItem) {
+        let infoController = InfoWindowController(fileItem: item)
+        infoController.showWindow(nil)
+    }
+    
+    private func compressItems(_ items: [FileItem]) {
+        let currentURL = directoryState.currentURL
+        let zipName = items.count == 1 ? items[0].name : "Archive"
+        var zipURL = currentURL.appendingPathComponent(zipName + ".zip")
+        
+        var counter = 1
+        while FileManager.default.fileExists(atPath: zipURL.path) {
+            zipURL = currentURL.appendingPathComponent("\(zipName) \(counter).zip")
+            counter += 1
+        }
+        
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent"]
+            + items.map { $0.url.path }
+            + [zipURL.path]
+        
+        do {
+            try process.run()
+            process.waitUntilExit()
+            directoryState.reload()
+        } catch {
+            print("Error creating zip: \(error)")
+        }
+    }
+    
+    private func extractZipItem(_ item: FileItem) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments = ["-x", "-k", item.url.path, directoryState.currentURL.path]
+        
+        do {
+            try process.run()
+            process.waitUntilExit()
+            directoryState.reload()
+        } catch {
+            print("Error extracting zip: \(error)")
+        }
+    }
+    
+    private func duplicateItems(_ items: [FileItem]) {
+        for item in items {
+            let destinationURL = uniqueURL(for: item.url)
+            do {
+                try FileManager.default.copyItem(at: item.url, to: destinationURL)
+            } catch {
+                print("Error duplicating \(item.url): \(error)")
+            }
+        }
+        directoryState.reload()
+        collectionView.reloadData()
+    }
+    
+    private func copyItems(_ items: [FileItem]) {
+        let urls = items.map { $0.url }
+        FileClipboard.shared.write(urls, cut: false)
+    }
+    
+    private func copyPath(for item: FileItem) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(item.url.path, forType: .string)
+    }
+    
+    private func applyTag(_ tag: String) {
+        let items = selectedItems ?? []
+        for item in items {
+            _ = TagManager.shared.applyTag(tag, to: item.url)
+        }
+        directoryState.reload()
+    }
+    
+    private func trashItems(_ items: [FileItem]) {
+        for item in items {
+            do {
+                try FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
+            } catch {
+                print("Error trashing: \(error)")
+            }
+        }
+        directoryState.reload()
+    }
+    
+    private func createNewTextFile() {
+        let baseURL = directoryState.currentURL
+        var fileName = "untitled.txt"
+        var fileURL = baseURL.appendingPathComponent(fileName)
+        var counter = 1
+        
+        while FileManager.default.fileExists(atPath: fileURL.path) {
+            fileName = "untitled \(counter).txt"
+            fileURL = baseURL.appendingPathComponent(fileName)
+            counter += 1
+        }
+        
+        FileManager.default.createFile(atPath: fileURL.path, contents: nil, attributes: nil)
+        directoryState.reload()
+    }
+    
+    private func moveItemsHere() {
+        let clipboard = FileClipboard.shared
+        guard !clipboard.urls.isEmpty, clipboard.isCut else { return }
+        
+        let destinationDir = directoryState.currentURL
+        clipboard.transfer(clipboard.urls, to: destinationDir, move: true) { [weak self] _ in
+            clipboard.finish(true, changeCount: clipboard.pasteboard.changeCount)
+            self?.directoryState.reload()
+            self?.collectionView.reloadData()
+        }
+    }
+    
+    private func addCurrentFolderToSidebar() {
+        // Add current directory to favorites in sidebar
+        var favorites = UserDefaults.standard.stringArray(forKey: "sidebarFavorites") ?? []
+        let path = directoryState.currentURL.path
+        if !favorites.contains(path) {
+            favorites.append(path)
+            UserDefaults.standard.set(favorites, forKey: "sidebarFavorites")
+            NotificationCenter.default.post(name: Notification.Name("PathPane.sidebarFavoritesChanged"), object: nil)
+        }
+    }
+    
+    private func switchToViewMode(_ mode: ViewMode) {
+        // Post notification to switch view mode
+        NotificationCenter.default.post(name: .globalViewModeDidChange, object: nil, userInfo: ["viewMode": mode])
+    }
+    
+    private func toggleHiddenFiles() {
+        directoryState.showHiddenFiles.toggle()
+    }
+    
     private func clearDropHighlight() {
         for item in collectionView.visibleItems() {
             if let iconItem = item as? IconGridItem {
@@ -1433,5 +1571,16 @@ class ThumbnailCache {
     func store(_ image: NSImage, for url: URL, size: Int) {
         let cost = Int(image.size.width * image.size.height * 4)
         cache.setObject(image, forKey: key(for: url, size: size) as NSString, cost: cost)
+    }
+}
+
+// MARK: - Context Menu Drop Target View
+
+class ContextMenuDropTargetView: DropTargetView {
+    var onRightClick: ((NSPoint) -> NSMenu?)?
+    
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let point = convert(event.locationInWindow, from: nil)
+        return onRightClick?(point)
     }
 }
