@@ -802,6 +802,15 @@ extension ThumbnailGridViewController: NSCollectionViewDataSource {
         let item = directoryState.filteredItems[indexPath.item]
         return item.url as NSURL
     }
+    
+    func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        // If dragged to trash, operation will be .delete
+        if operation == .delete {
+            // Files were moved to trash by the system
+            directoryState.reload()
+            collectionView.reloadData()
+        }
+    }
 }
 
 // MARK: - NSCollectionViewDelegate

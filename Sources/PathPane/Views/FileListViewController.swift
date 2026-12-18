@@ -959,6 +959,15 @@ extension FileListViewController: NSTableViewDataSource {
         let item = directoryState.filteredItems[row]
         return item.url as NSURL
     }
+    
+    func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        // If dragged to trash, operation will be .delete
+        if operation == .delete {
+            // Files were moved to trash by the system
+            directoryState.reload()
+            tableView.reloadData()
+        }
+    }
 }
 
 // MARK: - NSTableViewDelegate
