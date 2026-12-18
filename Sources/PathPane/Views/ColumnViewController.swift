@@ -3,6 +3,241 @@
 
 import AppKit
 @preconcurrency import Quartz
+@preconcurrency import AVFoundation
+import UniformTypeIdentifiers
+
+// MARK: - Column Preview View
+
+class ColumnPreviewView: NSView {
+    
+    private var currentFileItem: FileItem?
+    private var imageView: NSImageView!
+    private var textView: NSScrollView!
+    private var textContent: NSTextView!
+    private var iconView: NSImageView!
+    private var detailsStack: NSStackView!
+    
+    init() {
+        super.init(frame: .zero)
+        setupView()
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    private func setupView() {
+        wantsLayer = true
+        
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 0
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+        
+        // Preview area
+        let previewContainer = NSView()
+        previewContainer.wantsLayer = true
+        previewContainer.translatesAutoresizingMaskIntoConstraints = false
+        stack.addArrangedSubview(previewContainer)
+        
+        NSLayoutConstraint.activate([
+            previewContainer.heightAnchor.constraint(equalTo: stack.heightAnchor, multiplier: 0.6),
+            previewContainer.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
+            previewContainer.trailingAnchor.constraint(equalTo: stack.trailingAnchor)
+        ])
+        
+        // Image preview
+        imageView = NSImageView()
+        imageView.imageScaling = .scaleProportionallyUpOrDown
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        imageView.isHidden = true
+        previewContainer.addSubview(imageView)
+        
+        NSLayoutConstraint.activate([
+            imageView.topAnchor.constraint(equalTo: previewContainer.topAnchor, constant: 12),
+            imageView.leadingAnchor.constraint(equalTo: previewContainer.leadingAnchor, constant: 12),
+            imageView.trailingAnchor.constraint(equalTo: previewContainer.trailingAnchor, constant: -12),
+            imageView.bottomAnchor.constraint(equalTo: previewContainer.bottomAnchor, constant: -12)
+        ])
+        
+        // Text preview
+        textView = NSScrollView()
+        textView.hasVerticalScroller = false
+        textView.borderType = .noBorder
+        textView.drawsBackground = false
+        textView.translatesAutoresizingMaskIntoConstraints = false
+        textView.isHidden = true
+        previewContainer.addSubview(textView)
+        
+        textContent = NSTextView()
+        textContent.isEditable = false
+        textContent.isSelectable = true
+        textContent.font = NSFont.systemFont(ofSize: 11)
+        textContent.textContainerInset = NSSize(width: 8, height: 8)
+        textContent.drawsBackground = false
+        textView.documentView = textContent
+        
+        NSLayoutConstraint.activate([
+            textView.topAnchor.constraint(equalTo: previewContainer.topAnchor, constant: 8),
+            textView.leadingAnchor.constraint(equalTo: previewContainer.leadingAnchor, constant: 8),
+            textView.trailingAnchor.constraint(equalTo: previewContainer.trailingAnchor, constant: -8),
+            textView.bottomAnchor.constraint(equalTo: previewContainer.bottomAnchor, constant: -8)
+        ])
+        
+        // Icon preview (fallback)
+        iconView = NSImageView()
+        iconView.imageScaling = .scaleProportionallyUpOrDown
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        iconView.isHidden = true
+        previewContainer.addSubview(iconView)
+        
+        NSLayoutConstraint.activate([
+            iconView.centerXAnchor.constraint(equalTo: previewContainer.centerXAnchor),
+            iconView.centerYAnchor.constraint(equalTo: previewContainer.centerYAnchor),
+            iconView.widthAnchor.constraint(equalToConstant: 128),
+            iconView.heightAnchor.constraint(equalToConstant: 128)
+        ])
+        
+        // Separator
+        let separator = NSView()
+        separator.wantsLayer = true
+        separator.layer?.backgroundColor = NSColor.separatorColor.cgColor
+        separator.translatesAutoresizingMaskIntoConstraints = false
+        stack.addArrangedSubview(separator)
+        
+        NSLayoutConstraint.activate([
+            separator.heightAnchor.constraint(equalToConstant: 1),
+            separator.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: stack.trailingAnchor)
+        ])
+        
+        // Details
+        let detailsContainer = NSView()
+        detailsContainer.translatesAutoresizingMaskIntoConstraints = false
+        stack.addArrangedSubview(detailsContainer)
+        
+        detailsStack = NSStackView()
+        detailsStack.orientation = .vertical
+        detailsStack.alignment = .leading
+        detailsStack.spacing = 2
+        detailsStack.translatesAutoresizingMaskIntoConstraints = false
+        detailsContainer.addSubview(detailsStack)
+        
+        NSLayoutConstraint.activate([
+            detailsStack.topAnchor.constraint(equalTo: detailsContainer.topAnchor, constant: 12),
+            detailsStack.leadingAnchor.constraint(equalTo: detailsContainer.leadingAnchor, constant: 12),
+            detailsStack.trailingAnchor.constraint(equalTo: detailsContainer.trailingAnchor, constant: -12),
+            detailsStack.bottomAnchor.constraint(equalTo: detailsContainer.bottomAnchor, constant: -12)
+        ])
+    }
+    
+    func update(with item: FileItem?) {
+        currentFileItem = item
+        
+        imageView.isHidden = true
+        textView.isHidden = true
+        iconView.isHidden = true
+        
+        guard let item = item else { return }
+        
+        let ext = item.url.pathExtension.lowercased()
+        let imageExtensions = ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "tif", "webp", "heic", "heif", "ico"]
+        
+        if imageExtensions.contains(ext) {
+            imageView.isHidden = false
+            if let image = NSImage(contentsOf: item.url) {
+                imageView.image = image
+            } else {
+                imageView.image = NSImage(systemSymbolName: "photo", accessibilityDescription: nil)
+            }
+        } else if ["mp4", "mov", "avi", "mkv", "m4v"].contains(ext) {
+            imageView.isHidden = false
+            let asset = AVAsset(url: item.url)
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            DispatchQueue.global().async {
+                do {
+                    let cgImage = try generator.copyCGImage(at: .zero, actualTime: nil)
+                    DispatchQueue.main.async {
+                        self.imageView.image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+                    }
+                } catch {
+                    DispatchQueue.main.async {
+                        self.imageView.image = NSImage(systemSymbolName: "video", accessibilityDescription: nil)
+                    }
+                }
+            }
+        } else if ["txt", "md", "json", "xml", "swift", "py", "js", "ts", "css", "html"].contains(ext) {
+            textView.isHidden = false
+            if let data = try? Data(contentsOf: item.url, options: .mappedIfSafe),
+               let text = String(data: data.prefix(50000), encoding: .utf8) {
+                textContent.string = text
+            } else {
+                textContent.string = "Unable to read file"
+            }
+        } else {
+            iconView.isHidden = false
+            let icon = NSWorkspace.shared.icon(forFile: item.url.path)
+            icon.size = NSSize(width: 128, height: 128)
+            iconView.image = icon
+        }
+        
+        updateDetails(for: item)
+    }
+    
+    private func updateDetails(for item: FileItem) {
+        detailsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        
+        let attrs = try? FileManager.default.attributesOfItem(atPath: item.url.path)
+        let size = attrs?[.size] as? Int64 ?? 0
+        let created = attrs?[.creationDate] as? Date
+        let modified = attrs?[.modificationDate] as? Date
+        
+        addDetail(label: "Name", value: item.name)
+        addDetail(label: "Size", value: ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+        if let created = created {
+            addDetail(label: "Created", value: formatDate(created))
+        }
+        if let modified = modified {
+            addDetail(label: "Modified", value: formatDate(modified))
+        }
+    }
+    
+    private func addDetail(label: String, value: String) {
+        let row = NSStackView()
+        row.orientation = .horizontal
+        row.spacing = 8
+        row.translatesAutoresizingMaskIntoConstraints = false
+        
+        let labelField = NSTextField(labelWithString: label)
+        labelField.font = NSFont.systemFont(ofSize: 10, weight: .medium)
+        labelField.textColor = NSColor.tertiaryLabelColor
+        row.addArrangedSubview(labelField)
+        
+        let valueField = NSTextField(labelWithString: value)
+        valueField.font = NSFont.systemFont(ofSize: 10)
+        valueField.textColor = NSColor.tertiaryLabelColor
+        row.addArrangedSubview(valueField)
+        
+        detailsStack.addArrangedSubview(row)
+    }
+    
+    private func formatDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
+    }
+}
 
 // MARK: - Preview Item (virtual item for file preview column)
 
@@ -85,7 +320,7 @@ class ColumnViewController: NSViewController {
     private var browser: NSBrowser!
     private var rootItems: [FileItem] = []
     private var selectedItem: FileItem?
-    private var previewPanelView: PreviewPanelView?
+    private var previewPanelView: ColumnPreviewView?
     
     var selectedItems: [FileItem] {
         guard let item = selectedItem else { return [] }
@@ -502,7 +737,7 @@ extension ColumnViewController: NSBrowserDelegate {
         }
         
         // Create preview view and add to column view with explicit frame
-        let preview = PreviewPanelView()
+        let preview = ColumnPreviewView()
         preview.frame = NSRect(x: 0, y: 0, width: columnFrame.width, height: columnFrame.height)
         preview.autoresizingMask = [.width, .height]
         preview.update(with: fileItem)

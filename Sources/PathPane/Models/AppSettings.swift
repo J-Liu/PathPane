@@ -81,7 +81,6 @@ enum SettingsKey {
     static let defaultNewTabLocation = "defaultNewTabLocation"
     static let customNewTabPath = "customNewTabPath"
     static let sidebarVisible = "sidebarVisible"
-    static let rightSidebarVisible = "rightSidebarVisible"
     static let directoryViewModes = "directoryViewModes"
     static let openBehavior = "openBehavior"
     static let sidebarShortcuts = "sidebarShortcuts"
@@ -241,15 +240,6 @@ class SettingsManager {
         }
         set {
             defaults.set(newValue, forKey: SettingsKey.sidebarVisible)
-        }
-    }
-
-    var rightSidebarVisible: Bool {
-        get {
-            defaults.bool(forKey: SettingsKey.rightSidebarVisible)
-        }
-        set {
-            defaults.set(newValue, forKey: SettingsKey.rightSidebarVisible)
         }
     }
 

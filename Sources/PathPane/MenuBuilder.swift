@@ -279,15 +279,6 @@ struct MenuBuilder {
         )
         toggleSidebarItem.keyEquivalentModifierMask = [.command, .control]
         viewMenu.addItem(toggleSidebarItem)
-        
-        // Toggle Preview Panel
-        let togglePreviewItem = NSMenuItem(
-            title: "Toggle Preview Panel",
-            action: #selector(MainWindowController.toggleRightSidebar),
-            keyEquivalent: "p"
-        )
-        togglePreviewItem.keyEquivalentModifierMask = [.command, .shift]
-        viewMenu.addItem(togglePreviewItem)
 
         viewMenu.addItem(NSMenuItem.separator())
 

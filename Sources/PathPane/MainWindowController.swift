@@ -17,11 +17,8 @@ class MainWindowController: NSWindowController {
     private var sidebarView: SidebarView?
     private var sidebarSplitView: NSSplitView?
     private var sidebarWidthConstraint: NSLayoutConstraint?
-    private var contentSplitView: NSSplitView?
     private var statusBarView: StatusBarView?
     private var pathBarView: PathBarView?
-    private var previewPanelView: PreviewPanelView?
-    private var previewWidthConstraint: NSLayoutConstraint?
     
     // Toolbar views
     private var viewModeSegmentedControl: NSSegmentedControl?
@@ -36,14 +33,6 @@ class MainWindowController: NSWindowController {
         set {
             SettingsManager.shared.sidebarVisible = newValue
             updateSidebarVisibility()
-        }
-    }
-
-    var isRightSidebarVisible: Bool {
-        get { SettingsManager.shared.rightSidebarVisible }
-        set {
-            SettingsManager.shared.rightSidebarVisible = newValue
-            updatePreviewVisibility()
         }
     }
 
@@ -156,31 +145,13 @@ class MainWindowController: NSWindowController {
         let dualPane = DualPaneContainerView()
         dualPane.translatesAutoresizingMaskIntoConstraints = false
 
-        // Create preview panel
-        let previewPanel = PreviewPanelView()
-        previewPanel.translatesAutoresizingMaskIntoConstraints = false
-        let previewWidthConstraint = previewPanel.widthAnchor.constraint(equalToConstant: 300)
-        previewWidthConstraint.priority = .defaultHigh
-        previewWidthConstraint.isActive = true
-        self.previewWidthConstraint = previewWidthConstraint
-        self.previewPanelView = previewPanel
-
-        // Create split view for dual pane and preview
-        let contentSplitView = NSSplitView()
-        contentSplitView.translatesAutoresizingMaskIntoConstraints = false
-        contentSplitView.dividerStyle = .thin
-        contentSplitView.isVertical = true
-        contentSplitView.addArrangedSubview(dualPane)
-        contentSplitView.addArrangedSubview(previewPanel)
-        self.contentSplitView = contentSplitView
-
-        mainContentContainer.addSubview(contentSplitView)
+        mainContentContainer.addSubview(dualPane)
 
         NSLayoutConstraint.activate([
-            contentSplitView.topAnchor.constraint(equalTo: mainContentContainer.topAnchor),
-            contentSplitView.leadingAnchor.constraint(equalTo: mainContentContainer.leadingAnchor),
-            contentSplitView.trailingAnchor.constraint(equalTo: mainContentContainer.trailingAnchor),
-            contentSplitView.bottomAnchor.constraint(equalTo: mainContentContainer.bottomAnchor)
+            dualPane.topAnchor.constraint(equalTo: mainContentContainer.topAnchor),
+            dualPane.leadingAnchor.constraint(equalTo: mainContentContainer.leadingAnchor),
+            dualPane.trailingAnchor.constraint(equalTo: mainContentContainer.trailingAnchor),
+            dualPane.bottomAnchor.constraint(equalTo: mainContentContainer.bottomAnchor)
         ])
 
         // Create path bar (breadcrumb navigation)
@@ -254,51 +225,11 @@ class MainWindowController: NSWindowController {
 
         // Set initial sidebar visibility
         updateSidebarVisibility()
-        
-        // Set initial preview panel visibility based on view mode
-        let initialViewMode = SettingsManager.shared.viewMode
-        if initialViewMode == .gallery || initialViewMode == .columns {
-            // Gallery and Columns have their own preview, hide right sidebar
-            SettingsManager.shared.rightSidebarVisible = false
-        }
-        updatePreviewVisibility()
     }
 
     private func updateSidebarVisibility() {
         guard let constraint = sidebarWidthConstraint else { return }
         constraint.constant = isSidebarVisible ? 150 : 0
-    }
-    
-    private func updatePreviewVisibility() {
-        guard let constraint = previewWidthConstraint else { return }
-        
-        // Check if current view mode should show preview
-        let currentMode = SettingsManager.shared.viewMode
-        let shouldShowPreview = isRightSidebarVisible && currentMode != .gallery && currentMode != .columns
-        
-        if shouldShowPreview {
-            constraint.constant = 300
-            previewPanelView?.isHidden = false
-            contentSplitView?.dividerStyle = .thin
-            // Ensure preview panel is in split view
-            ensurePreviewPanelInSplitView()
-        } else {
-            constraint.constant = 0
-            previewPanelView?.isHidden = true
-            // Remove from split view arrangement
-            if let previewPanel = previewPanelView, let splitView = contentSplitView {
-                if splitView.arrangedSubviews.contains(previewPanel) {
-                    previewPanel.removeFromSuperview()
-                }
-            }
-        }
-    }
-    
-    private func ensurePreviewPanelInSplitView() {
-        guard let splitView = contentSplitView,
-              let previewPanel = previewPanelView,
-              !splitView.arrangedSubviews.contains(previewPanel) else { return }
-        splitView.addArrangedSubview(previewPanel)
     }
 
     // MARK: - Window Management
@@ -829,14 +760,6 @@ class MainWindowController: NSWindowController {
         contentVC?.switchToViewMode(mode)
         statusBarView?.showIconSizeSlider = (mode == .icon || mode == .gallery)
         viewModeSegmentedControl?.selectedSegment = sender.selectedSegment
-        
-        // Hide right preview panel in Gallery and Columns modes (they have their own preview)
-        if mode == .gallery || mode == .columns {
-            isRightSidebarVisible = false
-        } else if isRightSidebarVisible {
-            // Re-add preview panel to split view if needed
-            ensurePreviewPanelInSplitView()
-        }
     }
 
     @objc func goToFolder(_ sender: Any?) {
@@ -846,10 +769,6 @@ class MainWindowController: NSWindowController {
 
     @objc func toggleSidebar(_ sender: Any?) {
         isSidebarVisible.toggle()
-    }
-
-    @objc func toggleRightSidebar(_ sender: Any?) {
-        isRightSidebarVisible.toggle()
     }
 
     @objc func showSearch(_ sender: Any?) {
@@ -1177,26 +1096,6 @@ class MainWindowController: NSWindowController {
         guard let statusBar = statusBarView,
               let count = notification.userInfo?["count"] as? Int else { return }
         statusBar.selectedCount = count
-        
-        // Update preview panel with selected item
-        updatePreviewPanel()
-    }
-    
-    private func updatePreviewPanel() {
-        guard let previewPanel = previewPanelView else { return }
-        
-        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
-        let selectedItems = contentVC?.getSelectedItems() ?? []
-        
-        if selectedItems.count == 1 {
-            // Auto-show preview panel when a file is selected
-            if !selectedItems[0].isDirectory && !isRightSidebarVisible {
-                isRightSidebarVisible = true
-            }
-            previewPanel.update(with: selectedItems[0])
-        } else {
-            previewPanel.update(with: nil)
-        }
     }
     
     @objc private func handleColumnViewSelectionChanged(_ notification: Notification) {
@@ -1214,9 +1113,6 @@ class MainWindowController: NSWindowController {
             // For files, show parent directory name
             window?.title = item.url.deletingLastPathComponent().lastPathComponent
         }
-        
-        // Update preview panel
-        updatePreviewPanel()
     }
 
     private func showRecents() {
