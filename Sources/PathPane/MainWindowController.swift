@@ -695,33 +695,78 @@ class MainWindowController: NSWindowController {
     
     private func createOpenWithMenu() -> NSMenu {
         let menu = NSMenu()
-        
+
         guard let selectedItem = getSelectedItems().first,
               !selectedItem.isDirectory else {
-            let defaultItem = NSMenuItem(title: "Default Application", action: nil, keyEquivalent: "")
+            let defaultItem = NSMenuItem(title: "No Applications Available", action: nil, keyEquivalent: "")
+            defaultItem.isEnabled = false
             menu.addItem(defaultItem)
             return menu
         }
-        
+
         // Get applications that can open this file
         let url = selectedItem.url
         let appURLs = NSWorkspace.shared.urlsForApplications(toOpen: url)
-        
-        for appURL in appURLs {
-            let appName = appURL.deletingLastPathComponent().lastPathComponent
-            let item = NSMenuItem(title: appName, action: #selector(openWithApp(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = appURL
-            menu.addItem(item)
-        }
-        
+
+        // Get the default application for this file type
+        let defaultAppURL = NSWorkspace.shared.urlForApplication(toOpen: url)
+
         if appURLs.isEmpty {
-            let defaultItem = NSMenuItem(title: "Default Application", action: #selector(openSelected(_:)), keyEquivalent: "")
-            defaultItem.target = self
+            let defaultItem = NSMenuItem(title: "No Applications Available", action: nil, keyEquivalent: "")
+            defaultItem.isEnabled = false
             menu.addItem(defaultItem)
+        } else {
+            for appURL in appURLs {
+                // Get application name from bundle
+                let appName: String
+                if let bundle = Bundle(url: appURL) {
+                    appName = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+                        ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
+                        ?? appURL.deletingPathExtension().lastPathComponent
+                } else {
+                    appName = appURL.deletingPathExtension().lastPathComponent
+                }
+
+                let item = NSMenuItem(title: appName, action: #selector(openWithApp(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = appURL
+
+                // Get application icon
+                let icon = NSWorkspace.shared.icon(forFile: appURL.path)
+                icon.size = NSSize(width: 16, height: 16)
+                item.image = icon
+
+                // Mark default application
+                if let defaultURL = defaultAppURL, appURL == defaultURL {
+                    item.state = .on
+                }
+
+                menu.addItem(item)
+            }
         }
-        
+
+        // Add "Other..." option
+        menu.addItem(NSMenuItem.separator())
+        let otherItem = NSMenuItem(title: "Other...", action: #selector(chooseApplicationForOpenWith(_:)), keyEquivalent: "")
+        otherItem.target = self
+        menu.addItem(otherItem)
+
         return menu
+    }
+
+    @objc private func chooseApplicationForOpenWith(_ sender: NSMenuItem) {
+        guard let selectedItem = getSelectedItems().first else { return }
+
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowedContentTypes = [.application]
+        panel.message = "Select an application to open \"\(selectedItem.name)\""
+
+        if panel.runModal() == .OK, let appURL = panel.url {
+            NSWorkspace.shared.open([selectedItem.url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
+        }
     }
     
     @objc private func openWithApp(_ sender: NSMenuItem) {

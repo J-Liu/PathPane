@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+    <channel>
+        <title>PathPane</title>
+        <description>Most recent changes for PathPane</description>
+        <language>en</language>
+        <link>https://github.com/J-Liu/PathPane</link>
+    </channel>
+</rss>

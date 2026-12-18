@@ -1080,13 +1080,6 @@ extension IconGridViewController: NSMenuDelegate {
                 item.isEnabled = hasSelection
             case "Open With":
                 item.isEnabled = hasSingleSelection && !hasFolder
-                if item.isEnabled, let submenu = item.submenu {
-                    submenu.removeAllItems()
-                    if let indexPath = selectedIndexPaths.first, indexPath.item < directoryState.filteredItems.count {
-                        let fileItem = directoryState.filteredItems[indexPath.item]
-                        buildOpenWithMenu(for: fileItem, in: submenu)
-                    }
-                }
             case "Open in New Tab":
                 item.isEnabled = hasSingleSelection && hasFolder
             case "Quick Look":
@@ -1112,63 +1105,6 @@ extension IconGridViewController: NSMenuDelegate {
             default:
                 break
             }
-        }
-    }
-
-    private func buildOpenWithMenu(for item: FileItem, in menu: NSMenu) {
-        guard !item.isDirectory else { return }
-
-        let urls = NSWorkspace.shared.urlsForApplications(toOpen: item.url)
-
-        if urls.isEmpty {
-            let menuItem = NSMenuItem(title: "No Applications Available", action: nil, keyEquivalent: "")
-            menuItem.isEnabled = false
-            menu.addItem(menuItem)
-        } else {
-            for appURL in urls {
-                let appName = appURL.deletingLastPathComponent().lastPathComponent
-                let menuItem = NSMenuItem(
-                    title: appName,
-                    action: #selector(openWithApplication(_:)),
-                    keyEquivalent: ""
-                )
-                menuItem.representedObject = appURL
-                menu.addItem(menuItem)
-            }
-        }
-        
-        menu.addItem(NSMenuItem.separator())
-        let otherItem = NSMenuItem(
-            title: "Other…",
-            action: #selector(chooseApplication(_:)),
-            keyEquivalent: ""
-        )
-        otherItem.representedObject = item.url
-        menu.addItem(otherItem)
-    }
-
-    @objc private func openWithApplication(_ sender: NSMenuItem) {
-        guard let appURL = sender.representedObject as? URL else { return }
-
-        let selectedIndexPaths = collectionView.selectionIndexPaths
-        for indexPath in selectedIndexPaths {
-            guard indexPath.item < directoryState.filteredItems.count else { continue }
-            let item = directoryState.filteredItems[indexPath.item]
-            NSWorkspace.shared.open([item.url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
-        }
-    }
-
-    @objc private func chooseApplication(_ sender: NSMenuItem) {
-        guard let fileURL = sender.representedObject as? URL else { return }
-        let openPanel = NSOpenPanel()
-        openPanel.title = "Choose Application"
-        openPanel.message = "Choose an application to open the selected file."
-        openPanel.allowedContentTypes = [.application]
-        openPanel.directoryURL = URL(fileURLWithPath: "/Applications")
-        openPanel.allowsOtherFileTypes = true
-        
-        if openPanel.runModal() == .OK, let appURL = openPanel.url {
-            NSWorkspace.shared.open([fileURL], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
         }
     }
 }
@@ -1295,8 +1231,8 @@ extension IconGridViewController: DropTargetViewDelegate {
             openAction: { [weak self] items in
                 self?.openItems(items)
             },
-            openWithAction: { [weak self] item in
-                self?.openWithApplication(for: item)
+            openWithAction: { [weak self] item, appURL in
+                self?.openWithApplication(item: item, appURL: appURL)
             },
             openInNewTabAction: { [weak self] url in
                 Task { @MainActor in
@@ -1406,9 +1342,7 @@ extension IconGridViewController: DropTargetViewDelegate {
         }
     }
     
-    private func openWithApplication(for item: FileItem) {
-        let urls = NSWorkspace.shared.urlsForApplications(toOpen: item.url)
-        guard let appURL = urls.first else { return }
+    private func openWithApplication(item: FileItem, appURL: URL) {
         NSWorkspace.shared.open([item.url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
     }
     

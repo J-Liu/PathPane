@@ -358,7 +358,8 @@ class SettingsWindowController: NSWindowController {
         container.addSubview(nameLabel)
 
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
-        let versionLabel = NSTextField(labelWithString: "\(L("settings.about.version")) \(version)")
+        let buildNumber = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        let versionLabel = NSTextField(labelWithString: "Version \(version) (\(buildNumber))")
         versionLabel.alignment = .center
         versionLabel.textColor = .secondaryLabelColor
         versionLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -369,6 +370,38 @@ class SettingsWindowController: NSWindowController {
         copyrightLabel.textColor = .secondaryLabelColor
         copyrightLabel.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(copyrightLabel)
+
+        // Check for Updates button
+        let checkUpdateButton = NSButton(title: "Check for Updates...", target: self, action: #selector(checkForUpdates))
+        checkUpdateButton.bezelStyle = .rounded
+        checkUpdateButton.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(checkUpdateButton)
+
+        // Update frequency popup
+        let frequencyLabel = NSTextField(labelWithString: "Check for updates:")
+        frequencyLabel.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(frequencyLabel)
+
+        let frequencyPopup = NSPopUpButton()
+        for frequency in UpdateManager.CheckFrequency.allCases {
+            frequencyPopup.addItem(withTitle: frequency.displayName)
+            frequencyPopup.lastItem?.representedObject = frequency
+        }
+        let currentFrequency = UpdateManager.shared.checkFrequency
+        if let index = UpdateManager.CheckFrequency.allCases.firstIndex(of: currentFrequency) {
+            frequencyPopup.selectItem(at: index)
+        }
+        frequencyPopup.target = self
+        frequencyPopup.action = #selector(updateFrequencyChanged(_:))
+        frequencyPopup.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(frequencyPopup)
+
+        let updateRow = NSStackView(views: [frequencyLabel, frequencyPopup])
+        updateRow.orientation = .horizontal
+        updateRow.spacing = 8
+        updateRow.alignment = .centerY
+        updateRow.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(updateRow)
 
         let githubButton = NSButton(title: "github.com/J-Liu/PathPane", target: self, action: #selector(openGitHub))
         githubButton.bezelStyle = .rounded
@@ -390,19 +423,25 @@ class SettingsWindowController: NSWindowController {
         container.addSubview(buttonRow)
 
         NSLayoutConstraint.activate([
-            appIcon.topAnchor.constraint(equalTo: container.topAnchor, constant: 40),
+            appIcon.topAnchor.constraint(equalTo: container.topAnchor, constant: 30),
             appIcon.centerXAnchor.constraint(equalTo: container.centerXAnchor),
 
-            nameLabel.topAnchor.constraint(equalTo: appIcon.bottomAnchor, constant: 16),
+            nameLabel.topAnchor.constraint(equalTo: appIcon.bottomAnchor, constant: 12),
             nameLabel.centerXAnchor.constraint(equalTo: container.centerXAnchor),
 
-            versionLabel.topAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 8),
+            versionLabel.topAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 4),
             versionLabel.centerXAnchor.constraint(equalTo: container.centerXAnchor),
 
-            copyrightLabel.topAnchor.constraint(equalTo: versionLabel.bottomAnchor, constant: 8),
+            copyrightLabel.topAnchor.constraint(equalTo: versionLabel.bottomAnchor, constant: 4),
             copyrightLabel.centerXAnchor.constraint(equalTo: container.centerXAnchor),
 
-            githubButton.topAnchor.constraint(equalTo: copyrightLabel.bottomAnchor, constant: 24),
+            checkUpdateButton.topAnchor.constraint(equalTo: copyrightLabel.bottomAnchor, constant: 16),
+            checkUpdateButton.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+
+            updateRow.topAnchor.constraint(equalTo: checkUpdateButton.bottomAnchor, constant: 12),
+            updateRow.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+
+            githubButton.topAnchor.constraint(equalTo: updateRow.bottomAnchor, constant: 16),
             githubButton.centerXAnchor.constraint(equalTo: container.centerXAnchor),
 
             buttonRow.topAnchor.constraint(equalTo: githubButton.bottomAnchor, constant: 12),
@@ -411,6 +450,17 @@ class SettingsWindowController: NSWindowController {
         ])
 
         return container
+    }
+
+    // MARK: - Update Actions
+
+    @objc private func checkForUpdates() {
+        UpdateManager.shared.checkForUpdates()
+    }
+
+    @objc private func updateFrequencyChanged(_ sender: NSPopUpButton) {
+        guard let frequency = sender.selectedItem?.representedObject as? UpdateManager.CheckFrequency else { return }
+        UpdateManager.shared.checkFrequency = frequency
     }
 
     // MARK: - About Actions

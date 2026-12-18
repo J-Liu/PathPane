@@ -1,141 +1,94 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-or-later
-# Copyright © 2026 Jia Liu
+
+# Release script for PathPane
+# This script prepares a new release by:
+# 1. Checking the repository is clean and on main branch
+# 2. Incrementing the version number
+# 3. Updating Info.plist
+# 4. Creating a git tag and pushing
 
 set -e
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
-
-echo -e "${GREEN}=== PathPane Release Script ===${NC}\n"
+APP_NAME="PathPane"
+INFO_PLIST="Resources/Info.plist"
 
 # Check if we're on main branch
-CURRENT_BRANCH=$(git branch --show-current)
+CURRENT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
 if [ "$CURRENT_BRANCH" != "main" ]; then
-    echo -e "${RED}Error: Not on main branch. Current branch: $CURRENT_BRANCH${NC}"
+    echo "Error: Not on main branch. Current branch: $CURRENT_BRANCH"
     exit 1
 fi
-echo -e "${GREEN}✓ On main branch${NC}"
 
 # Check for uncommitted changes
-if ! git diff-index --quiet HEAD --; then
-    echo -e "${RED}Error: There are uncommitted changes:${NC}"
+if [ -n "$(git status --porcelain)" ]; then
+    echo "Error: You have uncommitted changes. Please commit or stash them first."
     git status --short
     exit 1
 fi
-echo -e "${GREEN}✓ No uncommitted changes${NC}"
 
-# Check for untracked files
-UNTRACKED=$(git ls-files --others --exclude-standard)
-if [ -n "$UNTRACKED" ]; then
-    echo -e "${YELLOW}Warning: There are untracked files:${NC}"
-    echo "$UNTRACKED"
-    echo -e "${YELLOW}These files will NOT be included in the release.${NC}"
-fi
-
-# Fetch and check sync with remote
-echo -e "\n${GREEN}Fetching from remote...${NC}"
+# Check if we're up to date with remote
 git fetch origin
-
-LOCAL=$(git rev-parse HEAD)
-REMOTE=$(git rev-parse origin/main)
-
+LOCAL=$(git rev-parse @)
+REMOTE=$(git rev-parse @{u})
 if [ "$LOCAL" != "$REMOTE" ]; then
-    AHEAD=$(git rev-list --count origin/main..HEAD)
-    BEHIND=$(git rev-list --count HEAD..origin/main)
-
-    if [ "$AHEAD" -gt 0 ]; then
-        echo -e "${YELLOW}Local is $AHEAD commits ahead of origin/main${NC}"
-    fi
-    if [ "$BEHIND" -gt 0 ]; then
-        echo -e "${RED}Error: Local is $BEHIND commits behind origin/main. Pull first.${NC}"
-        exit 1
-    fi
-    if [ "$AHEAD" -gt 0 ]; then
-        echo -e "${YELLOW}Need to push $AHEAD commits first.${NC}"
-        exit 1
-    fi
-fi
-echo -e "${GREEN}✓ In sync with origin/main${NC}"
-
-# Get latest tag
-LATEST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.1.0")
-echo -e "\n${GREEN}Latest tag: ${LATEST_TAG}${NC}"
-
-# Parse version number
-VERSION=${LATEST_TAG#v}
-MAJOR=$(echo $VERSION | cut -d. -f1)
-MINOR=$(echo $VERSION | cut -d. -f2)
-PATCH=$(echo $VERSION | cut -d. -f3)
-
-# Increment patch version
-NEW_PATCH=$((PATCH + 1))
-NEW_TAG="v${MAJOR}.${MINOR}.${NEW_PATCH}"
-NEW_VERSION="${MAJOR}.${MINOR}.${NEW_PATCH}"
-
-echo -e "${GREEN}New tag: ${NEW_TAG}${NC}"
-
-# Find Info.plist
-INFO_PLIST="Resources/Info.plist"
-if [ ! -f "$INFO_PLIST" ]; then
-    echo -e "${RED}Error: Info.plist not found at $INFO_PLIST${NC}"
+    echo "Error: Local branch is not up to date with remote. Please pull or push first."
     exit 1
 fi
-echo -e "${GREEN}Found Info.plist: ${INFO_PLIST}${NC}"
 
-# Get current version from Info.plist
-CURRENT_BUNDLE=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$INFO_PLIST" 2>/dev/null || echo "1")
-CURRENT_SHORT=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$INFO_PLIST" 2>/dev/null || echo "$VERSION")
+# Get current version
+CURRENT_VERSION=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
+echo "Current version: $CURRENT_VERSION"
 
-echo -e "\n${GREEN}Current Info.plist:${NC}"
-echo "  CFBundleVersion: $CURRENT_BUNDLE"
-echo "  CFBundleShortVersionString: $CURRENT_SHORT"
+# Calculate new version (increment patch)
+if [[ $CURRENT_VERSION == v* ]]; then
+    # Parse version
+    IFS='.' read -ra PARTS <<< "${CURRENT_VERSION:1}"
+    MAJOR=${PARTS[0]:-0}
+    MINOR=${PARTS[1]:-0}
+    PATCH=${PARTS[2]:-0}
 
-# Calculate new build number
-if [[ "$CURRENT_BUNDLE" =~ ^[0-9]+$ ]]; then
-    NEW_BUNDLE=$((CURRENT_BUNDLE + 1))
+    # Increment patch
+    NEW_PATCH=$((PATCH + 1))
+    NEW_VERSION="v$MAJOR.$MINOR.$NEW_PATCH"
 else
-    # If it's not just a number, use patch number
-    NEW_BUNDLE=$NEW_PATCH
+    NEW_VERSION="v0.1.0"
 fi
 
-echo -e "\n${GREEN}New Info.plist:${NC}"
-echo "  CFBundleVersion: $NEW_BUNDLE"
-echo "  CFBundleShortVersionString: $NEW_VERSION"
-
-# Summary
-echo -e "\n${YELLOW}=== Summary ===${NC}"
-echo -e "Tag:        ${LATEST_TAG} → ${GREEN}${NEW_TAG}${NC}"
-echo -e "Bundle:     ${CURRENT_BUNDLE} → ${GREEN}${NEW_BUNDLE}${NC}"
-echo -e "Short Ver:  ${CURRENT_SHORT} → ${GREEN}${NEW_VERSION}${NC}"
-echo -e "File:       ${INFO_PLIST}"
+echo "New version will be: $NEW_VERSION"
 
 # Ask for confirmation
-echo -e "\n${YELLOW}Proceed with commit and push? [y/N]${NC}"
-read -r CONFIRM
-
-# Only proceed if user explicitly types 'y' or 'Y'
-if [[ "$CONFIRM" != "y" && "$CONFIRM" != "Y" ]]; then
-    echo -e "${RED}Cancelled.${NC}"
+read -p "Create release $NEW_VERSION? (y/n) " -n 1 -r
+echo
+if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+    echo "Cancelled."
     exit 0
 fi
 
-echo -e "\n${GREEN}Updating Info.plist...${NC}"
-/usr/libexec/PlistBuddy -c "Set CFBundleVersion $NEW_BUNDLE" "$INFO_PLIST"
-/usr/libexec/PlistBuddy -c "Set CFBundleShortVersionString $NEW_VERSION" "$INFO_PLIST"
+# Get build number
+BUILD_NUMBER=$(git rev-list --count HEAD)
+NEW_BUILD_NUMBER=$((BUILD_NUMBER + 1))
 
-echo -e "${GREEN}Committing changes...${NC}"
-git add "$INFO_PLIST"
-git commit -m "New version" -s
+# Update Info.plist
+if [ -f "$INFO_PLIST" ]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${NEW_VERSION:1}" "$INFO_PLIST"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NEW_BUILD_NUMBER" "$INFO_PLIST"
+    echo "Updated $INFO_PLIST"
+else
+    echo "Warning: $INFO_PLIST not found. Skipping version update."
+fi
 
-echo -e "${GREEN}Creating tag ${NEW_TAG}...${NC}"
-git tag -a "$NEW_TAG" -m "Release $NEW_TAG"
+# Commit the version change
+git add "$INFO_PLIST" 2>/dev/null || true
+git commit -m "Bump version to $NEW_VERSION" 2>/dev/null || true
 
-echo -e "${GREEN}Pushing to origin...${NC}"
+# Create tag
+git tag -a "$NEW_VERSION" -m "Release $NEW_VERSION"
+
+# Push
 git push origin main
-git push origin "$NEW_TAG"
+git push origin "$NEW_VERSION"
 
-echo -e "\n${GREEN}=== Release $NEW_TAG completed! ===${NC}"
+echo ""
+echo "Release $NEW_VERSION created successfully!"
+echo "GitHub Actions will now build and publish the release."
+echo "Check progress at: https://github.com/J-Liu/PathPane/actions"

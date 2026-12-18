@@ -2,6 +2,7 @@
 // Copyright © 2026 Jia Liu
 
 import AppKit
+import UniformTypeIdentifiers
 
 // MARK: - Context Menu Builder
 
@@ -13,7 +14,7 @@ enum ContextMenuBuilder {
         selectedItems: [FileItem],
         directoryState: DirectoryState,
         openAction: @escaping ([FileItem]) -> Void,
-        openWithAction: @escaping (FileItem) -> Void,
+        openWithAction: @escaping (FileItem, URL) -> Void,
         openInNewTabAction: @escaping (URL) -> Void,
         quickLookAction: @escaping ([URL]) -> Void,
         getInfoAction: @escaping (FileItem) -> Void,
@@ -261,26 +262,73 @@ enum ContextMenuBuilder {
     
     // MARK: - Helper Menus
     
-    private static func buildOpenWithMenu(for item: FileItem, openWithAction: @escaping (FileItem) -> Void) -> NSMenu {
+    private static func buildOpenWithMenu(for item: FileItem, openWithAction: @escaping (FileItem, URL) -> Void) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        
-        let urls = NSWorkspace.shared.urlsForApplications(toOpen: item.url)
-        
-        if urls.isEmpty {
+
+        // Get all applications that can open this file
+        let appURLs = NSWorkspace.shared.urlsForApplications(toOpen: item.url)
+
+        if appURLs.isEmpty {
             let menuItem = NSMenuItem(title: "No Applications Available", action: nil, keyEquivalent: "")
             menuItem.isEnabled = false
             menu.addItem(menuItem)
         } else {
-            for appURL in urls {
-                let appName = appURL.deletingLastPathComponent().lastPathComponent
+            // Get the default application for this file type
+            let defaultAppURL = NSWorkspace.shared.urlForApplication(toOpen: item.url)
+
+            for appURL in appURLs {
+                // Get application name from bundle
+                let appName: String
+                if let bundle = Bundle(url: appURL) {
+                    appName = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+                        ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
+                        ?? appURL.deletingPathExtension().lastPathComponent
+                } else {
+                    appName = appURL.deletingPathExtension().lastPathComponent
+                }
+
                 let menuItem = NSMenuItem(title: appName, action: #selector(NSApplication.sendAction(_:to:from:)), keyEquivalent: "")
                 menuItem.target = nil
-                menuItem.representedObject = { openWithAction(item) }
+                menuItem.representedObject = { openWithAction(item, appURL) }
+
+                // Get application icon
+                let icon = NSWorkspace.shared.icon(forFile: appURL.path)
+                icon.size = NSSize(width: 16, height: 16)
+                menuItem.image = icon
+
+                // Mark default application
+                if let defaultURL = defaultAppURL, appURL == defaultURL {
+                    menuItem.state = .on
+                }
+
                 menu.addItem(menuItem)
             }
         }
-        
+
+        // Add "Other..." option
+        menu.addItem(NSMenuItem.separator())
+        let otherItem = NSMenuItem(title: "Other...", action: #selector(NSApplication.sendAction(_:to:from:)), keyEquivalent: "")
+        otherItem.target = nil
+        let itemURL = item.url
+        let itemName = item.name
+        otherItem.representedObject = {
+            // Show open panel to select an application
+            Task { @MainActor in
+                let panel = NSOpenPanel()
+                panel.allowsMultipleSelection = false
+                panel.canChooseDirectories = false
+                panel.directoryURL = URL(fileURLWithPath: "/Applications")
+                panel.allowedContentTypes = [.application]
+                panel.message = "Select an application to open \"\(itemName)\""
+
+                if panel.runModal() == .OK, let selectedURL = panel.url {
+                    NSWorkspace.shared.open([itemURL], withApplicationAt: selectedURL, configuration: NSWorkspace.OpenConfiguration())
+                }
+            }
+        }
+        menu.addItem(otherItem)
+
         return menu
     }
     
