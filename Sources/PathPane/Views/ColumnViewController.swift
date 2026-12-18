@@ -221,11 +221,44 @@ class ColumnViewController: NSViewController {
         selectedItem = nil
     }
     
-    func startRenamingSelected() {}
+    func startRenamingSelected() {
+        guard let item = selectedItem else { return }
+        let url = item.url
+        
+        // Use a rename dialog
+        let alert = NSAlert()
+        alert.messageText = "Rename"
+        alert.informativeText = "Enter new name:"
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        
+        let textField = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        textField.stringValue = url.lastPathComponent
+        alert.accessoryView = textField
+        alert.window.initialFirstResponder = textField
+        
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            let newName = textField.stringValue.trimmingCharacters(in: .whitespaces)
+            guard !newName.isEmpty, !newName.contains("/") else { return }
+            
+            let newURL = url.deletingLastPathComponent().appendingPathComponent(newName)
+            guard !FileManager.default.fileExists(atPath: newURL.path) else { return }
+            
+            do {
+                try FileManager.default.moveItem(at: url, to: newURL)
+                directoryState.reload()
+            } catch {
+                print("Error renaming: \(error)")
+            }
+        }
+    }
     
     override func keyDown(with event: NSEvent) {
         let keyCode = event.keyCode
         switch keyCode {
+        case 36: // Return key - start renaming
+            startRenamingSelected()
         case 49:
             handleSpace()
         default:

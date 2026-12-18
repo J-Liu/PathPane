@@ -269,7 +269,11 @@ class GalleryViewController: NSViewController {
     }
     
     func startRenamingSelected() {
-        // Gallery mode doesn't support inline rename
+        // Start renaming the current selected item in thumbnail strip
+        let indexPath = IndexPath(item: currentIndex, section: 0)
+        if let item = thumbnailCollectionView.item(at: indexPath) as? GalleryThumbnailItem {
+            item.startEditing()
+        }
     }
     
     // MARK: - Preview
@@ -513,6 +517,8 @@ extension GalleryViewController: NSCollectionViewDelegate {
         let keyCode = event.keyCode
         
         switch keyCode {
+        case 36: // Return key - start renaming
+            startRenamingSelected()
         case 123: // Left arrow
             navigateToPrevious()
         case 124: // Right arrow
@@ -583,6 +589,7 @@ class GalleryThumbnailItem: NSCollectionViewItem {
     
     private var selectionView: NSView?
     private var currentURL: URL?
+    private weak var directoryState: DirectoryState?
     
     override func loadView() {
         let containerView = NSView()
@@ -639,6 +646,7 @@ class GalleryThumbnailItem: NSCollectionViewItem {
     func configure(with item: FileItem, thumbnailProvider: GalleryViewController, isSelected: Bool) {
         currentURL = item.url
         self.isSelected = isSelected
+        directoryState = thumbnailProvider.directoryState
         
         // Start with placeholder
         let placeholderIcon = NSWorkspace.shared.icon(forFile: item.url.path)
@@ -652,6 +660,38 @@ class GalleryThumbnailItem: NSCollectionViewItem {
                 if let image = image {
                     self?.thumbnailView.image = image
                 }
+            }
+        }
+    }
+    
+    func startEditing() {
+        guard let url = currentURL else { return }
+        
+        // Use a rename dialog since thumbnails are too small for inline editing
+        let alert = NSAlert()
+        alert.messageText = "Rename"
+        alert.informativeText = "Enter new name:"
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        
+        let textField = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        textField.stringValue = url.lastPathComponent
+        alert.accessoryView = textField
+        alert.window.initialFirstResponder = textField
+        
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            let newName = textField.stringValue.trimmingCharacters(in: .whitespaces)
+            guard !newName.isEmpty, !newName.contains("/") else { return }
+            
+            let newURL = url.deletingLastPathComponent().appendingPathComponent(newName)
+            guard !FileManager.default.fileExists(atPath: newURL.path) else { return }
+            
+            do {
+                try FileManager.default.moveItem(at: url, to: newURL)
+                directoryState?.reload()
+            } catch {
+                NSSound.beep()
             }
         }
     }
