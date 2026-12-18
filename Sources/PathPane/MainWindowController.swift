@@ -13,6 +13,7 @@ class MainWindowController: NSWindowController {
     private let tabManager = TabManager()
     private var toolbar: NSToolbar?
     private var tabBarView: TabBarView?
+    private var tabBarHeightConstraint: NSLayoutConstraint?
     private var dualPaneContainer: DualPaneContainerView?
     private var sidebarView: SidebarView?
     private var sidebarSplitView: NSSplitView?
@@ -174,11 +175,15 @@ class MainWindowController: NSWindowController {
         contentContainer.addSubview(pathBar)
         contentContainer.addSubview(statusBar)
 
+        // Tab bar height constraint - set to 0 when hidden
+        let tabBarHeight = tabBar.heightAnchor.constraint(equalToConstant: 0)
+        tabBarHeight.isActive = true
+        self.tabBarHeightConstraint = tabBarHeight
+
         NSLayoutConstraint.activate([
             tabBar.topAnchor.constraint(equalTo: contentContainer.topAnchor),
             tabBar.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
             tabBar.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
-            tabBar.heightAnchor.constraint(equalToConstant: 40),
 
             pathBar.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
             pathBar.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
@@ -617,10 +622,11 @@ class MainWindowController: NSWindowController {
     
     private func updateTabBar() {
         guard let tabBarView = tabBarView else { return }
-        tabBarView.updateTabs(tabManager.tabs, activeIndex: tabManager.activeTabIndex)
         
-        // Show/hide tab bar based on tab count
-        tabBarView.isHidden = tabManager.tabs.count <= 1
+        let showTabBar = tabManager.tabs.count > 1
+        tabBarView.updateTabs(tabManager.tabs, activeIndex: tabManager.activeTabIndex)
+        tabBarView.isHidden = !showTabBar
+        tabBarHeightConstraint?.constant = showTabBar ? 40 : 0
     }
     
     private func updateActiveTab() {
