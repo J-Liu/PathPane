@@ -264,11 +264,11 @@ class GalleryViewController: NSViewController {
     }
     
     // MARK: - Public Methods
-    
+
     func reloadData() {
         items = directoryState.filteredItems
         thumbnailCollectionView.reloadData()
-        
+
         if !items.isEmpty {
             if currentIndex >= items.count {
                 currentIndex = 0
@@ -277,6 +277,26 @@ class GalleryViewController: NSViewController {
             thumbnailCollectionView.selectItems(at: [IndexPath(item: currentIndex, section: 0)], scrollPosition: .centeredHorizontally)
         } else {
             clearPreview()
+        }
+    }
+
+    /// Immediately update tag indicator for items at given URLs
+    func updateTagIndicators(for urls: [URL], tagName: String?) {
+        let color = tagName.flatMap { name in
+            TagManager.labelColors.first(where: { $0.name == name })?.color
+        }
+
+        for item in thumbnailCollectionView.visibleItems() {
+            guard let thumbnailItem = item as? GalleryThumbnailItem,
+                  let itemURL = thumbnailItem.currentURL,
+                  urls.contains(itemURL) else { continue }
+
+            if let color = color {
+                thumbnailItem.tagIndicator.isHidden = false
+                thumbnailItem.tagIndicator.layer?.backgroundColor = color.cgColor
+            } else {
+                thumbnailItem.tagIndicator.isHidden = true
+            }
         }
     }
     
@@ -614,7 +634,7 @@ class GalleryThumbnailItem: NSCollectionViewItem {
     }()
 
     // Tag indicator (color dot)
-    private lazy var tagIndicator: NSView = {
+    private(set) lazy var tagIndicator: NSView = {
         let view = NSView()
         view.wantsLayer = true
         view.layer?.cornerRadius = 5
@@ -626,7 +646,7 @@ class GalleryThumbnailItem: NSCollectionViewItem {
     }()
 
     private var selectionView: NSView?
-    private var currentURL: URL?
+    private(set) var currentURL: URL?
     private weak var directoryState: DirectoryState?
     
     override func loadView() {

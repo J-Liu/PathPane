@@ -267,6 +267,29 @@ class FileListViewController: NSViewController {
         tableView.scrollRowToVisible(index)
     }
 
+    /// Immediately update tag indicator for items at given URLs
+    func updateTagIndicators(for urls: [URL], tagName: String?) {
+        let color = tagName.flatMap { name in
+            TagManager.labelColors.first(where: { $0.name == name })?.color
+        }
+
+        // Find rows for the given URLs and update their tag indicators
+        for row in 0..<tableView.numberOfRows {
+            guard let cell = tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? NSTableCellView else { continue }
+            guard row < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[row]
+            guard urls.contains(item.url) else { continue }
+
+            let tagIndicator = objc_getAssociatedObject(cell, "tagIndicator") as? NSView
+            if let color = color {
+                tagIndicator?.isHidden = false
+                tagIndicator?.layer?.backgroundColor = color.cgColor
+            } else {
+                tagIndicator?.isHidden = true
+            }
+        }
+    }
+
     func startRenamingFile(at url: URL) {
         // Find the index for this URL
         for (index, item) in directoryState.filteredItems.enumerated() {

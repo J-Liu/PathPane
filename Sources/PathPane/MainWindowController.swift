@@ -534,11 +534,7 @@ class MainWindowController: NSWindowController {
 
     @objc private func clearTag() {
         guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else { return }
-        let selectedItems = contentVC.getSelectedItems()
-        for item in selectedItems {
-            _ = TagManager.shared.removeTags(from: item.url)
-        }
-        contentVC.directoryState.reload()
+        contentVC.clearTags()
     }
     
     private func createActionsToolbarItem() -> NSToolbarItem {

@@ -6,8 +6,7 @@ import AppKit
 
 // MARK: - Tag Manager
 
-@MainActor
-class TagManager {
+class TagManager: @unchecked Sendable {
 
     // MARK: - Singleton
 
@@ -29,14 +28,19 @@ class TagManager {
 
     // Cache for tag values (path -> tagName)
     private var tagCache: [String: String?] = [:]
+    private let cacheLock = NSLock()
 
     /// Clear cache for a specific file (call after setting tag)
     func invalidateCache(for url: URL) {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
         tagCache.removeValue(forKey: url.path)
     }
 
     /// Clear all cache
     func clearCache() {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
         tagCache.removeAll()
     }
 
@@ -44,7 +48,9 @@ class TagManager {
 
     /// Convert Finder label index to the byte value stored in FinderInfo byte 9
     /// Encoding: byte9 = (8 - labelIndex) * 2
+    /// Special case: labelIndex=0 (no label) returns 0
     private func labelIndexToByte(_ labelIndex: Int) -> UInt8 {
+        guard labelIndex > 0 else { return 0 }
         return UInt8((8 - labelIndex) * 2)
     }
 
@@ -69,6 +75,7 @@ class TagManager {
     // MARK: - Finding Tagged Files
 
     /// Synchronous method to get files with a specific tag
+    /// Verifies each file's actual tag to handle Spotlight index lag
     func filesWithTag(_ tagName: String) -> [URL] {
         guard let labelInfo = Self.labelColors.first(where: { $0.name == tagName }) else {
             return []
@@ -95,7 +102,19 @@ class TagManager {
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             if let output = String(data: data, encoding: .utf8) {
                 let paths = output.components(separatedBy: "\n").filter { !$0.isEmpty }
-                results = paths.map { URL(fileURLWithPath: $0) }
+                let urls = paths.map { URL(fileURLWithPath: $0) }
+                
+                // Verify each file actually has the tag (handle Spotlight index lag)
+                // Clear cache for these files first
+                for url in urls {
+                    invalidateCache(for: url)
+                }
+                
+                // Only include files that actually have the tag
+                results = urls.filter { url in
+                    let actualTag = getTag(for: url)
+                    return actualTag == tagName
+                }
             }
         } catch {
             print("Error finding tagged files: \(error)")
@@ -127,6 +146,8 @@ class TagManager {
         let success = writeFinderInfo(finderInfo, to: url)
         if success {
             // Update cache immediately
+            cacheLock.lock()
+            defer { cacheLock.unlock() }
             if labelIndex > 0 {
                 let tagName = Self.labelColors.first(where: { $0.labelIndex == labelIndex })?.name
                 tagCache[url.path] = tagName
@@ -147,30 +168,41 @@ class TagManager {
         let path = url.path
 
         // Check cache first
+        cacheLock.lock()
         if let cached = tagCache[path] {
+            cacheLock.unlock()
             return cached
         }
+        cacheLock.unlock()
 
         // Not in cache, read from xattr
         guard let finderInfo = readFinderInfo(for: url) else {
+            cacheLock.lock()
             tagCache[path] = nil
+            cacheLock.unlock()
             return nil
         }
 
         guard finderInfo.count > 9 else {
+            cacheLock.lock()
             tagCache[path] = nil
+            cacheLock.unlock()
             return nil
         }
 
         let byteValue = finderInfo[9]
         guard byteValue > 0,
               let labelIndex = byteToLabelIndex(byteValue) else {
+            cacheLock.lock()
             tagCache[path] = nil
+            cacheLock.unlock()
             return nil
         }
 
         let tagName = Self.labelColors.first(where: { $0.labelIndex == labelIndex })?.name
+        cacheLock.lock()
         tagCache[path] = tagName
+        cacheLock.unlock()
         return tagName
     }
 

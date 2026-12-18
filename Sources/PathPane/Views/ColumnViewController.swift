@@ -489,6 +489,13 @@ class ColumnViewController: NSViewController {
         rootItems = directoryState.filteredItems
         browser.loadColumnZero()
     }
+
+    /// Immediately update tag indicator for items at given URLs
+    func updateTagIndicators(for urls: [URL], tagName: String?) {
+        // Force reload the browser to update tag indicators
+        // This ensures tag colors are updated immediately
+        browser.loadColumnZero()
+    }
     
     func clearSelection() {
         selectedItem = nil

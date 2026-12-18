@@ -292,14 +292,69 @@ class ContentViewController: NSViewController {
         PPLog("ContentView.applyTag called with tag: \(tag)")
         let selectedItems = getSelectedItems()
         PPLog("Selected items count: \(selectedItems.count)")
-        for item in selectedItems {
-            let success = TagManager.shared.applyTag(tag, to: item.url)
-            PPLog("Applied tag to \(item.name), success: \(success)")
+        
+        // Get URLs for update
+        let urls = selectedItems.map { $0.url }
+        
+        // Immediately update UI (optimistically) before blocking operation
+        PPLog("updateTagIndicators: urls.count=\(urls.count), currentViewMode=\(currentViewMode)")
+        switch currentViewMode {
+        case .icon:
+            PPLog("Calling iconGridViewController?.updateTagIndicators")
+            iconGridViewController?.updateTagIndicators(for: urls, tagName: tag)
+        case .list:
+            PPLog("Calling fileListViewController?.updateTagIndicators")
+            fileListViewController?.updateTagIndicators(for: urls, tagName: tag)
+        case .gallery:
+            PPLog("Calling galleryViewController?.updateTagIndicators")
+            galleryViewController?.updateTagIndicators(for: urls, tagName: tag)
+        case .columns:
+            PPLog("Calling columnViewController?.updateTagIndicators")
+            columnViewController?.updateTagIndicators(for: urls, tagName: tag)
         }
-        // Only refresh the view, don't reload directory
-        PPLog("Current view mode: \(currentViewMode)")
-        PPLog("fileListViewController: \(fileListViewController != nil ? "exists" : "nil")")
-        reloadCurrentView()
+        
+        // Perform tag operation in background to avoid blocking main thread
+        DispatchQueue.global(qos: .userInitiated).async {
+            var successCount = 0
+            for item in selectedItems {
+                if TagManager.shared.applyTag(tag, to: item.url) {
+                    successCount += 1
+                }
+            }
+            PPLog("Applied tag to \(successCount) items")
+        }
+    }
+    
+    func clearTags() {
+        PPLog("ContentView.clearTags called")
+        let selectedItems = getSelectedItems()
+        PPLog("Selected items count: \(selectedItems.count)")
+        
+        // Get URLs for update
+        let urls = selectedItems.map { $0.url }
+        
+        // Immediately clear tag indicators in current view (optimistically)
+        switch currentViewMode {
+        case .icon:
+            iconGridViewController?.updateTagIndicators(for: urls, tagName: nil)
+        case .list:
+            fileListViewController?.updateTagIndicators(for: urls, tagName: nil)
+        case .gallery:
+            galleryViewController?.updateTagIndicators(for: urls, tagName: nil)
+        case .columns:
+            columnViewController?.updateTagIndicators(for: urls, tagName: nil)
+        }
+        
+        // Perform tag operation in background to avoid blocking main thread
+        DispatchQueue.global(qos: .userInitiated).async {
+            var successCount = 0
+            for item in selectedItems {
+                if TagManager.shared.removeTags(from: item.url) {
+                    successCount += 1
+                }
+            }
+            PPLog("Cleared tag for \(successCount) items")
+        }
     }
     
     func getSelectedItems() -> [FileItem] {

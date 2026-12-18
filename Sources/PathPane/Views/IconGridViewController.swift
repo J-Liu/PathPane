@@ -147,9 +147,39 @@ class IconGridViewController: NSViewController {
     }
     
     // MARK: - Public Methods
-    
+
     func reloadData() {
         collectionView.reloadData()
+    }
+
+    /// Immediately update tag indicator for items at given URLs
+    func updateTagIndicators(for urls: [URL], tagName: String?) {
+        PPLog("IconGridViewController.updateTagIndicators called: urls.count=\(urls.count), tagName=\(tagName ?? "nil")")
+        let color = tagName.flatMap { name in
+            TagManager.labelColors.first(where: { $0.name == name })?.color
+        }
+
+        let visibleItems = collectionView.visibleItems()
+        PPLog("Visible items count: \(visibleItems.count)")
+        
+        var updatedCount = 0
+        for item in visibleItems {
+            guard let iconItem = item as? IconGridItem,
+                  let itemURL = iconItem.currentURL,
+                  urls.contains(itemURL) else { continue }
+
+            // Update tag indicator
+            if let color = color {
+                iconItem.tagIndicator.isHidden = false
+                iconItem.tagIndicator.layer?.backgroundColor = color.cgColor
+                PPLog("Set tag indicator color for \(itemURL.lastPathComponent)")
+            } else {
+                iconItem.tagIndicator.isHidden = true
+                PPLog("Hidden tag indicator for \(itemURL.lastPathComponent)")
+            }
+            updatedCount += 1
+        }
+        PPLog("Updated \(updatedCount) items")
     }
     
     func updateLayout() {
@@ -820,7 +850,7 @@ class IconGridItem: NSCollectionViewItem {
     }()
 
     // Tag indicator (color dot)
-    private lazy var tagIndicator: NSView = {
+    private(set) lazy var tagIndicator: NSView = {
         let view = NSView()
         view.wantsLayer = true
         view.layer?.cornerRadius = 5
@@ -834,7 +864,7 @@ class IconGridItem: NSCollectionViewItem {
     private var iconSelectionView: NSView?
     private var labelSelectionView: NSView?
     private var dropHighlightView: NSView?
-    private var currentURL: URL?
+    private(set) var currentURL: URL?
     private var isDirectory = false
     private weak var directoryState: DirectoryState?
     private var pendingSelection = false
