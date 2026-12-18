@@ -29,16 +29,28 @@ class TagManager {
 
     // MARK: - Label Encoding
 
-    /// Convert label index to the byte value stored in FinderInfo byte 9
+    /// Convert Finder label index to the byte value stored in FinderInfo byte 9
+    /// Encoding: byte9 = (8 - labelIndex) * 2
     private func labelIndexToByte(_ labelIndex: Int) -> UInt8 {
         return UInt8((8 - labelIndex) * 2)
     }
 
-    /// Convert FinderInfo byte 9 value to label index
+    /// Convert FinderInfo byte 9 value to Finder label index
     private func byteToLabelIndex(_ byte: UInt8) -> Int? {
         let index = 8 - Int(byte) / 2
         guard index >= 1 && index <= 7 else { return nil }
         return index
+    }
+
+    /// Convert Finder label index to Spotlight kMDItemFSLabel value
+    /// Spotlight uses inverted mapping: kMDItemFSLabel = 8 - FinderLabelIndex
+    private func finderLabelToSpotlight(_ labelIndex: Int) -> Int {
+        return 8 - labelIndex
+    }
+
+    /// Convert Spotlight kMDItemFSLabel value to Finder label index
+    private func spotlightToFinderLabel(_ spotlightLabel: Int) -> Int {
+        return 8 - spotlightLabel
     }
 
     // MARK: - Finding Tagged Files
@@ -52,7 +64,9 @@ class TagManager {
         let homeURL = FileManager.default.homeDirectoryForCurrentUser
         var results: [URL] = []
 
-        let labelQuery = "kMDItemFSLabel == \(labelInfo.labelIndex)"
+        // Convert Finder label index to Spotlight kMDItemFSLabel value
+        let spotlightLabel = finderLabelToSpotlight(labelInfo.labelIndex)
+        let labelQuery = "kMDItemFSLabel == \(spotlightLabel)"
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/mdfind")
@@ -167,14 +181,16 @@ class TagManager {
             try process.run()
             process.waitUntilExit()
 
-            // Touch the file to notify Finder
-            let touchProcess = Process()
-            touchProcess.executableURL = URL(fileURLWithPath: "/usr/bin/touch")
-            touchProcess.arguments = [url.path]
-            try? touchProcess.run()
-            touchProcess.waitUntilExit()
+            guard process.terminationStatus == 0 else { return false }
 
-            return process.terminationStatus == 0
+            // Force Spotlight to reindex this file so mdfind can find it
+            let mdimportProcess = Process()
+            mdimportProcess.executableURL = URL(fileURLWithPath: "/usr/bin/mdimport")
+            mdimportProcess.arguments = [url.path]
+            try? mdimportProcess.run()
+            mdimportProcess.waitUntilExit()
+
+            return true
         } catch {
             print("Error writing FinderInfo: \(error)")
             return false

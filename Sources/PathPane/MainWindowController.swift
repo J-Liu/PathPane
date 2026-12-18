@@ -514,7 +514,7 @@ class MainWindowController: NSWindowController {
     
     @objc private func showTagsMenu(_ sender: NSButton) {
         let menu = NSMenu()
-        
+
         let colors = ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray"]
         for color in colors {
             let menuItem = NSMenuItem(title: color, action: #selector(applyTag(_:)), keyEquivalent: "")
@@ -522,8 +522,23 @@ class MainWindowController: NSWindowController {
             menuItem.representedObject = color
             menu.addItem(menuItem)
         }
-        
+
+        // Add separator and Clear Tag option
+        menu.addItem(NSMenuItem.separator())
+        let clearItem = NSMenuItem(title: "Clear Tag", action: #selector(clearTag), keyEquivalent: "")
+        clearItem.target = self
+        menu.addItem(clearItem)
+
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
+    }
+
+    @objc private func clearTag() {
+        guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else { return }
+        let selectedItems = contentVC.getSelectedItems()
+        for item in selectedItems {
+            _ = TagManager.shared.removeTags(from: item.url)
+        }
+        contentVC.directoryState.reload()
     }
     
     private func createActionsToolbarItem() -> NSToolbarItem {
