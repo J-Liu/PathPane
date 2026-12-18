@@ -1092,17 +1092,24 @@ extension FileListViewController: NSTableViewDelegate {
         cell?.imageView?.image = NSWorkspace.shared.icon(forFile: item.url.path)
         cell?.imageView?.image?.size = NSSize(width: 16, height: 16)
 
-        // Update tag indicator
-        let tagIndicator = objc_getAssociatedObject(cell!, "tagIndicator") as? NSView
-        let tagName = TagManager.shared.getTag(for: item.url)
-        PPLog("getTag result for \(item.name): \(tagName ?? "nil")")
-        if let tagName = tagName,
-           let color = TagManager.labelColors.first(where: { $0.name == tagName })?.color {
-            PPLog("Tag found for \(item.name): \(tagName)")
-            tagIndicator?.isHidden = false
-            tagIndicator?.layer?.backgroundColor = color.cgColor
-        } else {
-            tagIndicator?.isHidden = true
+        // Update tag indicator asynchronously
+        let itemURL = item.url
+        let currentCell = cell
+        Task.detached(priority: .userInitiated) {
+            let tagName = TagManager.shared.getTag(for: itemURL)
+            await MainActor.run {
+                // Update if cell is still valid
+                if let currentCell = currentCell {
+                    let tagIndicator = objc_getAssociatedObject(currentCell, "tagIndicator") as? NSView
+                    if let tagName = tagName,
+                       let color = TagManager.labelColors.first(where: { $0.name == tagName })?.color {
+                        tagIndicator?.isHidden = false
+                        tagIndicator?.layer?.backgroundColor = color.cgColor
+                    } else {
+                        tagIndicator?.isHidden = true
+                    }
+                }
+            }
         }
 
         // Apply cut appearance

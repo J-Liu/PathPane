@@ -713,13 +713,22 @@ class GalleryThumbnailItem: NSCollectionViewItem {
         self.isSelected = isSelected
         directoryState = thumbnailProvider.directoryState
 
-        // Update tag indicator
-        if let tagName = TagManager.shared.getTag(for: item.url),
-           let color = TagManager.labelColors.first(where: { $0.name == tagName })?.color {
-            tagIndicator.isHidden = false
-            tagIndicator.layer?.backgroundColor = color.cgColor
-        } else {
-            tagIndicator.isHidden = true
+        // Update tag indicator asynchronously
+        let itemURL = item.url
+        Task.detached(priority: .userInitiated) {
+            let tagName = TagManager.shared.getTag(for: itemURL)
+            await MainActor.run {
+                // Only update if URL hasn't changed
+                if self.currentURL == itemURL {
+                    if let tagName = tagName,
+                       let color = TagManager.labelColors.first(where: { $0.name == tagName })?.color {
+                        self.tagIndicator.isHidden = false
+                        self.tagIndicator.layer?.backgroundColor = color.cgColor
+                    } else {
+                        self.tagIndicator.isHidden = true
+                    }
+                }
+            }
         }
 
         // Start with placeholder
