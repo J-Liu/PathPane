@@ -819,6 +819,18 @@ class IconGridItem: NSCollectionViewItem {
         return field
     }()
 
+    // Tag indicator (color dot)
+    private lazy var tagIndicator: NSView = {
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.cornerRadius = 5
+        view.layer?.borderWidth = 1.5
+        view.layer?.borderColor = NSColor.white.cgColor
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.isHidden = true
+        return view
+    }()
+
     private var iconSelectionView: NSView?
     private var labelSelectionView: NSView?
     private var dropHighlightView: NSView?
@@ -843,17 +855,24 @@ class IconGridItem: NSCollectionViewItem {
         containerView.addSubview(iconView)
         containerView.addSubview(nameLabel)
         containerView.addSubview(editField)
-        
+        containerView.addSubview(tagIndicator)
+
         // Icon size constraints
         iconWidthConstraint = iconView.widthAnchor.constraint(lessThanOrEqualToConstant: 64)
         iconHeightConstraint = iconView.heightAnchor.constraint(lessThanOrEqualToConstant: 64)
-        
+
         NSLayoutConstraint.activate([
             // Icon centered at top
             iconView.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 6),
             iconView.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
             iconWidthConstraint!,
             iconHeightConstraint!,
+
+            // Tag indicator at bottom-left of icon
+            tagIndicator.leadingAnchor.constraint(equalTo: iconView.leadingAnchor, constant: -2),
+            tagIndicator.bottomAnchor.constraint(equalTo: iconView.bottomAnchor, constant: -2),
+            tagIndicator.widthAnchor.constraint(equalToConstant: 10),
+            tagIndicator.heightAnchor.constraint(equalToConstant: 10),
 
             nameLabel.topAnchor.constraint(equalTo: iconView.bottomAnchor, constant: 4),
             nameLabel.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 6),
@@ -964,20 +983,29 @@ class IconGridItem: NSCollectionViewItem {
         currentURL = item.url
         isDirectory = item.isDirectory
         self.directoryState = directoryState
-        
+
+        // Update tag indicator
+        if let tagName = TagManager.shared.getTag(for: item.url),
+           let color = TagManager.labelColors.first(where: { $0.name == tagName })?.color {
+            tagIndicator.isHidden = false
+            tagIndicator.layer?.backgroundColor = color.cgColor
+        } else {
+            tagIndicator.isHidden = true
+        }
+
         // Cancel any pending thumbnail request
         thumbnailTask?.cancel()
         thumbnailTask = nil
 
         let size = Int(iconWidthConstraint?.constant ?? 64)
-        
+
         // Check cache first
         if let cached = ThumbnailCache.shared.image(for: item.url, size: size) {
             iconView.image = cached
             updateCutAppearance()
             return
         }
-        
+
         // For directories, use system icon directly
         if item.isDirectory {
             let icon = NSWorkspace.shared.icon(forFile: item.url.path)
@@ -986,7 +1014,7 @@ class IconGridItem: NSCollectionViewItem {
             updateCutAppearance()
             return
         }
-        
+
         // For files, show placeholder then generate thumbnail
         let placeholder = NSWorkspace.shared.icon(forFile: item.url.path)
         placeholder.size = NSSize(width: CGFloat(size), height: CGFloat(size))

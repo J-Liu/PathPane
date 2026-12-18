@@ -144,6 +144,9 @@ class DirectoryState {
     func load(url: URL, completion: LoadCompletion? = nil, addToHistory: Bool = true) {
         self.loadCompletion = completion
 
+        // Exit virtual mode when loading a directory
+        virtualMode = .none
+
         let previousURL = self.currentURL
         self.currentURL = url
 

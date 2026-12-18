@@ -237,6 +237,7 @@ class FileListViewController: NSViewController {
     // MARK: - Public Methods
 
     func reloadData() {
+        PPLog("FileListViewController.reloadData() called, items count: \(directoryState.filteredItems.count)")
         tableView.reloadData()
         updateStatusBar()
         updateEmptyState()
@@ -1012,6 +1013,7 @@ extension FileListViewController: NSTableViewDelegate {
     // MARK: - Cell Creation
 
     private func createNameCell(for item: FileItem, row: Int) -> NSView? {
+        PPLog("createNameCell called for: \(item.name)")
         let cellIdentifier = NSUserInterfaceItemIdentifier("NameCell")
         var cell = tableView.makeView(withIdentifier: cellIdentifier, owner: nil) as? NSTableCellView
 
@@ -1069,8 +1071,11 @@ extension FileListViewController: NSTableViewDelegate {
 
         // Update tag indicator
         let tagIndicator = objc_getAssociatedObject(cell!, "tagIndicator") as? NSView
-        if let tagName = TagManager.shared.getTag(for: item.url),
+        let tagName = TagManager.shared.getTag(for: item.url)
+        PPLog("getTag result for \(item.name): \(tagName ?? "nil")")
+        if let tagName = tagName,
            let color = TagManager.labelColors.first(where: { $0.name == tagName })?.color {
+            PPLog("Tag found for \(item.name): \(tagName)")
             tagIndicator?.isHidden = false
             tagIndicator?.layer?.backgroundColor = color.cgColor
         } else {

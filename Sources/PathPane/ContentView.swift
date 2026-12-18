@@ -289,11 +289,16 @@ class ContentViewController: NSViewController {
     }
     
     func applyTag(_ tag: String) {
+        PPLog("ContentView.applyTag called with tag: \(tag)")
         let selectedItems = getSelectedItems()
+        PPLog("Selected items count: \(selectedItems.count)")
         for item in selectedItems {
-            _ = TagManager.shared.applyTag(tag, to: item.url)
+            let success = TagManager.shared.applyTag(tag, to: item.url)
+            PPLog("Applied tag to \(item.name), success: \(success)")
         }
         // Only refresh the view, don't reload directory
+        PPLog("Current view mode: \(currentViewMode)")
+        PPLog("fileListViewController: \(fileListViewController != nil ? "exists" : "nil")")
         reloadCurrentView()
     }
     
@@ -404,14 +409,19 @@ class ContentViewController: NSViewController {
     }
     
     func reloadCurrentView() {
+        PPLog("reloadCurrentView called, mode: \(currentViewMode)")
         switch currentViewMode {
         case .icon:
+            PPLog("Reloading icon view")
             iconGridViewController?.reloadData()
         case .list:
+            PPLog("Reloading list view")
             fileListViewController?.reloadData()
         case .columns:
+            PPLog("Reloading columns view")
             columnViewController?.reloadData()
         case .gallery:
+            PPLog("Reloading gallery view")
             galleryViewController?.reloadData()
         }
     }

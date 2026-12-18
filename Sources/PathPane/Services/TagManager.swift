@@ -121,18 +121,27 @@ class TagManager {
 
     /// Get the tag name for a file
     func getTag(for url: URL) -> String? {
-        guard let finderInfo = readFinderInfo(for: url),
-              finderInfo.count > 9 else {
+        guard let finderInfo = readFinderInfo(for: url) else {
+            PPLog("getTag: readFinderInfo returned nil for \(url.path)")
+            return nil
+        }
+
+        guard finderInfo.count > 9 else {
+            PPLog("getTag: finderInfo.count = \(finderInfo.count), expected > 9")
             return nil
         }
 
         let byteValue = finderInfo[9]
+        PPLog("getTag: byte 9 = \(byteValue) for \(url.lastPathComponent)")
+
         guard byteValue > 0,
               let labelIndex = byteToLabelIndex(byteValue) else {
             return nil
         }
 
-        return Self.labelColors.first(where: { $0.labelIndex == labelIndex })?.name
+        let tagName = Self.labelColors.first(where: { $0.labelIndex == labelIndex })?.name
+        PPLog("getTag: resolved to tag '\(tagName ?? "nil")'")
+        return tagName
     }
 
     // MARK: - xattr Operations
