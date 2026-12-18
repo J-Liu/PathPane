@@ -293,8 +293,8 @@ class ContentViewController: NSViewController {
         for item in selectedItems {
             _ = TagManager.shared.applyTag(tag, to: item.url)
         }
-        // Reload to show updated tags
-        directoryState.reload()
+        // Only refresh the view, don't reload directory
+        reloadCurrentView()
     }
     
     func getSelectedItems() -> [FileItem] {

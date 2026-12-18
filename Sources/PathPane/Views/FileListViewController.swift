@@ -1034,10 +1034,12 @@ extension FileListViewController: NSTableViewDelegate {
             cell?.addSubview(imageView)
             cell?.imageView = imageView
 
-            // Tag indicator (color dot at icon's bottom-left, like Finder)
+            // Tag indicator - color dot inside icon at bottom-left corner
             let tagIndicator = NSView()
             tagIndicator.wantsLayer = true
-            tagIndicator.layer?.cornerRadius = 4
+            tagIndicator.layer?.cornerRadius = 5
+            tagIndicator.layer?.borderWidth = 1.5
+            tagIndicator.layer?.borderColor = NSColor.white.cgColor
             tagIndicator.translatesAutoresizingMaskIntoConstraints = false
             tagIndicator.isHidden = true
             cell?.addSubview(tagIndicator)
@@ -1049,11 +1051,11 @@ extension FileListViewController: NSTableViewDelegate {
                 imageView.widthAnchor.constraint(equalToConstant: 16),
                 imageView.heightAnchor.constraint(equalToConstant: 16),
 
-                // Tag indicator at bottom-left of icon
-                tagIndicator.leadingAnchor.constraint(equalTo: imageView.leadingAnchor, constant: -2),
-                tagIndicator.bottomAnchor.constraint(equalTo: imageView.bottomAnchor, constant: -2),
-                tagIndicator.widthAnchor.constraint(equalToConstant: 8),
-                tagIndicator.heightAnchor.constraint(equalToConstant: 8),
+                // Tag indicator at bottom-left corner of icon, partially inside
+                tagIndicator.leadingAnchor.constraint(equalTo: imageView.leadingAnchor, constant: -1),
+                tagIndicator.bottomAnchor.constraint(equalTo: imageView.bottomAnchor, constant: -1),
+                tagIndicator.widthAnchor.constraint(equalToConstant: 10),
+                tagIndicator.heightAnchor.constraint(equalToConstant: 10),
 
                 textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 4),
                 textField.trailingAnchor.constraint(equalTo: cell!.trailingAnchor, constant: -4),
