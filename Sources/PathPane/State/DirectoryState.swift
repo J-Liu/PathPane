@@ -130,25 +130,8 @@ class DirectoryState {
         self.sortBy = Self.loadSortBy(for: initialURL)
         self.sortAscending = Self.loadSortAscending(for: initialURL)
 
-        // Load initial directory contents synchronously for faster display
-        if let localProvider = self.fileSystemProvider as? LocalFileSystemProvider {
-            do {
-                let loadedItems = try localProvider.listContentsSync(of: initialURL, showHidden: showHiddenFiles)
-                self.items = loadedItems
-                self.sortItems()
-                self.filterItems()
-                
-                // Add to history
-                history.append(initialURL)
-                historyIndex = 0
-            } catch {
-                // Fall back to async loading
-                load(url: initialURL, addToHistory: true)
-            }
-        } else {
-            // Non-local provider, use async loading
-            load(url: initialURL, addToHistory: true)
-        }
+        // Load initial directory contents asynchronously
+        load(url: initialURL, addToHistory: true)
     }
 
     // MARK: - Public Methods

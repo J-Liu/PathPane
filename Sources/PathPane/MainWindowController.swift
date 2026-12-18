@@ -190,7 +190,7 @@ class MainWindowController: NSWindowController {
             statusBar.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
             statusBar.heightAnchor.constraint(equalToConstant: 28),
 
-            mainContentContainer.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+            mainContentContainer.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
             mainContentContainer.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
             mainContentContainer.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
             mainContentContainer.bottomAnchor.constraint(equalTo: pathBar.topAnchor)
