@@ -32,6 +32,8 @@ class IconGridViewController: NSViewController {
     // Drag tracking
     private var targetedIndexPath: IndexPath?
     private var isBackgroundTargeted: Bool = false
+    private var draggedURLs: [URL] = []
+    private var dragCheckTimer: Timer?
     
     // Thumbnail cache
     private let thumbnailCache = ThumbnailCache.shared
@@ -110,6 +112,9 @@ class IconGridViewController: NSViewController {
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.register(IconGridItem.self, forItemWithIdentifier: NSUserInterfaceItemIdentifier("IconGridItem"))
+        
+        // Enable dragging to other apps (Dock trash, Desktop, Finder)
+        collectionView.setDraggingSourceOperationMask([.copy, .move, .delete], forLocal: false)
 
         // Setup context menu
         collectionView.menu = buildContextMenu()
@@ -154,15 +159,11 @@ class IconGridViewController: NSViewController {
 
     /// Immediately update tag indicator for items at given URLs
     func updateTagIndicators(for urls: [URL], tagName: String?) {
-        PPLog("IconGridViewController.updateTagIndicators called: urls.count=\(urls.count), tagName=\(tagName ?? "nil")")
         let color = tagName.flatMap { name in
             TagManager.labelColors.first(where: { $0.name == name })?.color
         }
 
         let visibleItems = collectionView.visibleItems()
-        PPLog("Visible items count: \(visibleItems.count)")
-        
-        var updatedCount = 0
         for item in visibleItems {
             guard let iconItem = item as? IconGridItem,
                   let itemURL = iconItem.currentURL,
@@ -172,14 +173,10 @@ class IconGridViewController: NSViewController {
             if let color = color {
                 iconItem.tagIndicator.isHidden = false
                 iconItem.tagIndicator.layer?.backgroundColor = color.cgColor
-                PPLog("Set tag indicator color for \(itemURL.lastPathComponent)")
             } else {
                 iconItem.tagIndicator.isHidden = true
-                PPLog("Hidden tag indicator for \(itemURL.lastPathComponent)")
             }
-            updatedCount += 1
         }
-        PPLog("Updated \(updatedCount) items")
     }
     
     func updateLayout() {
@@ -497,40 +494,16 @@ class IconGridViewController: NSViewController {
             let item = directoryState.filteredItems[indexPath.item]
             guard item.fileExtension.lowercased() == "zip" else { continue }
             
-            // Create extraction directory
-            let zipName = item.name.replacingOccurrences(of: ".zip", with: "", options: [.caseInsensitive, .anchored])
-            var destURL = directoryState.currentURL.appendingPathComponent(zipName)
-            
-            // Handle name conflicts
-            var counter = 1
-            while FileManager.default.fileExists(atPath: destURL.path) {
-                destURL = directoryState.currentURL.appendingPathComponent("\(zipName) \(counter)")
-                counter += 1
-            }
-            
-            // Create destination directory first
-            do {
-                try FileManager.default.createDirectory(at: destURL, withIntermediateDirectories: true)
-            } catch {
-                print("Error creating extraction directory: \(error)")
-                continue
-            }
-            
-            // Use ditto to extract
+            // Extract directly to current directory (like Finder does)
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-            process.arguments = ["-x", "-k", item.url.path, destURL.path]
+            process.arguments = ["-x", "-k", item.url.path, directoryState.currentURL.path]
             
             do {
                 try process.run()
                 process.waitUntilExit()
                 
-                // Navigate to the extracted directory
-                directoryState.load(url: destURL) { [weak self] _ in
-                    DispatchQueue.main.async {
-                        self?.collectionView.reloadData()
-                    }
-                }
+                directoryState.reload()
             } catch {
                 print("Error extracting zip: \(error)")
             }
@@ -811,12 +784,70 @@ extension IconGridViewController: NSCollectionViewDataSource {
         return item.url as NSURL
     }
     
-    func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        // If dragged to trash, operation will be .delete
-        if operation == .delete {
-            // Files were moved to trash by the system
+    func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forItemsAt indexPaths: Set<IndexPath>) {
+        // Save the URLs being dragged
+        draggedURLs = indexPaths.compactMap { indexPath in
+            guard indexPath.item < directoryState.filteredItems.count else { return nil }
+            return directoryState.filteredItems[indexPath.item].url
+        }
+        
+        // Start a timer to check if files are deleted when drag ends
+        dragCheckTimer?.invalidate()
+        dragCheckTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.checkDraggedFilesStatus()
+            }
+        }
+    }
+    
+    private func checkDraggedFilesStatus() {
+        // Check if any of the dragged files no longer exist
+        let deletedURLs = draggedURLs.filter { !FileManager.default.fileExists(atPath: $0.path) }
+        
+        if !deletedURLs.isEmpty {
+            dragCheckTimer?.invalidate()
+            dragCheckTimer = nil
+            draggedURLs.removeAll()
+            
+            // Refresh the view
             directoryState.reload()
             collectionView.reloadData()
+        }
+    }
+    
+    func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        // Clean up drag tracking
+        dragCheckTimer?.invalidate()
+        dragCheckTimer = nil
+        
+        // If dragged to trash, operation will be .delete
+        // System does NOT auto-delete, we must do it manually
+        if operation == .delete {
+            let selectedIndexPaths = collectionView.selectionIndexPaths
+            for indexPath in selectedIndexPaths {
+                guard indexPath.item < directoryState.filteredItems.count else { continue }
+                let item = directoryState.filteredItems[indexPath.item]
+                try? FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
+            }
+            directoryState.reload()
+            collectionView.reloadData()
+        }
+        
+        draggedURLs.removeAll()
+    }
+}
+
+// MARK: - NSDraggingSource
+
+extension IconGridViewController: NSDraggingSource {
+    
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        if context == .outsideApplication {
+            // Allow copy, move, and delete for external destinations (Dock trash, Finder, etc.)
+            return [.copy, .move, .delete]
+        } else {
+            // For local drags within the app, allow move
+            return [.move]
         }
     }
 }

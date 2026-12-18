@@ -179,6 +179,9 @@ class FileListViewController: NSViewController {
         tableView.delegate = self
         tableView.target = self
         tableView.doubleAction = #selector(handleDoubleClick)
+        
+        // Enable dragging to other apps (Dock trash, Desktop, Finder)
+        tableView.setDraggingSourceOperationMask([.copy, .move, .delete], forLocal: false)
 
         // Setup context menu
         tableView.menu = buildContextMenu()
@@ -237,7 +240,6 @@ class FileListViewController: NSViewController {
     // MARK: - Public Methods
 
     func reloadData() {
-        PPLog("FileListViewController.reloadData() called, items count: \(directoryState.filteredItems.count)")
         tableView.reloadData()
         updateStatusBar()
         updateEmptyState()
@@ -602,41 +604,16 @@ class FileListViewController: NSViewController {
             let item = directoryState.filteredItems[row]
             guard item.fileExtension.lowercased() == "zip" else { continue }
             
-            // Create extraction directory
-            let zipName = item.name.replacingOccurrences(of: ".zip", with: "", options: [.caseInsensitive, .anchored])
-            var destURL = directoryState.currentURL.appendingPathComponent(zipName)
-            
-            // Handle name conflicts
-            var counter = 1
-            while FileManager.default.fileExists(atPath: destURL.path) {
-                destURL = directoryState.currentURL.appendingPathComponent("\(zipName) \(counter)")
-                counter += 1
-            }
-            
-            // Create destination directory first
-            do {
-                try FileManager.default.createDirectory(at: destURL, withIntermediateDirectories: true)
-            } catch {
-                print("Error creating extraction directory: \(error)")
-                continue
-            }
-            
-            // Use ditto to extract
+            // Extract directly to current directory (like Finder does)
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-            process.arguments = ["-x", "-k", item.url.path, destURL.path]
+            process.arguments = ["-x", "-k", item.url.path, directoryState.currentURL.path]
             
             do {
                 try process.run()
                 process.waitUntilExit()
                 
-                // Navigate to the extracted directory
-                directoryState.load(url: destURL) { [weak self] _ in
-                    DispatchQueue.main.async {
-                        self?.tableView.reloadData()
-                        self?.tableView.scrollRowToVisible(0)
-                    }
-                }
+                directoryState.reload()
             } catch {
                 print("Error extracting zip: \(error)")
             }
@@ -957,15 +934,39 @@ extension FileListViewController: NSTableViewDataSource {
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
         guard row >= 0 && row < directoryState.filteredItems.count else { return nil }
         let item = directoryState.filteredItems[row]
-        return item.url as NSURL
+        return FileDragSource(url: item.url)
+    }
+    
+    func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forRowIndexes rowIndexes: IndexSet) {
     }
     
     func tableView(_ tableView: NSTableView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
         // If dragged to trash, operation will be .delete
+        // System does NOT auto-delete, we must do it manually
         if operation == .delete {
-            // Files were moved to trash by the system
+            let selectedRows = tableView.selectedRowIndexes
+            for row in selectedRows {
+                guard row < directoryState.filteredItems.count else { continue }
+                let item = directoryState.filteredItems[row]
+                try? FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
+            }
             directoryState.reload()
             tableView.reloadData()
+        }
+    }
+}
+
+// MARK: - NSDraggingSource
+
+extension FileListViewController: NSDraggingSource {
+    
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        if context == .outsideApplication {
+            // Allow copy, move, and delete for external destinations (Dock trash, Finder, etc.)
+            return [.copy, .move, .delete]
+        } else {
+            // For local drags within the app, allow move
+            return [.move]
         }
     }
 }
@@ -1066,7 +1067,6 @@ extension FileListViewController: NSTableViewDelegate {
     // MARK: - Cell Creation
 
     private func createNameCell(for item: FileItem, row: Int) -> NSView? {
-        PPLog("createNameCell called for: \(item.name)")
         let cellIdentifier = NSUserInterfaceItemIdentifier("NameCell")
         var cell = tableView.makeView(withIdentifier: cellIdentifier, owner: nil) as? NSTableCellView
 

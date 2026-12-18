@@ -354,46 +354,33 @@ class ContentViewController: NSViewController {
     }
     
     func applyTag(_ tag: String) {
-        PPLog("ContentView.applyTag called with tag: \(tag)")
         let selectedItems = getSelectedItems()
-        PPLog("Selected items count: \(selectedItems.count)")
         
         // Get URLs for update
         let urls = selectedItems.map { $0.url }
         
         // Immediately update UI (optimistically) before blocking operation
-        PPLog("updateTagIndicators: urls.count=\(urls.count), currentViewMode=\(currentViewMode)")
         switch currentViewMode {
         case .icon:
-            PPLog("Calling iconGridViewController?.updateTagIndicators")
             iconGridViewController?.updateTagIndicators(for: urls, tagName: tag)
         case .list:
-            PPLog("Calling fileListViewController?.updateTagIndicators")
             fileListViewController?.updateTagIndicators(for: urls, tagName: tag)
         case .gallery:
-            PPLog("Calling galleryViewController?.updateTagIndicators")
             galleryViewController?.updateTagIndicators(for: urls, tagName: tag)
         case .columns:
-            PPLog("Calling columnViewController?.updateTagIndicators")
             columnViewController?.updateTagIndicators(for: urls, tagName: tag)
         }
         
         // Perform tag operation in background to avoid blocking main thread
         DispatchQueue.global(qos: .userInitiated).async {
-            var successCount = 0
             for item in selectedItems {
-                if TagManager.shared.applyTag(tag, to: item.url) {
-                    successCount += 1
-                }
+                _ = TagManager.shared.applyTag(tag, to: item.url)
             }
-            PPLog("Applied tag to \(successCount) items")
         }
     }
     
     func clearTags() {
-        PPLog("ContentView.clearTags called")
         let selectedItems = getSelectedItems()
-        PPLog("Selected items count: \(selectedItems.count)")
         
         // Get URLs for update
         let urls = selectedItems.map { $0.url }
@@ -412,13 +399,9 @@ class ContentViewController: NSViewController {
         
         // Perform tag operation in background to avoid blocking main thread
         DispatchQueue.global(qos: .userInitiated).async {
-            var successCount = 0
             for item in selectedItems {
-                if TagManager.shared.removeTags(from: item.url) {
-                    successCount += 1
-                }
+                _ = TagManager.shared.removeTags(from: item.url)
             }
-            PPLog("Cleared tag for \(successCount) items")
         }
     }
     
@@ -529,19 +512,14 @@ class ContentViewController: NSViewController {
     }
     
     func reloadCurrentView() {
-        PPLog("reloadCurrentView called, mode: \(currentViewMode)")
         switch currentViewMode {
         case .icon:
-            PPLog("Reloading icon view")
             iconGridViewController?.reloadData()
         case .list:
-            PPLog("Reloading list view")
             fileListViewController?.reloadData()
         case .columns:
-            PPLog("Reloading columns view")
             columnViewController?.reloadData()
         case .gallery:
-            PPLog("Reloading gallery view")
             galleryViewController?.reloadData()
         }
     }

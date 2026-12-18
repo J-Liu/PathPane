@@ -110,6 +110,9 @@ class ThumbnailGridViewController: NSViewController {
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.register(ThumbnailGridItem.self, forItemWithIdentifier: NSUserInterfaceItemIdentifier("ThumbnailGridItem"))
+        
+        // Enable dragging to other apps (Dock trash, Desktop, Finder)
+        collectionView.setDraggingSourceOperationMask([.copy, .move, .delete], forLocal: false)
 
         // Setup context menu
         collectionView.menu = buildContextMenu()
@@ -458,40 +461,16 @@ class ThumbnailGridViewController: NSViewController {
         let item = directoryState.filteredItems[selectedIndexPaths.item]
         guard item.fileExtension.lowercased() == "zip" else { return }
         
-        // Create extraction directory
-        let zipName = item.name.replacingOccurrences(of: ".zip", with: "", options: [.caseInsensitive, .anchored])
-        var destURL = directoryState.currentURL.appendingPathComponent(zipName)
-        
-        // Handle name conflicts
-        var counter = 1
-        while FileManager.default.fileExists(atPath: destURL.path) {
-            destURL = directoryState.currentURL.appendingPathComponent("\(zipName) \(counter)")
-            counter += 1
-        }
-        
-        // Create destination directory first
-        do {
-            try FileManager.default.createDirectory(at: destURL, withIntermediateDirectories: true)
-        } catch {
-            print("Error creating extraction directory: \(error)")
-            return
-        }
-        
-        // Use ditto to extract
+        // Extract directly to current directory (like Finder does)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        process.arguments = ["-x", "-k", item.url.path, destURL.path]
+        process.arguments = ["-x", "-k", item.url.path, directoryState.currentURL.path]
         
         do {
             try process.run()
             process.waitUntilExit()
             
-            // Navigate to the extracted directory
-            directoryState.load(url: destURL) { [weak self] _ in
-                Task { @MainActor in
-                    self?.collectionView.reloadData()
-                }
-            }
+            directoryState.reload()
         } catch {
             print("Error extracting zip: \(error)")
         }
@@ -800,15 +779,36 @@ extension ThumbnailGridViewController: NSCollectionViewDataSource {
     func collectionView(_ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath) -> NSPasteboardWriting? {
         guard indexPath.item < directoryState.filteredItems.count else { return nil }
         let item = directoryState.filteredItems[indexPath.item]
-        return item.url as NSURL
+        return FileDragSource(url: item.url)
     }
     
     func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
         // If dragged to trash, operation will be .delete
+        // System does NOT auto-delete, we must do it manually
         if operation == .delete {
-            // Files were moved to trash by the system
+            let selectedIndexPaths = collectionView.selectionIndexPaths
+            for indexPath in selectedIndexPaths {
+                guard indexPath.item < directoryState.filteredItems.count else { continue }
+                let item = directoryState.filteredItems[indexPath.item]
+                try? FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
+            }
             directoryState.reload()
             collectionView.reloadData()
+        }
+    }
+}
+
+// MARK: - NSDraggingSource
+
+extension ThumbnailGridViewController: NSDraggingSource {
+    
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        if context == .outsideApplication {
+            // Allow copy, move, and delete for external destinations (Dock trash, Finder, etc.)
+            return [.copy, .move, .delete]
+        } else {
+            // For local drags within the app, allow move
+            return [.move]
         }
     }
 }
