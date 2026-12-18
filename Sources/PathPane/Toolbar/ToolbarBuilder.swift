@@ -127,19 +127,25 @@ struct ToolbarBuilder {
         
         // Sort by options
         let sortByItem = NSMenuItem(title: "Sort By", action: nil, keyEquivalent: "")
+        let sortByRelevance = NSMenuItem(title: "Relevance", action: sortAction, keyEquivalent: "")
+        sortByRelevance.representedObject = "relevance"
         let sortByName = NSMenuItem(title: "Name", action: sortAction, keyEquivalent: "")
         sortByName.representedObject = "name"
         let sortBySize = NSMenuItem(title: "Size", action: sortAction, keyEquivalent: "")
         sortBySize.representedObject = "size"
-        let sortByDate = NSMenuItem(title: "Date Modified", action: sortAction, keyEquivalent: "")
-        sortByDate.representedObject = "date"
+        let sortByDateModified = NSMenuItem(title: "Date Modified", action: sortAction, keyEquivalent: "")
+        sortByDateModified.representedObject = "dateModified"
+        let sortByDateCreated = NSMenuItem(title: "Date Created", action: sortAction, keyEquivalent: "")
+        sortByDateCreated.representedObject = "dateCreated"
         let sortByKind = NSMenuItem(title: "Kind", action: sortAction, keyEquivalent: "")
         sortByKind.representedObject = "kind"
         
         sortByItem.submenu = NSMenu()
+        sortByItem.submenu?.addItem(sortByRelevance)
         sortByItem.submenu?.addItem(sortByName)
         sortByItem.submenu?.addItem(sortBySize)
-        sortByItem.submenu?.addItem(sortByDate)
+        sortByItem.submenu?.addItem(sortByDateModified)
+        sortByItem.submenu?.addItem(sortByDateCreated)
         sortByItem.submenu?.addItem(sortByKind)
         
         menu.addItem(sortByItem)
@@ -150,6 +156,10 @@ struct ToolbarBuilder {
         let ascendingItem = NSMenuItem(title: "Ascending", action: sortAction, keyEquivalent: "")
         ascendingItem.representedObject = "ascending"
         menu.addItem(ascendingItem)
+        
+        let descendingItem = NSMenuItem(title: "Descending", action: sortAction, keyEquivalent: "")
+        descendingItem.representedObject = "descending"
+        menu.addItem(descendingItem)
         
         menu.addItem(NSMenuItem.separator())
         

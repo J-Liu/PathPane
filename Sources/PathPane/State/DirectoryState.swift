@@ -23,6 +23,7 @@ enum VirtualMode: Equatable {
 // MARK: - Sort Options
 
 enum SortBy: String, CaseIterable {
+    case relevance = "relevance"
     case name = "name"
     case size = "size"
     case dateModified = "dateModified"
@@ -31,6 +32,7 @@ enum SortBy: String, CaseIterable {
     
     var displayName: String {
         switch self {
+        case .relevance: return "Relevance"
         case .name: return "Name"
         case .size: return "Size"
         case .dateModified: return "Date Modified"
@@ -299,7 +301,7 @@ class DirectoryState {
             return sortBy
         }
         
-        return .name
+        return .relevance
     }
     
     private static func loadSortAscending(for url: URL) -> Bool {
@@ -324,13 +326,17 @@ class DirectoryState {
     
     private func sortItems() {
         items = items.sorted { item1, item2 in
-            // Folders always first
+            // Folders always first (except in relevance mode where this is the main logic)
             if item1.isDirectory != item2.isDirectory {
                 return item1.isDirectory
             }
             
             let result: Bool
             switch sortBy {
+            case .relevance:
+                // Relevance: folders first, then by name (default behavior)
+                // This is essentially the same as the folder-first rule above
+                result = item1.name.localizedCaseInsensitiveCompare(item2.name) == .orderedAscending
             case .name:
                 result = item1.name.localizedCaseInsensitiveCompare(item2.name) == .orderedAscending
             case .size:
