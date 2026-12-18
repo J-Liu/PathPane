@@ -31,6 +31,26 @@ class ContentViewController: NSViewController {
         return view
     }()
     
+    // Search scope tab
+    private lazy var searchScopeContainer: NSView = {
+        let view = NSView()
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.isHidden = true
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        return view
+    }()
+    
+    private lazy var searchScopeSegment: NSSegmentedControl = {
+        let seg = NSSegmentedControl(labels: ["Current Directory", "Entire Disk"], trackingMode: .selectOne, target: self, action: #selector(searchScopeChanged(_:)))
+        seg.translatesAutoresizingMaskIntoConstraints = false
+        seg.selectedSegment = 0
+        seg.controlSize = .small
+        return seg
+    }()
+    
+    private var searchScopeContainerBottomConstraint: NSLayoutConstraint?
+    
     // MARK: - Initialization
     
     init(directoryState: DirectoryState) {
@@ -98,17 +118,59 @@ class ContentViewController: NSViewController {
     // MARK: - Setup
 
     private func setupSubviews() {
+        // Add search scope container at top
+        view.addSubview(searchScopeContainer)
+        searchScopeContainer.addSubview(searchScopeSegment)
+        
         // Add container for file views
         view.addSubview(containerView)
     }
 
     private func setupConstraints() {
+        searchScopeContainerBottomConstraint = containerView.topAnchor.constraint(equalTo: view.topAnchor)
+        
         NSLayoutConstraint.activate([
-            containerView.topAnchor.constraint(equalTo: view.topAnchor),
+            // Search scope container
+            searchScopeContainer.topAnchor.constraint(equalTo: view.topAnchor),
+            searchScopeContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            searchScopeContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            searchScopeContainer.heightAnchor.constraint(equalToConstant: 32),
+            
+            searchScopeSegment.centerXAnchor.constraint(equalTo: searchScopeContainer.centerXAnchor),
+            searchScopeSegment.centerYAnchor.constraint(equalTo: searchScopeContainer.centerYAnchor),
+            searchScopeSegment.widthAnchor.constraint(equalToConstant: 200),
+            
+            // Container
+            searchScopeContainerBottomConstraint!,
             containerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             containerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             containerView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+    }
+    
+    // MARK: - Search Scope
+    
+    func updateSearchMode(isSearching: Bool) {
+        if isSearching {
+            searchScopeContainer.isHidden = false
+            searchScopeContainerBottomConstraint?.constant = 32
+        } else {
+            searchScopeContainer.isHidden = true
+            searchScopeContainerBottomConstraint?.constant = 0
+        }
+        view.layoutSubtreeIfNeeded()
+    }
+    
+    @objc private func searchScopeChanged(_ sender: NSSegmentedControl) {
+        let newScope: SearchScope = sender.selectedSegment == 0 ? .currentDirectory : .entireDisk
+        directoryState.searchScope = newScope
+        
+        // Notify to re-run search
+        NotificationCenter.default.post(name: .searchScopeDidChange, object: nil)
+    }
+    
+    func setSearchScope(_ scope: SearchScope) {
+        searchScopeSegment.selectedSegment = scope == .currentDirectory ? 0 : 1
     }
     
     // MARK: - View Mode Switching

@@ -10,6 +10,7 @@ extension Notification.Name {
     static let directoryStateURLDidChange = Notification.Name("DirectoryStateURLDidChange")
     static let globalViewModeDidChange = Notification.Name("GlobalViewModeDidChange")
     static let selectionDidChange = Notification.Name("SelectionDidChange")
+    static let searchScopeDidChange = Notification.Name("SearchScopeDidChange")
 }
 
 // MARK: - Virtual Mode

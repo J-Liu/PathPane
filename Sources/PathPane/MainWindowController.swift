@@ -24,7 +24,6 @@ class MainWindowController: NSWindowController {
     // Toolbar views
     private var viewModeSegmentedControl: NSSegmentedControl?
     private var searchField: NSSearchField?
-    private var searchScopeButton: NSButton?
     private var shareButton: NSButton?
     private var tagsButton: NSButton?
     private var actionsButton: NSButton?
@@ -744,10 +743,6 @@ class MainWindowController: NSWindowController {
         item.paletteLabel = "Search"
         item.toolTip = "Search"
 
-        // Create container view
-        let container = NSView()
-        container.translatesAutoresizingMaskIntoConstraints = false
-
         // Create search field
         let searchField = NSSearchField()
         searchField.placeholderString = "Search"
@@ -756,42 +751,14 @@ class MainWindowController: NSWindowController {
         searchField.bezelStyle = .roundedBezel
         searchField.isBezeled = true
         searchField.translatesAutoresizingMaskIntoConstraints = false
-        searchField.sendsSearchStringImmediately = false
-        searchField.sendsWholeSearchString = true
+        searchField.sendsSearchStringImmediately = true
         self.searchField = searchField
         
         // Set delegate for live search
         searchField.delegate = self
 
-        // Create scope button
-        let scopeButton = NSButton()
-        scopeButton.bezelStyle = .rounded
-        scopeButton.isBordered = true
-        scopeButton.imagePosition = .imageLeading
-        scopeButton.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
-        scopeButton.title = "Current"
-        scopeButton.target = self
-        scopeButton.action = #selector(toggleSearchScope(_:))
-        scopeButton.translatesAutoresizingMaskIntoConstraints = false
-        self.searchScopeButton = scopeButton
-
-        container.addSubview(searchField)
-        container.addSubview(scopeButton)
-
-        NSLayoutConstraint.activate([
-            searchField.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            searchField.topAnchor.constraint(equalTo: container.topAnchor),
-            searchField.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            searchField.widthAnchor.constraint(equalToConstant: 150),
-            
-            scopeButton.leadingAnchor.constraint(equalTo: searchField.trailingAnchor, constant: 4),
-            scopeButton.topAnchor.constraint(equalTo: container.topAnchor),
-            scopeButton.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            scopeButton.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            scopeButton.widthAnchor.constraint(equalToConstant: 90)
-        ])
-
-        item.view = container
+        self.searchField = searchField
+        item.view = searchField
         
         // Setup searcher callback
         fileSearcher.onResultsUpdated = { [weak self] in
@@ -799,33 +766,6 @@ class MainWindowController: NSWindowController {
         }
         
         return item
-    }
-    
-    @objc private func toggleSearchScope(_ sender: NSButton) {
-        guard let activeTab = tabManager.activeTab else { return }
-        
-        let currentState = activeTab.directoryState.searchScope
-        let newScope: SearchScope = currentState == .currentDirectory ? .entireDisk : .currentDirectory
-        activeTab.directoryState.searchScope = newScope
-        
-        // Update button appearance
-        updateScopeButton(newScope)
-        
-        // Re-run search if there's a query
-        if let query = searchField?.stringValue, !query.isEmpty {
-            performSearch(with: query)
-        }
-    }
-    
-    private func updateScopeButton(_ scope: SearchScope) {
-        switch scope {
-        case .currentDirectory:
-            searchScopeButton?.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
-            searchScopeButton?.title = "Current"
-        case .entireDisk:
-            searchScopeButton?.image = NSImage(systemSymbolName: "internaldrive", accessibilityDescription: nil)
-            searchScopeButton?.title = "Disk"
-        }
     }
 
     // MARK: - Tab Management
@@ -1031,11 +971,17 @@ class MainWindowController: NSWindowController {
             directoryState.searchQuery = ""
             directoryState.searchResults = []
             fileSearcher.clearResults()
+            statusBarView?.statusText = nil
+            leftContentViewController?.updateSearchMode(isSearching: false)
             reloadCurrentView()
         } else {
             // Enter search mode
             directoryState.isSearchMode = true
             directoryState.searchQuery = query
+            
+            // Update search UI
+            leftContentViewController?.updateSearchMode(isSearching: true)
+            leftContentViewController?.setSearchScope(directoryState.searchScope)
             
             let scope = directoryState.searchScope
             let directory = directoryState.currentURL
@@ -1062,12 +1008,21 @@ class MainWindowController: NSWindowController {
     @objc func clearSearch() {
         searchField?.stringValue = ""
         fileSearcher.clearResults()
+        statusBarView?.statusText = nil
+        leftContentViewController?.updateSearchMode(isSearching: false)
         if let directoryState = tabManager.activeTab?.directoryState {
             directoryState.isSearchMode = false
             directoryState.searchQuery = ""
             directoryState.searchResults = []
         }
         reloadCurrentView()
+    }
+    
+    @objc private func handleSearchScopeChange() {
+        // Re-run search with new scope
+        if let query = searchField?.stringValue, !query.isEmpty {
+            performSearch(with: query)
+        }
     }
 
     // MARK: - Sort Actions
@@ -1129,6 +1084,7 @@ class MainWindowController: NSWindowController {
         searchField?.stringValue = ""
         fileSearcher.clearResults()
         statusBarView?.statusText = nil
+        leftContentViewController?.updateSearchMode(isSearching: false)
         
         tabManager.activeTab?.directoryState.load(url: url) { [weak self] result in
             DispatchQueue.main.async {
@@ -1431,6 +1387,13 @@ class MainWindowController: NSWindowController {
             self,
             selector: #selector(handleColumnViewSelectionChanged),
             name: .columnViewSelectionChanged,
+            object: nil
+        )
+        
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleSearchScopeChange),
+            name: .searchScopeDidChange,
             object: nil
         )
     }
