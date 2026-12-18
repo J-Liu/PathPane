@@ -668,12 +668,15 @@ class FileListViewController: NSViewController {
     @objc private func openSelectedItems() {
         let selectedRows = tableView.selectedRowIndexes
         guard !selectedRows.isEmpty else { return }
-        
+
         for row in selectedRows {
             guard row < directoryState.filteredItems.count else { continue }
             let item = directoryState.filteredItems[row]
-            
-            if item.isDirectory {
+
+            // Applications should be launched, not opened as directories
+            if item.isApplication {
+                NSWorkspace.shared.open(item.url)
+            } else if item.isDirectory {
                 directoryState.load(url: item.url) { [weak self] result in
                     DispatchQueue.main.async {
                         self?.tableView.reloadData()
@@ -849,14 +852,17 @@ class FileListViewController: NSViewController {
     }
 
     // MARK: - Navigation
-    
+
     private func openSelectedItem() {
         let selectedRow = tableView.selectedRow
         guard selectedRow >= 0 && selectedRow < directoryState.filteredItems.count else { return }
-        
+
         let item = directoryState.filteredItems[selectedRow]
-        
-        if item.isDirectory {
+
+        // Applications should be launched, not opened as directories
+        if item.isApplication {
+            NSWorkspace.shared.open(item.url)
+        } else if item.isDirectory {
             // Navigate into directory
             directoryState.load(url: item.url) { [weak self] result in
                 DispatchQueue.main.async {

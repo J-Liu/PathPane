@@ -6,6 +6,20 @@ import Quartz
 import QuickLookThumbnailing
 import UniformTypeIdentifiers
 
+// MARK: - Key Handling Collection View
+
+class KeyHandlingCollectionView: NSCollectionView {
+    var onReturnKey: (() -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 36 { // Return key
+            onReturnKey?()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+}
+
 // MARK: - Icon Grid View Controller
 
 class IconGridViewController: NSViewController {
@@ -48,7 +62,7 @@ class IconGridViewController: NSViewController {
         return scrollView
     }()
     
-    private lazy var collectionView: NSCollectionView = {
+    private lazy var collectionView: KeyHandlingCollectionView = {
         let layout = NSCollectionViewFlowLayout()
         layout.scrollDirection = .vertical
         layout.itemSize = NSSize(width: 96, height: 128)
@@ -56,7 +70,7 @@ class IconGridViewController: NSViewController {
         layout.minimumLineSpacing = 18
         layout.sectionInset = NSEdgeInsets(top: 18, left: 18, bottom: 18, right: 18)
 
-        let collectionView = NSCollectionView()
+        let collectionView = KeyHandlingCollectionView()
         collectionView.collectionViewLayout = layout
         collectionView.isSelectable = true
         collectionView.allowsMultipleSelection = true
@@ -83,9 +97,6 @@ class IconGridViewController: NSViewController {
         dropTargetView.wantsLayer = true
         dropTargetView.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
         dropTargetView.showHighlight = false // We handle highlighting ourselves
-        dropTargetView.onKeyDown = { [weak self] event in
-            self?.handleKeyDown(event)
-        }
         dropTargetView.onRightClick = { [weak self] point in
             self?.handleRightClick(at: point)
         }
@@ -115,7 +126,12 @@ class IconGridViewController: NSViewController {
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.register(IconGridItem.self, forItemWithIdentifier: NSUserInterfaceItemIdentifier("IconGridItem"))
-        
+
+        // Handle return key for renaming
+        collectionView.onReturnKey = { [weak self] in
+            self?.startRenamingSelected()
+        }
+
         // Enable dragging to other apps (Dock trash, Desktop, Finder)
         collectionView.setDraggingSourceOperationMask([.copy, .move, .delete], forLocal: false)
 
@@ -419,7 +435,10 @@ class IconGridViewController: NSViewController {
             guard indexPath.item < directoryState.filteredItems.count else { continue }
             let item = directoryState.filteredItems[indexPath.item]
 
-            if item.isDirectory {
+            // Applications should be launched, not opened as directories
+            if item.isApplication {
+                NSWorkspace.shared.open(item.url)
+            } else if item.isDirectory {
                 directoryState.load(url: item.url) { [weak self] result in
                     DispatchQueue.main.async {
                         self?.collectionView.reloadData()
@@ -440,7 +459,10 @@ class IconGridViewController: NSViewController {
         guard index >= 0 && index < directoryState.filteredItems.count else { return }
         let item = directoryState.filteredItems[index]
 
-        if item.isDirectory {
+        // Applications should be launched, not opened as directories
+        if item.isApplication {
+            NSWorkspace.shared.open(item.url)
+        } else if item.isDirectory {
             directoryState.load(url: item.url) { [weak self] result in
                 DispatchQueue.main.async {
                     self?.collectionView.reloadData()
@@ -698,19 +720,8 @@ extension IconGridViewController: NSCollectionViewDelegate {
         // Selection is automatic
         NotificationCenter.default.post(name: .selectionDidChange, object: self, userInfo: ["count": collectionView.selectionIndexPaths.count])
     }
-    
     func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
         NotificationCenter.default.post(name: .selectionDidChange, object: self, userInfo: ["count": collectionView.selectionIndexPaths.count])
-    }
-
-    private func handleKeyDown(_ event: NSEvent) {
-        if event.keyCode == 36 { // Return key
-            let selectedIndexPaths = collectionView.selectionIndexPaths
-            if let indexPath = selectedIndexPaths.first,
-               let item = collectionView.item(at: indexPath) as? IconGridItem {
-                item.startEditing()
-            }
-        }
     }
 }
 

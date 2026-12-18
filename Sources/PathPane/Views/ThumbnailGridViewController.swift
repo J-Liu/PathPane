@@ -547,7 +547,10 @@ class ThumbnailGridViewController: NSViewController {
             guard indexPath.item < directoryState.filteredItems.count else { continue }
             let item = directoryState.filteredItems[indexPath.item]
 
-            if item.isDirectory {
+            // Applications should be launched, not opened as directories
+            if item.isApplication {
+                NSWorkspace.shared.open(item.url)
+            } else if item.isDirectory {
                 directoryState.load(url: item.url) { [weak self] result in
                     Task { @MainActor in
                         self?.collectionView.reloadData()
@@ -568,7 +571,10 @@ class ThumbnailGridViewController: NSViewController {
         guard index >= 0 && index < directoryState.filteredItems.count else { return }
         let item = directoryState.filteredItems[index]
 
-        if item.isDirectory {
+        // Applications should be launched, not opened as directories
+        if item.isApplication {
+            NSWorkspace.shared.open(item.url)
+        } else if item.isDirectory {
             directoryState.load(url: item.url) { [weak self] result in
                 Task { @MainActor in
                     self?.collectionView.reloadData()

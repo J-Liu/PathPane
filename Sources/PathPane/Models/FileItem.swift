@@ -2,6 +2,7 @@
 // Copyright © 2026 Jia Liu
 
 import Foundation
+import UniformTypeIdentifiers
 
 // MARK: - File Item Model
 
@@ -16,10 +17,11 @@ struct FileItem: Identifiable, Hashable {
     let createdDate: Date
     let isSymlink: Bool
     let kind: String
+    let contentType: UTType?
     
     // MARK: - Initialization
 
-    init(url: URL, name: String, isDirectory: Bool, isHidden: Bool, size: UInt64, modifiedDate: Date, createdDate: Date, isSymlink: Bool, kind: String) {
+    init(url: URL, name: String, isDirectory: Bool, isHidden: Bool, size: UInt64, modifiedDate: Date, createdDate: Date, isSymlink: Bool, kind: String, contentType: UTType? = nil) {
         self.id = UUID()
         self.url = url
         self.name = name
@@ -30,6 +32,7 @@ struct FileItem: Identifiable, Hashable {
         self.createdDate = createdDate
         self.isSymlink = isSymlink
         self.kind = kind
+        self.contentType = contentType
     }
 
     /// Create FileItem from URL, automatically fetching file attributes
@@ -40,7 +43,8 @@ struct FileItem: Identifiable, Hashable {
         do {
             let resourceValues = try url.resourceValues(forKeys: [
                 .nameKey, .isDirectoryKey, .isHiddenKey, .fileSizeKey,
-                .contentModificationDateKey, .creationDateKey, .isSymbolicLinkKey
+                .contentModificationDateKey, .creationDateKey, .isSymbolicLinkKey,
+                .contentTypeKey, .typeIdentifierKey
             ])
 
             self.name = resourceValues.name ?? url.lastPathComponent
@@ -50,9 +54,12 @@ struct FileItem: Identifiable, Hashable {
             self.modifiedDate = resourceValues.contentModificationDate ?? Date.distantPast
             self.createdDate = resourceValues.creationDate ?? Date.distantPast
             self.isSymlink = resourceValues.isSymbolicLink ?? false
+            self.contentType = resourceValues.contentType ?? (resourceValues.typeIdentifier.flatMap { UTType($0) })
 
             // Determine kind
-            if isDirectory {
+            if let contentType = self.contentType {
+                kind = contentType.localizedDescription ?? "Document"
+            } else if isDirectory {
                 kind = "Folder"
             } else {
                 kind = url.pathExtension.isEmpty ? "Document" : url.pathExtension.uppercased()
@@ -72,6 +79,15 @@ struct FileItem: Identifiable, Hashable {
     /// Whether the item is a package (directory that appears as a file)
     var isPackage: Bool {
         isDirectory && !url.pathExtension.isEmpty
+    }
+
+    /// Whether the item is an application bundle
+    var isApplication: Bool {
+        if let contentType = contentType {
+            return contentType.conforms(to: .application)
+        }
+        // Fallback: check extension
+        return url.pathExtension.lowercased() == "app"
     }
     
     /// Formatted file size

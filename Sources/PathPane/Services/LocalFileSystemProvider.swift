@@ -162,19 +162,14 @@ final class LocalFileSystemProvider: FileSystemProvider, @unchecked Sendable {
         let modifiedDate = resourceValues.contentModificationDate ?? Date.distantPast
         let createdDate = resourceValues.creationDate ?? Date.distantPast
         let isSymlink = resourceValues.isSymbolicLink ?? false
-        
+        let contentType = resourceValues.contentType ?? (resourceValues.typeIdentifier.flatMap { UTType($0) })
+
         // Determine kind (file type description)
         let kind: String
-        if isDirectory {
-            kind = "Folder"
-        } else if let contentType = resourceValues.contentType {
+        if let contentType = contentType {
             kind = contentType.localizedDescription ?? "Document"
-        } else if let typeIdentifier = resourceValues.typeIdentifier {
-            if let utType = UTType(typeIdentifier) {
-                kind = utType.localizedDescription ?? "Document"
-            } else {
-                kind = "Document"
-            }
+        } else if isDirectory {
+            kind = "Folder"
         } else {
             // Fallback based on extension
             let ext = url.pathExtension.lowercased()
@@ -205,7 +200,8 @@ final class LocalFileSystemProvider: FileSystemProvider, @unchecked Sendable {
             modifiedDate: modifiedDate,
             createdDate: createdDate,
             isSymlink: isSymlink,
-            kind: kind
+            kind: kind,
+            contentType: contentType
         )
     }
 }
