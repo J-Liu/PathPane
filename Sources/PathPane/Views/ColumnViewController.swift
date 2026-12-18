@@ -4,6 +4,16 @@
 import AppKit
 @preconcurrency import Quartz
 
+// MARK: - Preview Item (virtual item for file preview column)
+
+class PreviewItem {
+    let fileItem: FileItem
+    
+    init(fileItem: FileItem) {
+        self.fileItem = fileItem
+    }
+}
+
 // MARK: - Custom Browser Cell with centered text
 
 class FileBrowserCell: NSBrowserCell {
@@ -75,6 +85,7 @@ class ColumnViewController: NSViewController {
     private var browser: NSBrowser!
     private var rootItems: [FileItem] = []
     private var selectedItem: FileItem?
+    private var previewPanelView: PreviewPanelView?
     
     var selectedItems: [FileItem] {
         guard let item = selectedItem else { return [] }
@@ -210,13 +221,29 @@ extension ColumnViewController: NSBrowserDelegate {
     // MARK: - Item-based data source methods
     
     func browser(_ browser: NSBrowser, numberOfChildrenOfItem item: Any?) -> Int {
+        // Handle preview item
+        if item is PreviewItem {
+            return 0
+        }
+        
         guard let fileItem = item as? FileItem else { 
             return rootItems.count
         }
+        
+        // For files, return 1 preview item
+        if !fileItem.isDirectory {
+            return 1
+        }
+        
         return loadChildren(for: fileItem).count
     }
     
     func browser(_ browser: NSBrowser, child index: Int, ofItem item: Any?) -> Any {
+        // Handle file - return preview item
+        if let fileItem = item as? FileItem, !fileItem.isDirectory {
+            return PreviewItem(fileItem: fileItem)
+        }
+        
         if let fileItem = item as? FileItem {
             let children = loadChildren(for: fileItem)
             guard index >= 0 && index < children.count else { return fileItem }
@@ -229,11 +256,21 @@ extension ColumnViewController: NSBrowserDelegate {
     }
     
     func browser(_ browser: NSBrowser, isLeafItem item: Any?) -> Bool {
-        guard let fileItem = item as? FileItem else { return true }
-        return !fileItem.isDirectory
+        // Preview item is a leaf
+        if item is PreviewItem {
+            return true
+        }
+        
+        guard item is FileItem else { return true }
+        // Files are not leaf - they show preview column
+        // Directories are not leaf - they show contents
+        return false
     }
     
     func browser(_ browser: NSBrowser, objectValueForItem item: Any?) -> Any? {
+        if item is PreviewItem {
+            return "Preview"
+        }
         guard let fileItem = item as? FileItem else { return nil }
         return fileItem.name
     }
@@ -241,6 +278,11 @@ extension ColumnViewController: NSBrowserDelegate {
     // MARK: - Row height
     
     func browser(_ browser: NSBrowser, heightOfRow row: Int, inColumn columnIndex: Int) -> CGFloat {
+        // Check if this column shows a preview
+        if let item = getItemAt(row: row, column: columnIndex), item is PreviewItem {
+            // Get the column height
+            return browser.frame.height - 20
+        }
         return 24
     }
     
@@ -250,31 +292,43 @@ extension ColumnViewController: NSBrowserDelegate {
         guard let browserCell = cell as? FileBrowserCell else { return }
 
         // Get the item for this row
-        let item: FileItem?
-        if column == 0 {
-            guard row < rootItems.count else { return }
-            item = rootItems[row]
-        } else {
-            // Traverse to find the item at this row and column
-            var currentItems = rootItems
-            for c in 0..<column {
-                let r = browser.selectedRow(inColumn: c)
-                if r >= 0 && r < currentItems.count {
-                    let parentItem = currentItems[r]
-                    currentItems = loadChildren(for: parentItem)
-                }
-            }
-            item = row < currentItems.count ? currentItems[row] : nil
-        }
+        let item = getItemAt(row: row, column: column)
 
-        if let item = item {
+        if let item = item as? FileItem {
             // Set the icon
             let icon = NSWorkspace.shared.icon(forFile: item.url.path)
             icon.size = NSSize(width: 16, height: 16)
             browserCell.image = icon
 
-            // Set leaf status
-            browserCell.isLeaf = !item.isDirectory
+            // Set leaf status - files show preview column, so they have children
+            browserCell.isLeaf = false
+        }
+    }
+    
+    // MARK: - Helper to get item at row/column
+    
+    private func getItemAt(row: Int, column: Int) -> Any? {
+        if column == 0 {
+            guard row < rootItems.count else { return nil }
+            return rootItems[row]
+        } else {
+            // Traverse to find the item at this row and column
+            var currentItems: [Any] = rootItems
+            for c in 0..<column {
+                let r = browser.selectedRow(inColumn: c)
+                if r >= 0 && r < currentItems.count {
+                    let parentItem = currentItems[r]
+                    if let fileItem = parentItem as? FileItem {
+                        if fileItem.isDirectory {
+                            currentItems = loadChildren(for: fileItem)
+                        } else {
+                            // File shows preview item
+                            currentItems = [PreviewItem(fileItem: fileItem)]
+                        }
+                    }
+                }
+            }
+            return row < currentItems.count ? currentItems[row] : nil
         }
     }
     
@@ -287,24 +341,44 @@ extension ColumnViewController: NSBrowserDelegate {
     }
     
     func browser(_ browser: NSBrowser, didChangeLastColumn oldLastColumn: Int, toColumn column: Int) {
-        // When user navigates into a directory, update window title to that directory name
+        // Remove existing preview
+        previewPanelView?.removeFromSuperview()
+        previewPanelView = nil
+        
         // Get the selected item from the previous column
         if column > 0 {
             let selectedRow = browser.selectedRow(inColumn: column - 1)
-            var currentItems = rootItems
+            var currentItems: [Any] = rootItems
             for c in 0..<(column - 1) {
                 let r = browser.selectedRow(inColumn: c)
                 if r >= 0 && r < currentItems.count {
-                    currentItems = loadChildren(for: currentItems[r])
+                    let parentItem = currentItems[r]
+                    if let fileItem = parentItem as? FileItem {
+                        if fileItem.isDirectory {
+                            currentItems = loadChildren(for: fileItem)
+                        } else {
+                            // File - this shouldn't happen in the middle of traversal
+                            // but handle it gracefully
+                            currentItems = [PreviewItem(fileItem: fileItem)]
+                        }
+                    }
                 }
             }
+            
             if selectedRow >= 0 && selectedRow < currentItems.count {
-                let selectedDirectory = currentItems[selectedRow]
-                NotificationCenter.default.post(
-                    name: .columnViewSelectionChanged,
-                    object: self,
-                    userInfo: ["directoryName": selectedDirectory.name]
-                )
+                let selectedItem = currentItems[selectedRow]
+                
+                // Check if this is a file - show preview
+                if let fileItem = selectedItem as? FileItem, !fileItem.isDirectory {
+                    showPreviewInColumn(column, for: fileItem)
+                } else if let fileItem = selectedItem as? FileItem {
+                    // Directory - update window title
+                    NotificationCenter.default.post(
+                        name: .columnViewSelectionChanged,
+                        object: self,
+                        userInfo: ["directoryName": fileItem.name]
+                    )
+                }
             }
         } else {
             // At root column, show current directory
@@ -314,6 +388,43 @@ extension ColumnViewController: NSBrowserDelegate {
                 userInfo: ["directoryName": directoryState.currentURL.lastPathComponent]
             )
         }
+    }
+    
+    private func showPreviewInColumn(_ column: Int, for fileItem: FileItem) {
+        // Find the columns container
+        guard let scrollView = browser.subviews.first as? NSScrollView else {
+            return
+        }
+        
+        let clipView = scrollView.contentView
+        guard let columnsContainer = clipView.documentView else {
+            return
+        }
+        
+        // Get the column view for this column index
+        let columnViews = columnsContainer.subviews
+        guard column < columnViews.count else {
+            return
+        }
+        
+        let columnView = columnViews[column]
+        let columnFrame = columnView.frame
+        
+        // Find NSClipView and hide its NSBrowserTableView
+        if let clipView = columnView.subviews.first(where: { $0 is NSClipView }) as? NSClipView {
+            if let tableView = clipView.documentView {
+                tableView.isHidden = true
+            }
+        }
+        
+        // Create preview view and add to column view with explicit frame
+        let preview = PreviewPanelView()
+        preview.frame = NSRect(x: 0, y: 0, width: columnFrame.width, height: columnFrame.height)
+        preview.autoresizingMask = [.width, .height]
+        preview.update(with: fileItem)
+        columnView.addSubview(preview)
+        
+        previewPanelView = preview
     }
     
     private func updateWindowTitleFromSelection() {
