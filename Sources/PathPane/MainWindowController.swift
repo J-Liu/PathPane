@@ -255,7 +255,12 @@ class MainWindowController: NSWindowController {
         // Set initial sidebar visibility
         updateSidebarVisibility()
         
-        // Set initial preview panel visibility
+        // Set initial preview panel visibility based on view mode
+        let initialViewMode = SettingsManager.shared.viewMode
+        if initialViewMode == .gallery || initialViewMode == .columns {
+            // Gallery and Columns have their own preview, hide right sidebar
+            SettingsManager.shared.rightSidebarVisible = false
+        }
         updatePreviewVisibility()
     }
 
@@ -267,10 +272,16 @@ class MainWindowController: NSWindowController {
     private func updatePreviewVisibility() {
         guard let constraint = previewWidthConstraint else { return }
         
-        if isRightSidebarVisible {
+        // Check if current view mode should show preview
+        let currentMode = SettingsManager.shared.viewMode
+        let shouldShowPreview = isRightSidebarVisible && currentMode != .gallery && currentMode != .columns
+        
+        if shouldShowPreview {
             constraint.constant = 300
             previewPanelView?.isHidden = false
             contentSplitView?.dividerStyle = .thin
+            // Ensure preview panel is in split view
+            ensurePreviewPanelInSplitView()
         } else {
             constraint.constant = 0
             previewPanelView?.isHidden = true
