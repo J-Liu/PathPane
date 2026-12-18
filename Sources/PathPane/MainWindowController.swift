@@ -829,9 +829,8 @@ class MainWindowController: NSWindowController {
     }
 
     @objc func goToFolder(_ sender: Any?) {
-        if let fileVC = contentViewController as? ContentViewController {
-            fileVC.activatePathBarForEditing()
-        }
+        // Activate breadcrumb editing via Cmd+L
+        pathBarView?.enterEditMode()
     }
 
     @objc func toggleSidebar(_ sender: Any?) {
