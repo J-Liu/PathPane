@@ -1105,19 +1105,21 @@ class IconGridItem: NSCollectionViewItem {
             return
         }
 
-        // For directories, use system icon directly
+        let pixels = size * 2 // 2x for retina
+
+        // For directories, use system icon rendered as bitmap
         if item.isDirectory {
             let icon = NSWorkspace.shared.icon(forFile: item.url.path)
-            icon.size = NSSize(width: CGFloat(size), height: CGFloat(size))
-            iconView.image = icon
+            let rendered = IconRenderer.bitmap(icon, pixels: pixels)
+            iconView.image = rendered
             updateCutAppearance()
             return
         }
 
         // For files, show placeholder then generate thumbnail
         let placeholder = NSWorkspace.shared.icon(forFile: item.url.path)
-        placeholder.size = NSSize(width: CGFloat(size), height: CGFloat(size))
-        iconView.image = placeholder
+        let rendered = IconRenderer.bitmap(placeholder, pixels: pixels)
+        iconView.image = rendered
         
         // Generate thumbnail asynchronously
         thumbnailTask = Task { @MainActor in

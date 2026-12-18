@@ -462,10 +462,9 @@ class GalleryViewController: NSViewController {
     
     private func showIconPreview(for item: FileItem) {
         iconPreview.isHidden = false
-        
+
         let icon = NSWorkspace.shared.icon(forFile: item.url.path)
-        icon.size = NSSize(width: 128, height: 128)
-        iconPreview.image = icon
+        iconPreview.image = IconRenderer.bitmap(icon, pixels: 256) // 2x for retina
     }
     
     // MARK: - Helpers
@@ -731,10 +730,9 @@ class GalleryThumbnailItem: NSCollectionViewItem {
             }
         }
 
-        // Start with placeholder
+        // Start with placeholder (rendered as bitmap for composite icons)
         let placeholderIcon = NSWorkspace.shared.icon(forFile: item.url.path)
-        placeholderIcon.size = NSSize(width: 64, height: 64)
-        thumbnailView.image = placeholderIcon
+        thumbnailView.image = IconRenderer.bitmap(placeholderIcon, pixels: 128) // 2x for retina
 
         // Generate thumbnail for thumbnailable items
         let thumbnailableExtensions = ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "heic", "pdf", "mp4", "mov", "avi", "mkv"]

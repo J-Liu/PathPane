@@ -1119,8 +1119,8 @@ extension FileListViewController: NSTableViewDelegate {
         }
 
         cell?.textField?.stringValue = FileNameFormatter.format(item.name)
-        cell?.imageView?.image = NSWorkspace.shared.icon(forFile: item.url.path)
-        cell?.imageView?.image?.size = NSSize(width: 16, height: 16)
+        let icon = NSWorkspace.shared.icon(forFile: item.url.path)
+        cell?.imageView?.image = IconRenderer.bitmap(icon, pixels: 32) // 2x for retina
 
         // Update tag indicator asynchronously
         let itemURL = item.url

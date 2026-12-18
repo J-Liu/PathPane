@@ -198,8 +198,7 @@ class ColumnPreviewView: NSView {
         } else {
             iconView.isHidden = false
             let icon = NSWorkspace.shared.icon(forFile: item.url.path)
-            icon.size = NSSize(width: 128, height: 128)
-            iconView.image = icon
+            iconView.image = IconRenderer.bitmap(icon, pixels: 256) // 2x for retina
         }
         
         updateDetails(for: item)
@@ -671,8 +670,7 @@ extension ColumnViewController: NSBrowserDelegate {
         if let item = item as? FileItem {
             // Set the icon
             let icon = NSWorkspace.shared.icon(forFile: item.url.path)
-            icon.size = NSSize(width: 16, height: 16)
-            browserCell.image = icon
+            browserCell.image = IconRenderer.bitmap(icon, pixels: 32) // 2x for retina
 
             // Set tag color indicator
             if let tagName = TagManager.shared.getTag(for: item.url),

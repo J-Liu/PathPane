@@ -993,10 +993,9 @@ class ThumbnailGridItem: NSCollectionViewItem {
         isDirectory = item.isDirectory
         self.directoryState = directoryState
 
-        // Start with placeholder icon
+        // Start with placeholder icon (rendered as bitmap for composite icons)
         let placeholderIcon = NSWorkspace.shared.icon(forFile: item.url.path)
-        placeholderIcon.size = NSSize(width: 64, height: 64)
-        thumbnailView.image = placeholderIcon
+        thumbnailView.image = IconRenderer.bitmap(placeholderIcon, pixels: 128) // 2x for retina
 
         // Generate thumbnail for images, videos, PDFs
         if isThumbnailable(item) {
