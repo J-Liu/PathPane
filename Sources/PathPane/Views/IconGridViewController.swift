@@ -508,15 +508,29 @@ class IconGridViewController: NSViewController {
                 counter += 1
             }
             
+            // Create destination directory first
+            do {
+                try FileManager.default.createDirectory(at: destURL, withIntermediateDirectories: true)
+            } catch {
+                print("Error creating extraction directory: \(error)")
+                continue
+            }
+            
             // Use ditto to extract
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-            process.arguments = ["-x", "-k", item.url.path, "-d", directoryState.currentURL.path]
+            process.arguments = ["-x", "-k", item.url.path, destURL.path]
             
             do {
                 try process.run()
                 process.waitUntilExit()
-                directoryState.reload()
+                
+                // Navigate to the extracted directory
+                directoryState.load(url: destURL) { [weak self] _ in
+                    DispatchQueue.main.async {
+                        self?.collectionView.reloadData()
+                    }
+                }
             } catch {
                 print("Error extracting zip: \(error)")
             }
@@ -601,6 +615,10 @@ class IconGridViewController: NSViewController {
                     }
                 }
                 break
+            } else if item.fileExtension.lowercased() == "zip" {
+                // Use the existing extractZip method for zip files
+                extractZip()
+                break
             } else {
                 NSWorkspace.shared.open(item.url)
             }
@@ -617,6 +635,8 @@ class IconGridViewController: NSViewController {
                     self?.collectionView.reloadData()
                 }
             }
+        } else if item.fileExtension.lowercased() == "zip" {
+            extractZip()
         } else {
             NSWorkspace.shared.open(item.url)
         }

@@ -613,15 +613,30 @@ class FileListViewController: NSViewController {
                 counter += 1
             }
             
+            // Create destination directory first
+            do {
+                try FileManager.default.createDirectory(at: destURL, withIntermediateDirectories: true)
+            } catch {
+                print("Error creating extraction directory: \(error)")
+                continue
+            }
+            
             // Use ditto to extract
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-            process.arguments = ["-x", "-k", item.url.path, "-d", directoryState.currentURL.path]
+            process.arguments = ["-x", "-k", item.url.path, destURL.path]
             
             do {
                 try process.run()
                 process.waitUntilExit()
-                directoryState.reload()
+                
+                // Navigate to the extracted directory
+                directoryState.load(url: destURL) { [weak self] _ in
+                    DispatchQueue.main.async {
+                        self?.tableView.reloadData()
+                        self?.tableView.scrollRowToVisible(0)
+                    }
+                }
             } catch {
                 print("Error extracting zip: \(error)")
             }
@@ -688,6 +703,10 @@ class FileListViewController: NSViewController {
                     }
                 }
                 break // Only open one directory
+            } else if item.fileExtension.lowercased() == "zip" {
+                // Use the existing extractZip method for zip files
+                extractZip()
+                break
             } else {
                 NSWorkspace.shared.open(item.url)
             }
@@ -868,6 +887,8 @@ class FileListViewController: NSViewController {
                     self?.tableView.scrollRowToVisible(0)
                 }
             }
+        } else if item.fileExtension.lowercased() == "zip" {
+            extractZip()
         } else {
             // Open file with default application
             NSWorkspace.shared.open(item.url)

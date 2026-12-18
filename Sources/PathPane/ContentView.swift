@@ -259,9 +259,13 @@ class ContentViewController: NSViewController {
     }
     
     private func unzipFile(at zipURL: URL, to destURL: URL) async throws {
+        // Create destination directory first
+        try FileManager.default.createDirectory(at: destURL, withIntermediateDirectories: true)
+        
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        process.arguments = ["-x", "-k", zipURL.path, destURL.deletingLastPathComponent().path]
+        // -x extract, -k zip format, extract to destination
+        process.arguments = ["-x", "-k", zipURL.path, destURL.path]
         
         try process.run()
         process.waitUntilExit()
