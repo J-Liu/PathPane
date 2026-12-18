@@ -1308,7 +1308,8 @@ extension FileListViewController: DropTargetViewDelegate {
             }
         }
 
-        // Clear highlight
+        // Clear selection and highlight
+        tableView.deselectAll(nil)
         tableView.enumerateAvailableRowViews { rowView, _ in
             rowView.isEmphasized = false
         }

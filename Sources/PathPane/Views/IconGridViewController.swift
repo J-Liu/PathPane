@@ -1330,6 +1330,10 @@ extension IconGridViewController: DropTargetViewDelegate {
             }
         }
 
+        // Clear selection and drop highlight
+        collectionView.deselectAll(nil)
+        clearDropHighlight()
+        
         directoryState.reload()
         collectionView.reloadData()
         return true

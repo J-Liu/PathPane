@@ -127,8 +127,9 @@ class SidebarView: NSView {
         tableView.refusesFirstResponder = false
         tableView.floatsGroupRows = false // Don't pin group headers
         
-        // Register for dragged types
+        // Register for dragged types on table view
         tableView.registerForDraggedTypes([.fileURL])
+        tableView.setDraggingSourceOperationMask([], forLocal: false)
 
         // Add column with proper width
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("item"))
@@ -255,6 +256,14 @@ class SidebarView: NSView {
             self?.onItemSelect?(rootURL)
         }))
         itemURLs.append(rootURL)
+        
+        // Trash
+        if let trashURL = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false) {
+            items.append(SidebarItem(type: .item, title: "Trash", symbol: "trash", action: { [weak self] in
+                self?.onItemSelect?(trashURL)
+            }))
+            itemURLs.append(trashURL)
+        }
         
         // Mounted volumes (DMGs, external drives, etc.)
         let volumeKeys: Set<URLResourceKey> = [
@@ -493,68 +502,63 @@ extension SidebarView: NSTableViewDelegate {
         }
         return tableView.rowHeight
     }
-}
-
-// MARK: - Drag and Drop
-
-extension SidebarView {
     
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        // Check if we have file URLs
-        let pasteboard = sender.draggingPasteboard
-        guard pasteboard.canReadItem(withDataConformingToTypes: [UTType.fileURL.identifier]) else {
+    // MARK: - Drag Destination
+    
+    func tableView(_ tableView: NSTableView, validateDrop proposedInfo: NSDraggingInfo, proposedRow row: Int, proposedDropOperation dropOperation: NSTableView.DropOperation) -> NSDragOperation {
+        // Only accept drops on items (not between)
+        guard dropOperation == .on else { return [] }
+        guard row >= 0 && row < items.count && items[row].type == .item else { return [] }
+        
+        // Check if it's a file URL
+        guard proposedInfo.draggingPasteboard.canReadItem(withDataConformingToTypes: [UTType.fileURL.identifier]) else {
             return []
         }
-        return NSEvent.modifierFlags.contains(.option) ? .copy : .move
-    }
-    
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        // Check which row is under the mouse
-        let location = sender.draggingLocation
-        let localLocation = tableView.convert(location, from: nil)
-        let row = tableView.row(at: localLocation)
         
-        // Clear previous highlight
-        for i in 0..<tableView.numberOfRows {
-            tableView.rowView(atRow: i, makeIfNecessary: false)?.isEmphasized = false
+        // Check if the item is a directory or trash
+        let itemURL = itemURLs[row]
+        guard itemURL.scheme == "file" else { return [] }
+        guard !itemURL.path.hasPrefix("tag:") else { return [] }
+        
+        // Special handling for Trash - always allow delete
+        if let trashURL = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false),
+           itemURL == trashURL {
+            return .delete
         }
         
-        // Highlight directory row if applicable
-        if row >= 0 && row < items.count && items[row].type == .item {
-            let itemURL = itemURLs[row]
-            if itemURL.scheme == "file" && itemURL.path != "tag:" {
-                var isDirectory: ObjCBool = false
-                if FileManager.default.fileExists(atPath: itemURL.path, isDirectory: &isDirectory), isDirectory.boolValue {
-                    tableView.rowView(atRow: row, makeIfNecessary: false)?.isEmphasized = true
-                }
-            }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: itemURL.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return []
         }
         
         return NSEvent.modifierFlags.contains(.option) ? .copy : .move
     }
     
-    override func draggingExited(_ sender: NSDraggingInfo?) {
-        // Clear highlight
-        for i in 0..<tableView.numberOfRows {
-            tableView.rowView(atRow: i, makeIfNecessary: false)?.isEmphasized = false
-        }
-    }
-    
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let pasteboard = sender.draggingPasteboard
+    func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int, dropOperation: NSTableView.DropOperation) -> Bool {
+        guard row >= 0 && row < items.count && items[row].type == .item else { return false }
+        
+        let pasteboard = info.draggingPasteboard
         guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
             return false
         }
         
-        // Get destination
-        let location = sender.draggingLocation
-        let localLocation = tableView.convert(location, from: nil)
-        let row = tableView.row(at: localLocation)
-        
-        guard row >= 0 && row < items.count && items[row].type == .item else { return false }
-        
         let itemURL = itemURLs[row]
-        guard itemURL.scheme == "file" else { return false }
+        guard itemURL.scheme == "file" && !itemURL.path.hasPrefix("tag:") else { return false }
+        
+        // Special handling for Trash - move files to trash
+        if let trashURL = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false),
+           itemURL == trashURL {
+            var success = false
+            for sourceURL in urls {
+                do {
+                    try FileManager.default.trashItem(at: sourceURL, resultingItemURL: nil)
+                    success = true
+                } catch {
+                    print("Error moving file to trash: \(error)")
+                }
+            }
+            return success
+        }
         
         let isCopy = NSEvent.modifierFlags.contains(.option)
         
@@ -577,11 +581,6 @@ extension SidebarView {
             } catch {
                 print("Error dragging file to sidebar: \(error)")
             }
-        }
-        
-        // Clear highlight
-        for i in 0..<tableView.numberOfRows {
-            tableView.rowView(atRow: i, makeIfNecessary: false)?.isEmphasized = false
         }
         
         return success

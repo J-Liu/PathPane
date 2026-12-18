@@ -218,9 +218,56 @@ class ContentViewController: NSViewController {
                     self.reloadCurrentView()
                 }
             }
+        } else if selected.fileExtension.lowercased() == "zip" {
+            // Extract zip in place
+            extractZip(at: selected.url)
         } else {
             // Open file
             NSWorkspace.shared.open(selected.url)
+        }
+    }
+    
+    private func extractZip(at zipURL: URL) {
+        let directory = zipURL.deletingLastPathComponent()
+        let archiveName = zipURL.deletingPathExtension().lastPathComponent
+        let destDir = directory.appendingPathComponent(archiveName)
+        
+        // Ensure unique destination
+        var finalDestDir = destDir
+        var counter = 1
+        while FileManager.default.fileExists(atPath: finalDestDir.path) {
+            finalDestDir = directory.appendingPathComponent("\(archiveName) \(counter)")
+            counter += 1
+        }
+        
+        Task {
+            do {
+                try await unzipFile(at: zipURL, to: finalDestDir)
+                await MainActor.run {
+                    directoryState.reload()
+                    // Navigate into extracted directory
+                    directoryState.load(url: finalDestDir) { _ in
+                        DispatchQueue.main.async {
+                            self.reloadCurrentView()
+                        }
+                    }
+                }
+            } catch {
+                print("Error extracting zip: \(error)")
+            }
+        }
+    }
+    
+    private func unzipFile(at zipURL: URL, to destURL: URL) async throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments = ["-x", "-k", zipURL.path, destURL.deletingLastPathComponent().path]
+        
+        try process.run()
+        process.waitUntilExit()
+        
+        if process.terminationStatus != 0 {
+            throw NSError(domain: "UnzipError", code: Int(process.terminationStatus), userInfo: nil)
         }
     }
     
