@@ -111,8 +111,6 @@ class ColumnViewController: NSViewController {
         // Hide column titles/header
         browser.isTitled = false
         
-
-        
         // Set custom cell class
         browser.setCellClass(FileBrowserCell.self)
         
@@ -120,8 +118,6 @@ class ColumnViewController: NSViewController {
         browser.allowsEmptySelection = true
         browser.allowsMultipleSelection = false
 
-
-        
         view = browser
         
         NotificationCenter.default.addObserver(
@@ -130,6 +126,61 @@ class ColumnViewController: NSViewController {
             name: .directoryStateItemsDidChange,
             object: directoryState
         )
+    }
+    
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        
+        // Hide the outer scroll view's scroller and background
+        if let scrollView = browser.subviews.first as? NSScrollView {
+            // Hide vertical scroller
+            scrollView.hasVerticalScroller = false
+            // Hide horizontal scroller
+            scrollView.hasHorizontalScroller = false
+            
+            scrollView.wantsLayer = true
+            
+            // Hide background views
+            for subview in scrollView.subviews {
+                let className = String(describing: type(of: subview))
+                if className.contains("Background") {
+                    subview.isHidden = true
+                }
+                // Also hide visual effect view
+                for subsubview in subview.subviews {
+                    if subsubview is NSVisualEffectView {
+                        subsubview.isHidden = true
+                    }
+                }
+            }
+            
+            // Hide column scrollers and column backgrounds
+            let clipView = scrollView.contentView
+            if let columnsContainer = clipView.documentView {
+                // Make columns container transparent
+                columnsContainer.wantsLayer = true
+                columnsContainer.layer?.backgroundColor = NSColor.clear.cgColor
+                
+                for columnView in columnsContainer.subviews {
+                    // Hide scroller in each column
+                    for subview in columnView.subviews {
+                        if subview is NSScroller {
+                            subview.isHidden = true
+                        }
+                        // Hide background in each column
+                        let colClassName = String(describing: type(of: subview))
+                        if colClassName.contains("Background") {
+                            subview.isHidden = true
+                            for bgSubview in subview.subviews {
+                                if bgSubview is NSVisualEffectView {
+                                    bgSubview.isHidden = true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     
     override func viewDidLoad() {

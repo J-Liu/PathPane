@@ -20,6 +20,8 @@ class MainWindowController: NSWindowController {
     private var contentSplitView: NSSplitView?
     private var statusBarView: StatusBarView?
     private var pathBarView: PathBarView?
+    private var previewPanelView: PreviewPanelView?
+    private var previewWidthConstraint: NSLayoutConstraint?
     
     // Toolbar views
     private var viewModeSegmentedControl: NSSegmentedControl?
@@ -41,7 +43,7 @@ class MainWindowController: NSWindowController {
         get { SettingsManager.shared.rightSidebarVisible }
         set {
             SettingsManager.shared.rightSidebarVisible = newValue
-            // TODO: Update right sidebar visibility when implemented
+            updatePreviewVisibility()
         }
     }
 
@@ -140,6 +142,10 @@ class MainWindowController: NSWindowController {
         let contentContainer = NSView()
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
 
+        // Create main content area (will contain dual pane and preview panel)
+        let mainContentContainer = NSView()
+        mainContentContainer.translatesAutoresizingMaskIntoConstraints = false
+
         // Create tab bar (only show when multiple tabs)
         let tabBar = TabBarView()
         tabBar.delegate = self
@@ -149,6 +155,33 @@ class MainWindowController: NSWindowController {
         // Create dual pane container
         let dualPane = DualPaneContainerView()
         dualPane.translatesAutoresizingMaskIntoConstraints = false
+
+        // Create preview panel
+        let previewPanel = PreviewPanelView()
+        previewPanel.translatesAutoresizingMaskIntoConstraints = false
+        let previewWidthConstraint = previewPanel.widthAnchor.constraint(equalToConstant: 300)
+        previewWidthConstraint.priority = .defaultHigh
+        previewWidthConstraint.isActive = true
+        self.previewWidthConstraint = previewWidthConstraint
+        self.previewPanelView = previewPanel
+
+        // Create split view for dual pane and preview
+        let contentSplitView = NSSplitView()
+        contentSplitView.translatesAutoresizingMaskIntoConstraints = false
+        contentSplitView.dividerStyle = .thin
+        contentSplitView.isVertical = true
+        contentSplitView.addArrangedSubview(dualPane)
+        contentSplitView.addArrangedSubview(previewPanel)
+        self.contentSplitView = contentSplitView
+
+        mainContentContainer.addSubview(contentSplitView)
+
+        NSLayoutConstraint.activate([
+            contentSplitView.topAnchor.constraint(equalTo: mainContentContainer.topAnchor),
+            contentSplitView.leadingAnchor.constraint(equalTo: mainContentContainer.leadingAnchor),
+            contentSplitView.trailingAnchor.constraint(equalTo: mainContentContainer.trailingAnchor),
+            contentSplitView.bottomAnchor.constraint(equalTo: mainContentContainer.bottomAnchor)
+        ])
 
         // Create path bar (breadcrumb navigation)
         let pathBar = PathBarView()
@@ -166,7 +199,7 @@ class MainWindowController: NSWindowController {
         }
 
         contentContainer.addSubview(tabBar)
-        contentContainer.addSubview(dualPane)
+        contentContainer.addSubview(mainContentContainer)
         contentContainer.addSubview(pathBar)
         contentContainer.addSubview(statusBar)
 
@@ -186,10 +219,10 @@ class MainWindowController: NSWindowController {
             statusBar.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
             statusBar.heightAnchor.constraint(equalToConstant: 28),
 
-            dualPane.topAnchor.constraint(equalTo: contentContainer.topAnchor),
-            dualPane.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
-            dualPane.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
-            dualPane.bottomAnchor.constraint(equalTo: pathBar.topAnchor)
+            mainContentContainer.topAnchor.constraint(equalTo: contentContainer.topAnchor),
+            mainContentContainer.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+            mainContentContainer.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+            mainContentContainer.bottomAnchor.constraint(equalTo: pathBar.topAnchor)
         ])
 
         self.tabBarView = tabBar
@@ -221,11 +254,35 @@ class MainWindowController: NSWindowController {
 
         // Set initial sidebar visibility
         updateSidebarVisibility()
+        
+        // Set initial preview panel visibility
+        updatePreviewVisibility()
     }
 
     private func updateSidebarVisibility() {
         guard let constraint = sidebarWidthConstraint else { return }
         constraint.constant = isSidebarVisible ? 150 : 0
+    }
+    
+    private func updatePreviewVisibility() {
+        guard let constraint = previewWidthConstraint else { return }
+        constraint.constant = isRightSidebarVisible ? 300 : 0
+        
+        // Hide the divider when preview panel is not visible
+        if let splitView = contentSplitView {
+            // When right sidebar is hidden, set divider thickness to 0 to hide the divider line
+            if isRightSidebarVisible {
+                splitView.dividerStyle = .thin
+            } else {
+                // Hide the preview panel completely by removing it from the split view's arrangement
+                if let previewPanel = previewPanelView, previewPanel.superview != nil {
+                    previewPanel.isHidden = true
+                }
+            }
+        }
+        
+        // Ensure preview panel visibility matches state
+        previewPanelView?.isHidden = !isRightSidebarVisible
     }
 
     // MARK: - Window Management
@@ -604,7 +661,9 @@ class MainWindowController: NSWindowController {
     
     private func updateActiveTab() {
         guard let dualPane = dualPaneContainer,
-              let activeTab = tabManager.activeTab else { return }
+              let activeTab = tabManager.activeTab else {
+            return
+        }
 
         // Update tab title
         if let tabBarView = tabBarView {
@@ -768,7 +827,6 @@ class MainWindowController: NSWindowController {
 
     @objc func toggleRightSidebar(_ sender: Any?) {
         isRightSidebarVisible.toggle()
-        // TODO: Implement right sidebar view
     }
 
     @objc func showSearch(_ sender: Any?) {
@@ -1062,6 +1120,13 @@ class MainWindowController: NSWindowController {
             name: .selectionDidChange,
             object: nil
         )
+        
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleColumnViewSelectionChanged),
+            name: .columnViewSelectionChanged,
+            object: nil
+        )
     }
 
     @objc private func handleToggleSidebar() {
@@ -1089,6 +1154,46 @@ class MainWindowController: NSWindowController {
         guard let statusBar = statusBarView,
               let count = notification.userInfo?["count"] as? Int else { return }
         statusBar.selectedCount = count
+        
+        // Update preview panel with selected item
+        updatePreviewPanel()
+    }
+    
+    private func updatePreviewPanel() {
+        guard let previewPanel = previewPanelView else { return }
+        
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        let selectedItems = contentVC?.getSelectedItems() ?? []
+        
+        if selectedItems.count == 1 {
+            // Auto-show preview panel when a file is selected
+            if !selectedItems[0].isDirectory && !isRightSidebarVisible {
+                isRightSidebarVisible = true
+            }
+            previewPanel.update(with: selectedItems[0])
+        } else {
+            previewPanel.update(with: nil)
+        }
+    }
+    
+    @objc private func handleColumnViewSelectionChanged(_ notification: Notification) {
+        // Handle directory name directly (from navigation)
+        if let directoryName = notification.userInfo?["directoryName"] as? String {
+            window?.title = directoryName
+            return
+        }
+        
+        // Handle item selection
+        guard let item = notification.userInfo?["item"] as? FileItem else { return }
+        if item.isDirectory {
+            window?.title = item.name
+        } else {
+            // For files, show parent directory name
+            window?.title = item.url.deletingLastPathComponent().lastPathComponent
+        }
+        
+        // Update preview panel
+        updatePreviewPanel()
     }
 
     private func showRecents() {
