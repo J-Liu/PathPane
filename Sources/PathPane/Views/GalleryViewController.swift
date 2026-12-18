@@ -7,6 +7,19 @@ import Quartz
 @preconcurrency import AVFoundation
 import UniformTypeIdentifiers
 
+// MARK: - Gallery Container View
+
+class GalleryContainerView: NSView {
+    var onKeyDown: ((NSEvent) -> Void)?
+    
+    override var acceptsFirstResponder: Bool { true }
+    
+    override func keyDown(with event: NSEvent) {
+        super.keyDown(with: event)
+        onKeyDown?(event)
+    }
+}
+
 // MARK: - Gallery View Controller
 
 class GalleryViewController: NSViewController {
@@ -53,9 +66,12 @@ class GalleryViewController: NSViewController {
     // MARK: - Lifecycle
     
     override func loadView() {
-        let containerView = NSView()
+        let containerView = GalleryContainerView()
         containerView.wantsLayer = true
         containerView.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        containerView.onKeyDown = { [weak self] event in
+            self?.handleKeyDown(event)
+        }
         view = containerView
         
         setupSubviews()
@@ -513,7 +529,7 @@ extension GalleryViewController: NSCollectionViewDelegate {
         }
     }
     
-    override func keyDown(with event: NSEvent) {
+    private func handleKeyDown(_ event: NSEvent) {
         let keyCode = event.keyCode
         
         switch keyCode {
@@ -524,7 +540,7 @@ extension GalleryViewController: NSCollectionViewDelegate {
         case 124: // Right arrow
             navigateToNext()
         default:
-            super.keyDown(with: event)
+            break
         }
     }
     

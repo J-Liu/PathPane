@@ -22,6 +22,9 @@ class DropTargetView: NSView {
 
     weak var delegate: DropTargetViewDelegate?
     
+    // Key down handler
+    var onKeyDown: ((NSEvent) -> Void)?
+    
     // Whether this drop target is currently being targeted
     private(set) var isTargeted: Bool = false {
         didSet {
@@ -57,6 +60,12 @@ class DropTargetView: NSView {
 
     override var acceptsFirstResponder: Bool {
         return true
+    }
+    
+    override func keyDown(with event: NSEvent) {
+        // Let subviews handle first, then pass to handler
+        super.keyDown(with: event)
+        onKeyDown?(event)
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {

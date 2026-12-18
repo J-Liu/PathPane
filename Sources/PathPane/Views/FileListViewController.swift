@@ -74,6 +74,9 @@ class FileListViewController: NSViewController {
         dropTargetView.delegate = self
         dropTargetView.wantsLayer = true
         dropTargetView.showHighlight = false
+        dropTargetView.onKeyDown = { [weak self] event in
+            self?.handleKeyDown(event)
+        }
         view = dropTargetView
 
         setupSubviews()
@@ -793,7 +796,7 @@ class FileListViewController: NSViewController {
 
 extension FileListViewController {
     
-    override func keyDown(with event: NSEvent) {
+    private func handleKeyDown(_ event: NSEvent) {
         if event.keyCode == 51 { // Delete key
             if event.modifierFlags.contains(.command) {
                 // Cmd+Delete - move to trash
@@ -805,8 +808,6 @@ extension FileListViewController {
                 // Start inline editing
                 tableView.editColumn(0, row: selectedRow, with: nil, select: true)
             }
-        } else {
-            super.keyDown(with: event)
         }
     }
     

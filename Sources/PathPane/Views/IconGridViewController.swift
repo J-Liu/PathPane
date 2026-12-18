@@ -81,6 +81,9 @@ class IconGridViewController: NSViewController {
         dropTargetView.wantsLayer = true
         dropTargetView.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
         dropTargetView.showHighlight = false // We handle highlighting ourselves
+        dropTargetView.onKeyDown = { [weak self] event in
+            self?.handleKeyDown(event)
+        }
         view = dropTargetView
 
         setupSubviews()
@@ -766,15 +769,13 @@ extension IconGridViewController: NSCollectionViewDelegate {
         NotificationCenter.default.post(name: .selectionDidChange, object: self, userInfo: ["count": collectionView.selectionIndexPaths.count])
     }
 
-    override func keyDown(with event: NSEvent) {
+    private func handleKeyDown(_ event: NSEvent) {
         if event.keyCode == 36 { // Return key
             let selectedIndexPaths = collectionView.selectionIndexPaths
             if let indexPath = selectedIndexPaths.first,
                let item = collectionView.item(at: indexPath) as? IconGridItem {
                 item.startEditing()
             }
-        } else {
-            super.keyDown(with: event)
         }
     }
 }

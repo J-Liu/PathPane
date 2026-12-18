@@ -6,6 +6,17 @@ import AppKit
 @preconcurrency import AVFoundation
 import UniformTypeIdentifiers
 
+// MARK: - Key Handling Browser
+
+class KeyHandlingBrowser: NSBrowser {
+    var onKeyDown: ((NSEvent) -> Void)?
+    
+    override func keyDown(with event: NSEvent) {
+        super.keyDown(with: event)
+        onKeyDown?(event)
+    }
+}
+
 // MARK: - Column Preview View
 
 class ColumnPreviewView: NSView {
@@ -337,7 +348,7 @@ class ColumnViewController: NSViewController {
     }
     
     override func loadView() {
-        browser = NSBrowser()
+        browser = KeyHandlingBrowser()
         browser.delegate = self
         browser.minColumnWidth = 200
         browser.columnResizingType = .userColumnResizing
@@ -352,6 +363,11 @@ class ColumnViewController: NSViewController {
         browser.allowsBranchSelection = false
         browser.allowsEmptySelection = true
         browser.allowsMultipleSelection = false
+        
+        // Set key handler
+        (browser as? KeyHandlingBrowser)?.onKeyDown = { [weak self] event in
+            self?.handleKeyDown(event)
+        }
 
         view = browser
         
@@ -489,7 +505,7 @@ class ColumnViewController: NSViewController {
         }
     }
     
-    override func keyDown(with event: NSEvent) {
+    private func handleKeyDown(_ event: NSEvent) {
         let keyCode = event.keyCode
         switch keyCode {
         case 36: // Return key - start renaming
@@ -497,7 +513,7 @@ class ColumnViewController: NSViewController {
         case 49:
             handleSpace()
         default:
-            super.keyDown(with: event)
+            break
         }
     }
     
