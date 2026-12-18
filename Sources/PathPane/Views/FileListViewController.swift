@@ -1010,15 +1010,15 @@ extension FileListViewController: NSTableViewDelegate {
     }
     
     // MARK: - Cell Creation
-    
+
     private func createNameCell(for item: FileItem, row: Int) -> NSView? {
         let cellIdentifier = NSUserInterfaceItemIdentifier("NameCell")
         var cell = tableView.makeView(withIdentifier: cellIdentifier, owner: nil) as? NSTableCellView
-        
+
         if cell == nil {
             cell = NSTableCellView()
             cell?.identifier = cellIdentifier
-            
+
             let textField = NSTextField()
             textField.isEditable = false
             textField.isBordered = false
@@ -1033,8 +1033,8 @@ extension FileListViewController: NSTableViewDelegate {
             imageView.translatesAutoresizingMaskIntoConstraints = false
             cell?.addSubview(imageView)
             cell?.imageView = imageView
-            
-            // Tag indicator (color dot)
+
+            // Tag indicator (color dot at icon's bottom-left, like Finder)
             let tagIndicator = NSView()
             tagIndicator.wantsLayer = true
             tagIndicator.layer?.cornerRadius = 4
@@ -1042,28 +1042,29 @@ extension FileListViewController: NSTableViewDelegate {
             tagIndicator.isHidden = true
             cell?.addSubview(tagIndicator)
             objc_setAssociatedObject(cell!, "tagIndicator", tagIndicator, .OBJC_ASSOCIATION_RETAIN)
-            
+
             NSLayoutConstraint.activate([
                 imageView.leadingAnchor.constraint(equalTo: cell!.leadingAnchor, constant: 4),
                 imageView.centerYAnchor.constraint(equalTo: cell!.centerYAnchor),
                 imageView.widthAnchor.constraint(equalToConstant: 16),
                 imageView.heightAnchor.constraint(equalToConstant: 16),
-                
-                tagIndicator.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 2),
-                tagIndicator.centerYAnchor.constraint(equalTo: cell!.centerYAnchor),
+
+                // Tag indicator at bottom-left of icon
+                tagIndicator.leadingAnchor.constraint(equalTo: imageView.leadingAnchor, constant: -2),
+                tagIndicator.bottomAnchor.constraint(equalTo: imageView.bottomAnchor, constant: -2),
                 tagIndicator.widthAnchor.constraint(equalToConstant: 8),
                 tagIndicator.heightAnchor.constraint(equalToConstant: 8),
-                
-                textField.leadingAnchor.constraint(equalTo: tagIndicator.trailingAnchor, constant: 4),
+
+                textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 4),
                 textField.trailingAnchor.constraint(equalTo: cell!.trailingAnchor, constant: -4),
                 textField.centerYAnchor.constraint(equalTo: cell!.centerYAnchor)
             ])
         }
-        
+
         cell?.textField?.stringValue = FileNameFormatter.format(item.name)
         cell?.imageView?.image = NSWorkspace.shared.icon(forFile: item.url.path)
         cell?.imageView?.image?.size = NSSize(width: 16, height: 16)
-        
+
         // Update tag indicator
         let tagIndicator = objc_getAssociatedObject(cell!, "tagIndicator") as? NSView
         if let tagName = TagManager.shared.getTag(for: item.url),
@@ -1073,11 +1074,11 @@ extension FileListViewController: NSTableViewDelegate {
         } else {
             tagIndicator?.isHidden = true
         }
-        
+
         // Apply cut appearance
         let opacity = FileClipboard.shared.opacity(for: item.url.path)
         cell?.layer?.opacity = Float(opacity)
-        
+
         return cell
     }
     
