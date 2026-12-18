@@ -1085,14 +1085,78 @@ class MainWindowController: NSWindowController {
         fileSearcher.clearResults()
         statusBarView?.statusText = nil
         leftContentViewController?.updateSearchMode(isSearching: false)
-        
+
         tabManager.activeTab?.directoryState.load(url: url) { [weak self] result in
             DispatchQueue.main.async {
-                self?.updateActiveTab()
-                // Also explicitly update path bar
-                self?.updatePathBar()
+                switch result {
+                case .success:
+                    self?.updateActiveTab()
+                    self?.updatePathBar()
+                case .failure(let error):
+                    self?.handleNavigationError(error, for: url)
+                }
             }
         }
+    }
+
+    private func handleNavigationError(_ error: Error, for url: URL) {
+        let nsError = error as NSError
+
+        // Check if this is a permission error
+        if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileReadNoPermissionError {
+            // Check if this is the Trash directory
+            if let trashURL = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false),
+               url == trashURL {
+                showTrashPermissionAlert()
+            } else {
+                showPermissionDeniedAlert(for: url)
+            }
+        } else {
+            // Generic error
+            let alert = NSAlert()
+            alert.messageText = "Cannot Open Folder"
+            alert.informativeText = "Could not open \"\(url.lastPathComponent)\": \(error.localizedDescription)"
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+        }
+
+        // Update UI anyway to reflect current state
+        updateActiveTab()
+        updatePathBar()
+    }
+
+    private func showTrashPermissionAlert() {
+        let alert = NSAlert()
+        alert.messageText = "Cannot Access Trash"
+        alert.informativeText = """
+        PathPane needs Full Disk Access to view the Trash folder.
+
+        To grant access:
+        1. Open System Settings
+        2. Go to Privacy & Security > Full Disk Access
+        3. Add PathPane to the list
+
+        You may need to restart PathPane after granting permission.
+        """
+        alert.addButton(withTitle: "Open System Settings")
+        alert.addButton(withTitle: "Cancel")
+        alert.alertStyle = .warning
+
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            // Open System Settings to Full Disk Access
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+                NSWorkspace.shared.open(url)
+            }
+        }
+    }
+
+    private func showPermissionDeniedAlert(for url: URL) {
+        let alert = NSAlert()
+        alert.messageText = "Permission Denied"
+        alert.informativeText = "You don't have permission to access \"\(url.lastPathComponent)\"."
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
     }
 
     private func updateSidebarSelection() {
