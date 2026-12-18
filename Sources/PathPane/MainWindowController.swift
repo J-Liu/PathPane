@@ -1568,8 +1568,9 @@ extension MainWindowController: QLPreviewPanelDelegate {
                 if newIndex != currentIndex && newIndex >= 0 {
                     // Select the new item
                     contentVC.selectItemAtIndex(newIndex)
-                    // Refresh the preview panel to show the new selection
-                    panel.refreshCurrentPreviewItem()
+                    // Update the preview panel's data source and refresh
+                    panel.dataSource = self
+                    panel.reloadData()
                 }
                 return true
             }

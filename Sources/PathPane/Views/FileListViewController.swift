@@ -5,6 +5,23 @@ import AppKit
 import Quartz
 import UniformTypeIdentifiers
 
+// MARK: - Quick Look Aware Table View
+
+class QuickLookAwareTableView: NSTableView {
+    override func keyDown(with event: NSEvent) {
+        // If Quick Look panel is visible, let it handle arrow keys
+        if QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible {
+            let keyCode = event.keyCode
+            // 123=Left, 124=Right, 125=Down, 126=Up
+            if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
+                // Don't call super - let the panel handle it
+                return
+            }
+        }
+        super.keyDown(with: event)
+    }
+}
+
 // MARK: - File List View Controller
 
 class FileListViewController: NSViewController {
@@ -33,8 +50,8 @@ class FileListViewController: NSViewController {
         return scrollView
     }()
     
-    private lazy var tableView: NSTableView = {
-        let tableView = NSTableView()
+    private lazy var tableView: QuickLookAwareTableView = {
+        let tableView = QuickLookAwareTableView()
         tableView.style = .plain
         tableView.rowSizeStyle = .custom
         tableView.rowHeight = 24
