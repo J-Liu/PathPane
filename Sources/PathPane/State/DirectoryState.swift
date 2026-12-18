@@ -100,6 +100,23 @@ class DirectoryState {
             filterItems()
         }
     }
+    
+    // Search mode
+    var isSearchMode: Bool = false
+    var searchResults: [FileItem] = [] {
+        didSet {
+            if isSearchMode {
+                filteredItems = searchResults
+                NotificationCenter.default.post(name: .directoryStateItemsDidChange, object: self)
+            }
+        }
+    }
+    
+    // Search scope
+    var searchScope: SearchScope = .currentDirectory
+    
+    // Search results count for display
+    var searchResultCount: Int = 0
 
     // Navigation state
     var canGoBack: Bool {
@@ -148,6 +165,11 @@ class DirectoryState {
 
         // Exit virtual mode when loading a directory
         virtualMode = .none
+        
+        // Exit search mode when loading a directory
+        isSearchMode = false
+        searchQuery = ""
+        searchResults = []
 
         let previousURL = self.currentURL
         self.currentURL = url
