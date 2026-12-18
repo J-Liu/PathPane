@@ -51,6 +51,37 @@ class FileListViewController: NSViewController {
         return label
     }()
     
+    private lazy var emptyStateView: NSView = {
+        let view = NSView()
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.isHidden = true
+        
+        let imageView = NSImageView()
+        imageView.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+        imageView.contentTintColor = NSColor.secondaryLabelColor
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        
+        let label = NSTextField(labelWithString: "No items")
+        label.font = NSFont.systemFont(ofSize: 14, weight: .medium)
+        label.textColor = NSColor.secondaryLabelColor
+        label.translatesAutoresizingMaskIntoConstraints = false
+        
+        view.addSubview(imageView)
+        view.addSubview(label)
+        
+        NSLayoutConstraint.activate([
+            imageView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            imageView.topAnchor.constraint(equalTo: view.topAnchor),
+            imageView.widthAnchor.constraint(equalToConstant: 48),
+            imageView.heightAnchor.constraint(equalToConstant: 48),
+            
+            label.topAnchor.constraint(equalTo: imageView.bottomAnchor, constant: 8),
+            label.centerXAnchor.constraint(equalTo: view.centerXAnchor)
+        ])
+        
+        return view
+    }()
+    
     private let nameColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
     private let sizeColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("size"))
     private let modifiedColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("modified"))
@@ -161,6 +192,9 @@ class FileListViewController: NSViewController {
 
         // Register for drag and drop on the view
         view.registerForDraggedTypes([.fileURL])
+        
+        // Add empty state view
+        view.addSubview(emptyStateView)
     }
     
     private func setupConstraints() {
@@ -168,7 +202,10 @@ class FileListViewController: NSViewController {
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: statusLabel.superview!.topAnchor)
+            scrollView.bottomAnchor.constraint(equalTo: statusLabel.superview!.topAnchor),
+            
+            emptyStateView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            emptyStateView.centerYAnchor.constraint(equalTo: view.centerYAnchor)
         ])
     }
     
@@ -185,6 +222,13 @@ class FileListViewController: NSViewController {
     func reloadData() {
         tableView.reloadData()
         updateStatusBar()
+        updateEmptyState()
+    }
+    
+    private func updateEmptyState() {
+        let isEmpty = directoryState.filteredItems.isEmpty
+        emptyStateView.isHidden = !isEmpty
+        scrollView.isHidden = isEmpty
     }
     
     func startRenamingSelected() {

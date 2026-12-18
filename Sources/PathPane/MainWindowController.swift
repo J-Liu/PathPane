@@ -23,6 +23,8 @@ class MainWindowController: NSWindowController {
     // Toolbar views
     private var viewModeSegmentedControl: NSSegmentedControl?
     private var searchField: NSSearchField?
+    private var shareButton: NSButton?
+    private var tagsButton: NSButton?
     
     // Key monitor
     private var keyMonitor: Any?
@@ -112,9 +114,6 @@ class MainWindowController: NSWindowController {
         sidebar.translatesAutoresizingMaskIntoConstraints = false
         sidebar.onItemSelect = { [weak self] url in
             self?.navigateToURL(url)
-        }
-        sidebar.onRecentsSelect = { [weak self] in
-            self?.showRecents()
         }
         sidebar.onTagSelect = { [weak self] tag in
             self?.showTag(tag)
@@ -482,7 +481,9 @@ class MainWindowController: NSWindowController {
         button.isBordered = false
         button.target = self
         button.action = #selector(showShareMenu(_:))
+        button.isEnabled = false // Disabled by default
         
+        self.shareButton = button
         item.view = button
         return item
     }
@@ -503,7 +504,9 @@ class MainWindowController: NSWindowController {
         button.isBordered = false
         button.target = self
         button.action = #selector(showTagsMenu(_:))
+        button.isEnabled = false // Disabled by default
         
+        self.tagsButton = button
         item.view = button
         return item
     }
@@ -1096,6 +1099,11 @@ class MainWindowController: NSWindowController {
         guard let statusBar = statusBarView,
               let count = notification.userInfo?["count"] as? Int else { return }
         statusBar.selectedCount = count
+        
+        // Enable/disable share and tags buttons based on selection
+        let hasSelection = count > 0
+        shareButton?.isEnabled = hasSelection
+        tagsButton?.isEnabled = hasSelection
     }
     
     @objc private func handleColumnViewSelectionChanged(_ notification: Notification) {
@@ -1113,11 +1121,6 @@ class MainWindowController: NSWindowController {
             // For files, show parent directory name
             window?.title = item.url.deletingLastPathComponent().lastPathComponent
         }
-    }
-
-    private func showRecents() {
-        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
-        contentVC?.directoryState.loadRecents()
     }
 
     private func showTag(_ tag: String) {
@@ -1481,14 +1484,14 @@ extension MainWindowController {
     }
     
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        Task { @MainActor in
+        MainActor.assumeIsolated {
             panel.dataSource = self
             panel.delegate = self
         }
     }
     
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        Task { @MainActor in
+        MainActor.assumeIsolated {
             panel.dataSource = nil
             panel.delegate = nil
         }

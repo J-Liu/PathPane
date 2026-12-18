@@ -289,8 +289,12 @@ class ContentViewController: NSViewController {
     }
     
     func applyTag(_ tag: String) {
-        // TODO: Implement tag application
-        print("Apply tag: \(tag)")
+        let selectedItems = getSelectedItems()
+        for item in selectedItems {
+            _ = TagManager.shared.applyTag(tag, to: item.url)
+        }
+        // Reload to show updated tags
+        directoryState.reload()
     }
     
     func getSelectedItems() -> [FileItem] {

@@ -77,7 +77,6 @@ class SidebarView: NSView {
     // MARK: - Properties
 
     var onItemSelect: ((URL) -> Void)?
-    var onRecentsSelect: (() -> Void)?
     var onTagSelect: ((String) -> Void)?
 
     private let tableView = NSTableView()
@@ -191,12 +190,6 @@ class SidebarView: NSView {
         itemURLs.removeAll()
 
         let homeURL = FileManager.default.homeDirectoryForCurrentUser
-
-        // Recents
-        items.append(SidebarItem(type: .item, title: "Recents", symbol: "clock", action: { [weak self] in
-            self?.onRecentsSelect?()
-        }))
-        itemURLs.append(URL(fileURLWithPath: "recents"))
 
         // Favorites Section
         items.append(SidebarItem(type: .header, title: "Favorites"))
@@ -501,6 +494,5 @@ extension SidebarView: NSTableViewDelegate {
 
 extension Notification.Name {
     static let toggleSidebar = Notification.Name("PathPane.toggleSidebar")
-    static let showRecents = Notification.Name("PathPane.showRecents")
     static let showTagFiles = Notification.Name("PathPane.showTagFiles")
 }
