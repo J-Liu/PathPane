@@ -598,7 +598,7 @@ class MainWindowController: NSWindowController {
         button.isBordered = false
         button.target = self
         button.action = #selector(showActionsMenu(_:))
-        button.isEnabled = false // Disabled by default
+        button.isEnabled = true // Always enabled
 
         self.actionsButton = button
         item.view = button
@@ -607,38 +607,131 @@ class MainWindowController: NSWindowController {
 
     @objc private func showActionsMenu(_ sender: NSButton) {
         let menu = NSMenu()
-
-        let openItem = NSMenuItem(title: "Open", action: #selector(openSelected(_:)), keyEquivalent: "")
+        
+        let hasSelection = !getSelectedItems().isEmpty
+        
+        // Open / Open With
+        let openItem = NSMenuItem(title: "Open", action: hasSelection ? #selector(openSelected(_:)) : nil, keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
+        
+        let openWithItem = NSMenuItem(title: "Open With", action: nil, keyEquivalent: "")
+        openWithItem.target = self
+        openWithItem.submenu = createOpenWithMenu()
+        openWithItem.isEnabled = hasSelection
+        menu.addItem(openWithItem)
 
         menu.addItem(NSMenuItem.separator())
 
-        let getInfoItem = NSMenuItem(title: "Get Info", action: #selector(getInfoSelected(_:)), keyEquivalent: "i")
+        // Quick Look
+        let quickLookItem = NSMenuItem(title: "Quick Look", action: hasSelection ? #selector(quickLookSelected(_:)) : nil, keyEquivalent: "y")
+        quickLookItem.target = self
+        menu.addItem(quickLookItem)
+        
+        // Get Info
+        let getInfoItem = NSMenuItem(title: "Get Info", action: hasSelection ? #selector(getInfoSelected(_:)) : nil, keyEquivalent: "i")
         getInfoItem.target = self
         menu.addItem(getInfoItem)
 
-        let renameItem = NSMenuItem(title: "Rename…", action: #selector(renameSelected(_:)), keyEquivalent: "")
+        menu.addItem(NSMenuItem.separator())
+
+        // Rename
+        let renameItem = NSMenuItem(title: "Rename…", action: hasSelection ? #selector(renameSelected(_:)) : nil, keyEquivalent: "")
         renameItem.target = self
         menu.addItem(renameItem)
-
-        let duplicateItem = NSMenuItem(title: "Duplicate", action: #selector(duplicateSelected(_:)), keyEquivalent: "")
+        
+        // Duplicate
+        let duplicateItem = NSMenuItem(title: "Duplicate", action: hasSelection ? #selector(duplicateSelected(_:)) : nil, keyEquivalent: "")
         duplicateItem.target = self
         menu.addItem(duplicateItem)
+        
+        // Make Alias
+        let aliasItem = NSMenuItem(title: "Make Alias", action: hasSelection ? #selector(makeAliasSelected(_:)) : nil, keyEquivalent: "")
+        aliasItem.target = self
+        menu.addItem(aliasItem)
+        
+        // Compress
+        let compressItem = NSMenuItem(title: "Compress", action: hasSelection ? #selector(compressSelected(_:)) : nil, keyEquivalent: "")
+        compressItem.target = self
+        menu.addItem(compressItem)
 
         menu.addItem(NSMenuItem.separator())
 
-        let newItem = NSMenuItem(title: "New Folder", action: #selector(createNewFolder(_:)), keyEquivalent: "")
-        newItem.target = self
-        menu.addItem(newItem)
+        // Copy
+        let copyItem = NSMenuItem(title: "Copy", action: hasSelection ? #selector(copySelectedItems(_:)) : nil, keyEquivalent: "c")
+        copyItem.target = self
+        menu.addItem(copyItem)
+        
+        // Paste
+        let pasteItem = NSMenuItem(title: "Paste", action: #selector(pasteItems(_:)), keyEquivalent: "v")
+        pasteItem.target = self
+        pasteItem.isEnabled = FileClipboard.shared.hasContent()
+        menu.addItem(pasteItem)
 
         menu.addItem(NSMenuItem.separator())
 
-        let trashItem = NSMenuItem(title: "Move to Trash", action: #selector(trashSelected(_:)), keyEquivalent: "")
+        // New Folder
+        let newFolderItem = NSMenuItem(title: "New Folder", action: #selector(createNewFolder(_:)), keyEquivalent: "")
+        newFolderItem.target = self
+        menu.addItem(newFolderItem)
+        
+        // New Folder with Selection
+        let newFolderWithSelectionItem = NSMenuItem(title: "New Folder with Selection", action: hasSelection ? #selector(createNewFolderWithSelection(_:)) : nil, keyEquivalent: "")
+        newFolderWithSelectionItem.target = self
+        menu.addItem(newFolderWithSelectionItem)
+
+        menu.addItem(NSMenuItem.separator())
+
+        // Move to Trash
+        let trashItem = NSMenuItem(title: "Move to Trash", action: hasSelection ? #selector(trashSelected(_:)) : nil, keyEquivalent: "")
         trashItem.target = self
         menu.addItem(trashItem)
 
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
+    }
+    
+    private func createOpenWithMenu() -> NSMenu {
+        let menu = NSMenu()
+        
+        guard let selectedItem = getSelectedItems().first,
+              !selectedItem.isDirectory else {
+            let defaultItem = NSMenuItem(title: "Default Application", action: nil, keyEquivalent: "")
+            menu.addItem(defaultItem)
+            return menu
+        }
+        
+        // Get applications that can open this file
+        let url = selectedItem.url
+        let appURLs = NSWorkspace.shared.urlsForApplications(toOpen: url)
+        
+        for appURL in appURLs {
+            let appName = appURL.deletingLastPathComponent().lastPathComponent
+            let item = NSMenuItem(title: appName, action: #selector(openWithApp(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = appURL
+            menu.addItem(item)
+        }
+        
+        if appURLs.isEmpty {
+            let defaultItem = NSMenuItem(title: "Default Application", action: #selector(openSelected(_:)), keyEquivalent: "")
+            defaultItem.target = self
+            menu.addItem(defaultItem)
+        }
+        
+        return menu
+    }
+    
+    @objc private func openWithApp(_ sender: NSMenuItem) {
+        guard let appURL = sender.representedObject as? URL,
+              let selectedItem = getSelectedItems().first else { return }
+        NSWorkspace.shared.open([selectedItem.url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
+    }
+    
+    // MARK: - Helper Methods
+    
+    private func getSelectedItems() -> [FileItem] {
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        return contentVC?.getSelectedItems() ?? []
     }
 
     private func createSearchToolbarItem() -> NSToolbarItem {
@@ -1083,6 +1176,119 @@ class MainWindowController: NSWindowController {
     @objc func trashSelected(_ sender: Any?) {
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.trashSelected()
+    }
+
+    @objc func quickLookSelected(_ sender: Any?) {
+        let items = getSelectedItems()
+        guard !items.isEmpty else { return }
+        
+        // Use QLPreviewPanel
+        if QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible {
+            QLPreviewPanel.shared().orderOut(nil)
+        } else {
+            QLPreviewPanel.shared().makeKeyAndOrderFront(nil)
+        }
+    }
+
+    @objc func makeAliasSelected(_ sender: Any?) {
+        let items = getSelectedItems()
+        for item in items {
+            let aliasURL = item.url.deletingLastPathComponent()
+                .appendingPathComponent(item.name + " alias")
+            do {
+                try FileManager.default.createSymbolicLink(at: aliasURL, withDestinationURL: item.url)
+            } catch {
+                print("Error creating alias: \(error)")
+            }
+        }
+        reloadCurrentView()
+    }
+
+    @objc func compressSelected(_ sender: Any?) {
+        let items = getSelectedItems()
+        guard !items.isEmpty else { return }
+        
+        let directoryURL = items.first!.url.deletingLastPathComponent()
+        let archiveName: String
+        
+        if items.count == 1 {
+            archiveName = items[0].name
+        } else {
+            archiveName = "Archive"
+        }
+        
+        var archiveURL = directoryURL.appendingPathComponent(archiveName + ".zip")
+        
+        // Ensure unique name
+        var counter = 1
+        while FileManager.default.fileExists(atPath: archiveURL.path) {
+            archiveURL = directoryURL.appendingPathComponent("\(archiveName) \(counter).zip")
+            counter += 1
+        }
+        
+        let fileURLs = items.map { $0.url }
+        
+        Task {
+            do {
+                try await compressFiles(fileURLs, to: archiveURL)
+                await MainActor.run {
+                    reloadCurrentView()
+                }
+            } catch {
+                print("Error compressing files: \(error)")
+            }
+        }
+    }
+
+    @objc func createNewFolderWithSelection(_ sender: Any?) {
+        let items = getSelectedItems()
+        guard !items.isEmpty else { return }
+        
+        let directoryURL = items.first!.url.deletingLastPathComponent()
+        
+        // Create new folder
+        var folderName = "New Folder"
+        var folderURL = directoryURL.appendingPathComponent(folderName)
+        var counter = 1
+        
+        while FileManager.default.fileExists(atPath: folderURL.path) {
+            folderName = "New Folder \(counter)"
+            folderURL = directoryURL.appendingPathComponent(folderName)
+            counter += 1
+        }
+        
+        do {
+            try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
+            
+            // Move selected items to new folder
+            for item in items {
+                let destURL = folderURL.appendingPathComponent(item.name)
+                try FileManager.default.moveItem(at: item.url, to: destURL)
+            }
+            
+            reloadCurrentView()
+        } catch {
+            print("Error creating folder with selection: \(error)")
+        }
+    }
+
+    private func compressFiles(_ urls: [URL], to archiveURL: URL) async throws {
+        // Use ditto command for compression
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        
+        var arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent"]
+        arguments.append(contentsOf: urls.map { $0.path })
+        arguments.append(archiveURL.path)
+        
+        process.arguments = arguments
+        
+        try process.run()
+        process.waitUntilExit()
+        
+        if process.terminationStatus != 0 {
+            throw NSError(domain: "CompressError", code: Int(process.terminationStatus), userInfo: nil)
+        }
     }
 
     @objc func shareSelectedItems(_ sender: Any?) {

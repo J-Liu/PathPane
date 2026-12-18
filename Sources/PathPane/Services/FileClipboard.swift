@@ -102,6 +102,12 @@ final class FileClipboard {
     func contains(_ url: URL) -> Bool {
         return urls.contains { $0.path == url.path }
     }
+    
+    /// Check if clipboard has any content
+    /// - Returns: Whether clipboard has content
+    func hasContent() -> Bool {
+        return !urls.isEmpty
+    }
 }
 
 // MARK: - File Transfer Operations
