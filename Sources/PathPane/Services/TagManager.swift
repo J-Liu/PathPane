@@ -27,6 +27,19 @@ class TagManager {
         ("Gray", .systemGray, 7)
     ]
 
+    // Cache for tag values (path -> tagName)
+    private var tagCache: [String: String?] = [:]
+
+    /// Clear cache for a specific file (call after setting tag)
+    func invalidateCache(for url: URL) {
+        tagCache.removeValue(forKey: url.path)
+    }
+
+    /// Clear all cache
+    func clearCache() {
+        tagCache.removeAll()
+    }
+
     // MARK: - Label Encoding
 
     /// Convert Finder label index to the byte value stored in FinderInfo byte 9
@@ -111,7 +124,17 @@ class TagManager {
         finderInfo[9] = encodedValue
 
         // Write back
-        return writeFinderInfo(finderInfo, to: url)
+        let success = writeFinderInfo(finderInfo, to: url)
+        if success {
+            // Update cache immediately
+            if labelIndex > 0 {
+                let tagName = Self.labelColors.first(where: { $0.labelIndex == labelIndex })?.name
+                tagCache[url.path] = tagName
+            } else {
+                tagCache[url.path] = nil
+            }
+        }
+        return success
     }
 
     /// Remove tag from a file
@@ -119,28 +142,35 @@ class TagManager {
         return applyLabel(0, to: url)
     }
 
-    /// Get the tag name for a file
+    /// Get the tag name for a file (with caching)
     func getTag(for url: URL) -> String? {
+        let path = url.path
+
+        // Check cache first
+        if let cached = tagCache[path] {
+            return cached
+        }
+
+        // Not in cache, read from xattr
         guard let finderInfo = readFinderInfo(for: url) else {
-            PPLog("getTag: readFinderInfo returned nil for \(url.path)")
+            tagCache[path] = nil
             return nil
         }
 
         guard finderInfo.count > 9 else {
-            PPLog("getTag: finderInfo.count = \(finderInfo.count), expected > 9")
+            tagCache[path] = nil
             return nil
         }
 
         let byteValue = finderInfo[9]
-        PPLog("getTag: byte 9 = \(byteValue) for \(url.lastPathComponent)")
-
         guard byteValue > 0,
               let labelIndex = byteToLabelIndex(byteValue) else {
+            tagCache[path] = nil
             return nil
         }
 
         let tagName = Self.labelColors.first(where: { $0.labelIndex == labelIndex })?.name
-        PPLog("getTag: resolved to tag '\(tagName ?? "nil")'")
+        tagCache[path] = tagName
         return tagName
     }
 
