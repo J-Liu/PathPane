@@ -14,7 +14,7 @@ class ContentViewController: NSViewController {
 
     var fileListViewController: FileListViewController?
     var iconGridViewController: IconGridViewController?
-    var thumbnailGridViewController: ThumbnailGridViewController?
+    var galleryViewController: GalleryViewController?
     var columnViewController: ColumnViewController?
     
     var currentViewMode: ViewMode { _currentViewMode }
@@ -162,15 +162,18 @@ class ContentViewController: NSViewController {
             columnVC.view.frame = containerView.bounds
             columnVC.view.autoresizingMask = [.width, .height]
             self.columnViewController = columnVC
+            // Ensure data is loaded if already available
+            if !directoryState.filteredItems.isEmpty {
+                columnVC.reloadData()
+            }
 
         case .gallery:
-            let thumbnailVC = ThumbnailGridViewController(directoryState: directoryState)
-            thumbnailVC.iconSize = iconSize
-            addChild(thumbnailVC)
-            containerView.addSubview(thumbnailVC.view)
-            thumbnailVC.view.frame = containerView.bounds
-            thumbnailVC.view.autoresizingMask = [.width, .height]
-            self.thumbnailGridViewController = thumbnailVC
+            let galleryVC = GalleryViewController(directoryState: directoryState)
+            addChild(galleryVC)
+            containerView.addSubview(galleryVC.view)
+            galleryVC.view.frame = containerView.bounds
+            galleryVC.view.autoresizingMask = [.width, .height]
+            self.galleryViewController = galleryVC
         }
     }
     
@@ -203,9 +206,7 @@ class ContentViewController: NSViewController {
     func setIconSize(_ size: Double) {
         iconSize = size
         iconGridViewController?.iconSize = size
-        thumbnailGridViewController?.iconSize = size
         iconGridViewController?.reloadData()
-        thumbnailGridViewController?.reloadData()
     }
     
     func openSelected() {
@@ -227,7 +228,7 @@ class ContentViewController: NSViewController {
         // Start inline rename
         fileListViewController?.startRenamingSelected()
         iconGridViewController?.startRenamingSelected()
-        thumbnailGridViewController?.startRenamingSelected()
+        galleryViewController?.startRenamingSelected()
     }
     
     func duplicateSelected() {
@@ -302,8 +303,11 @@ class ContentViewController: NSViewController {
         if let iconVC = iconGridViewController, let selected = iconVC.selectedItems, !selected.isEmpty {
             return selected
         }
-        if let thumbnailVC = thumbnailGridViewController, let selected = thumbnailVC.selectedItems, !selected.isEmpty {
-            return selected
+        if let galleryVC = galleryViewController {
+            let selected = galleryVC.selectedItems
+            if !selected.isEmpty {
+                return selected
+            }
         }
         if let columnVC = columnViewController {
             let selected = columnVC.selectedItems
@@ -323,7 +327,7 @@ class ContentViewController: NSViewController {
         case .columns:
             columnViewController?.clearSelection()
         case .gallery:
-            thumbnailGridViewController?.clearSelection()
+            galleryViewController?.clearSelection()
         }
     }
 
@@ -374,7 +378,7 @@ class ContentViewController: NSViewController {
         case .columns:
             columnViewController?.reloadData()
         case .gallery:
-            thumbnailGridViewController?.reloadData()
+            galleryViewController?.reloadData()
         }
     }
 }

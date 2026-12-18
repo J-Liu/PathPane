@@ -266,23 +266,28 @@ class MainWindowController: NSWindowController {
     
     private func updatePreviewVisibility() {
         guard let constraint = previewWidthConstraint else { return }
-        constraint.constant = isRightSidebarVisible ? 300 : 0
         
-        // Hide the divider when preview panel is not visible
-        if let splitView = contentSplitView {
-            // When right sidebar is hidden, set divider thickness to 0 to hide the divider line
-            if isRightSidebarVisible {
-                splitView.dividerStyle = .thin
-            } else {
-                // Hide the preview panel completely by removing it from the split view's arrangement
-                if let previewPanel = previewPanelView, previewPanel.superview != nil {
-                    previewPanel.isHidden = true
+        if isRightSidebarVisible {
+            constraint.constant = 300
+            previewPanelView?.isHidden = false
+            contentSplitView?.dividerStyle = .thin
+        } else {
+            constraint.constant = 0
+            previewPanelView?.isHidden = true
+            // Remove from split view arrangement
+            if let previewPanel = previewPanelView, let splitView = contentSplitView {
+                if splitView.arrangedSubviews.contains(previewPanel) {
+                    previewPanel.removeFromSuperview()
                 }
             }
         }
-        
-        // Ensure preview panel visibility matches state
-        previewPanelView?.isHidden = !isRightSidebarVisible
+    }
+    
+    private func ensurePreviewPanelInSplitView() {
+        guard let splitView = contentSplitView,
+              let previewPanel = previewPanelView,
+              !splitView.arrangedSubviews.contains(previewPanel) else { return }
+        splitView.addArrangedSubview(previewPanel)
     }
 
     // MARK: - Window Management
@@ -813,6 +818,14 @@ class MainWindowController: NSWindowController {
         contentVC?.switchToViewMode(mode)
         statusBarView?.showIconSizeSlider = (mode == .icon || mode == .gallery)
         viewModeSegmentedControl?.selectedSegment = sender.selectedSegment
+        
+        // Hide right preview panel in Gallery and Columns modes (they have their own preview)
+        if mode == .gallery || mode == .columns {
+            isRightSidebarVisible = false
+        } else if isRightSidebarVisible {
+            // Re-add preview panel to split view if needed
+            ensurePreviewPanelInSplitView()
+        }
     }
 
     @objc func goToFolder(_ sender: Any?) {

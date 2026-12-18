@@ -36,7 +36,8 @@ class FileListViewController: NSViewController {
     private lazy var tableView: NSTableView = {
         let tableView = NSTableView()
         tableView.style = .plain
-        tableView.rowSizeStyle = .default
+        tableView.rowSizeStyle = .custom
+        tableView.rowHeight = 24
         tableView.usesAlternatingRowBackgroundColors = true
         tableView.selectionHighlightStyle = .regular
         tableView.allowsMultipleSelection = true
@@ -955,6 +956,7 @@ extension FileListViewController: NSTableViewDelegate {
             textField.isBordered = false
             textField.backgroundColor = .clear
             textField.lineBreakMode = .byTruncatingTail
+            textField.refusesFirstResponder = true
             textField.translatesAutoresizingMaskIntoConstraints = false
             cell?.addSubview(textField)
             cell?.textField = textField

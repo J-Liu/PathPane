@@ -50,6 +50,16 @@ if [ -f "${ICON_DIR}/${APP_NAME}.icns" ]; then
     cp "${ICON_DIR}/${APP_NAME}.icns" "${APP_BUNDLE}/Contents/Resources/${APP_NAME}.icns"
 fi
 
+# Copy Sparkle.framework
+SPARKLE_FRAMEWORK="${ROOT_DIR}/.build/release/Sparkle.framework"
+if [ -d "$SPARKLE_FRAMEWORK" ]; then
+    echo "==> Copying Sparkle.framework..."
+    cp -a "$SPARKLE_FRAMEWORK" "${APP_BUNDLE}/Contents/Frameworks/"
+fi
+
+# Add rpath for frameworks
+install_name_tool -add_rpath "@executable_path/../Frameworks" "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}" 2>/dev/null || true
+
 # 3. Sign with local certificate (stable identity for TCC)
 echo "==> Signing..."
 if security find-identity -v -p codesigning | grep -q "Local Development Signing"; then

@@ -53,6 +53,14 @@ struct MenuBuilder {
         
         appMenu.addItem(
             NSMenuItem(
+                title: "Check for Updates...",
+                action: #selector(UpdateManager.checkForUpdates),
+                keyEquivalent: ""
+            )
+        )
+        
+        appMenu.addItem(
+            NSMenuItem(
                 title: "Settings...",
                 action: #selector(AppDelegate.showSettings),
                 keyEquivalent: ","
@@ -271,6 +279,15 @@ struct MenuBuilder {
         )
         toggleSidebarItem.keyEquivalentModifierMask = [.command, .control]
         viewMenu.addItem(toggleSidebarItem)
+        
+        // Toggle Preview Panel
+        let togglePreviewItem = NSMenuItem(
+            title: "Toggle Preview Panel",
+            action: #selector(MainWindowController.toggleRightSidebar),
+            keyEquivalent: "p"
+        )
+        togglePreviewItem.keyEquivalentModifierMask = [.command, .shift]
+        viewMenu.addItem(togglePreviewItem)
 
         viewMenu.addItem(NSMenuItem.separator())
 

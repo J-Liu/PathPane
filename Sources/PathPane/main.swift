@@ -28,9 +28,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindowController: SettingsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Start update manager
+        UpdateManager.shared.startUpdater()
+        
         setupMainMenu()
+        
         setupKeyHandlers()
+        
         createMainWindow()
+        
+        // Check for updates on launch
+        UpdateManager.shared.checkForUpdatesOnLaunch()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

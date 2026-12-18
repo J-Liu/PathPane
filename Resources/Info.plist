@@ -32,5 +32,9 @@
 	<string>Copyright © 2026 Jia Liu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>SUFeedURL</key>
+	<string>https://J-Liu.github.io/PathPane/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>TCAq3G3gWsl/HP3GAs1vIddx2juj8qOmqhx6WV31bY4=</string>
 </dict>
 </plist>
