@@ -283,7 +283,17 @@ class GalleryViewController: NSViewController {
     func clearSelection() {
         thumbnailCollectionView.deselectAll(nil)
     }
-    
+
+    func selectItemAtIndex(_ index: Int) {
+        guard index >= 0 && index < directoryState.filteredItems.count else { return }
+        let indexPath = Set([IndexPath(item: index, section: 0)])
+        thumbnailCollectionView.selectItems(at: indexPath, scrollPosition: .centeredHorizontally)
+        // Also update the main preview
+        currentIndex = index
+        let item = directoryState.filteredItems[index]
+        updatePreview(for: item)
+    }
+
     func startRenamingSelected() {
         // Start renaming the current selected item in thumbnail strip
         let indexPath = IndexPath(item: currentIndex, section: 0)

@@ -335,6 +335,36 @@ class ContentViewController: NSViewController {
         }
     }
 
+    /// Get all items in the current directory
+    func getAllItems() -> [FileItem] {
+        return directoryState.filteredItems
+    }
+
+    /// Get the index of the first selected item in the directory
+    func getSelectedIndex() -> Int? {
+        let items = directoryState.filteredItems
+        let selected = getSelectedItems()
+        guard let firstSelected = selected.first else { return nil }
+        return items.firstIndex { $0.url == firstSelected.url }
+    }
+
+    /// Select item at specific index and scroll to make it visible
+    func selectItemAtIndex(_ index: Int) {
+        let items = directoryState.filteredItems
+        guard index >= 0 && index < items.count else { return }
+
+        switch currentViewMode {
+        case .list:
+            fileListViewController?.selectItemAtIndex(index)
+        case .icon:
+            iconGridViewController?.selectItemAtIndex(index)
+        case .columns:
+            columnViewController?.selectItemAtIndex(index)
+        case .gallery:
+            galleryViewController?.selectItemAtIndex(index)
+        }
+    }
+
     // MARK: - Notification Handlers
 
     @objc private func directoryURLDidChange() {

@@ -25,6 +25,7 @@ class MainWindowController: NSWindowController {
     private var searchField: NSSearchField?
     private var shareButton: NSButton?
     private var tagsButton: NSButton?
+    private var actionsButton: NSButton?
     
     // Key monitor
     private var keyMonitor: Any?
@@ -538,7 +539,9 @@ class MainWindowController: NSWindowController {
         button.isBordered = false
         button.target = self
         button.action = #selector(showActionsMenu(_:))
+        button.isEnabled = false // Disabled by default
         
+        self.actionsButton = button
         item.view = button
         return item
     }
@@ -1100,10 +1103,11 @@ class MainWindowController: NSWindowController {
               let count = notification.userInfo?["count"] as? Int else { return }
         statusBar.selectedCount = count
         
-        // Enable/disable share and tags buttons based on selection
+        // Enable/disable toolbar buttons based on selection
         let hasSelection = count > 0
         shareButton?.isEnabled = hasSelection
         tagsButton?.isEnabled = hasSelection
+        actionsButton?.isEnabled = hasSelection
     }
     
     @objc private func handleColumnViewSelectionChanged(_ notification: Notification) {
@@ -1527,28 +1531,45 @@ extension MainWindowController: QLPreviewPanelDataSource {
 // MARK: - QLPreviewPanelDelegate
 
 extension MainWindowController: QLPreviewPanelDelegate {
-    
+
     nonisolated func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
         // Extract event values before entering MainActor context
         let isKeyDown = event.type == .keyDown
         let keyCode = event.keyCode
-        
+
         return MainActor.assumeIsolated {
             guard isKeyDown else { return false }
-            
+
             if keyCode == 49 || keyCode == 53 { // Space or Escape
                 panel.close()
                 return true
             }
-            if keyCode == 123 || keyCode == 124 { // Left or Right arrow
-                let currentIndex = panel.currentPreviewItemIndex
+            // Handle arrow keys - select next/previous item
+            if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 { // Left, Right, Down, Up
                 guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
                     return false
                 }
-                let count = contentVC.getSelectedItems().count
-                let newIndex = keyCode == 123 ? max(0, currentIndex - 1) : min(count - 1, currentIndex + 1)
-                if newIndex != currentIndex {
-                    panel.currentPreviewItemIndex = newIndex
+                let items = contentVC.getAllItems()
+                guard !items.isEmpty else { return false }
+
+                // Get current selected index
+                let currentIndex = contentVC.getSelectedIndex() ?? -1
+                var newIndex: Int
+
+                switch keyCode {
+                case 123, 126: // Left or Up - previous item
+                    newIndex = max(0, currentIndex - 1)
+                case 124, 125: // Right or Down - next item
+                    newIndex = min(items.count - 1, currentIndex + 1)
+                default:
+                    newIndex = currentIndex
+                }
+
+                if newIndex != currentIndex && newIndex >= 0 {
+                    // Select the new item
+                    contentVC.selectItemAtIndex(newIndex)
+                    // Refresh the preview panel to show the new selection
+                    panel.refreshCurrentPreviewItem()
                 }
                 return true
             }

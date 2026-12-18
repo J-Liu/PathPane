@@ -124,6 +124,7 @@ class SidebarView: NSView {
         tableView.allowsMultipleSelection = false
         tableView.rowHeight = itemRowHeight
         tableView.refusesFirstResponder = false
+        tableView.floatsGroupRows = false // Don't pin group headers
 
         // Add column with proper width
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("item"))

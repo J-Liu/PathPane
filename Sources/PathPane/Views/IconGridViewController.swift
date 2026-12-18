@@ -179,7 +179,13 @@ class IconGridViewController: NSViewController {
     func clearSelection() {
         collectionView.deselectAll(nil)
     }
-    
+
+    func selectItemAtIndex(_ index: Int) {
+        guard index >= 0 && index < directoryState.filteredItems.count else { return }
+        let indexPath = Set([IndexPath(item: index, section: 0)])
+        collectionView.selectItems(at: indexPath, scrollPosition: .centeredVertically)
+    }
+
     func startRenamingFile(at url: URL) {
         // Find the index for this URL
         for (index, item) in directoryState.filteredItems.enumerated() {

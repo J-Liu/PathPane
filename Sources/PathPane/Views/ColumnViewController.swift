@@ -471,7 +471,17 @@ class ColumnViewController: NSViewController {
     func clearSelection() {
         selectedItem = nil
     }
-    
+
+    func selectItemAtIndex(_ index: Int) {
+        guard index >= 0 && index < rootItems.count else { return }
+        // In column view, select the item in the first column
+        browser.selectRowIndexes(IndexSet(integer: index), inColumn: 0)
+        browser.scrollRowToVisible(index, inColumn: 0)
+        if index < rootItems.count {
+            selectedItem = rootItems[index]
+        }
+    }
+
     func startRenamingSelected() {
         guard let item = selectedItem else { return }
         let url = item.url

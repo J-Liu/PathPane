@@ -242,7 +242,13 @@ class FileListViewController: NSViewController {
     func clearSelection() {
         tableView.deselectAll(nil)
     }
-    
+
+    func selectItemAtIndex(_ index: Int) {
+        guard index >= 0 && index < directoryState.filteredItems.count else { return }
+        tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        tableView.scrollRowToVisible(index)
+    }
+
     func startRenamingFile(at url: URL) {
         // Find the index for this URL
         for (index, item) in directoryState.filteredItems.enumerated() {
@@ -1011,13 +1017,27 @@ extension FileListViewController: NSTableViewDelegate {
             cell?.addSubview(imageView)
             cell?.imageView = imageView
             
+            // Tag indicator (color dot)
+            let tagIndicator = NSView()
+            tagIndicator.wantsLayer = true
+            tagIndicator.layer?.cornerRadius = 4
+            tagIndicator.translatesAutoresizingMaskIntoConstraints = false
+            tagIndicator.isHidden = true
+            cell?.addSubview(tagIndicator)
+            objc_setAssociatedObject(cell!, "tagIndicator", tagIndicator, .OBJC_ASSOCIATION_RETAIN)
+            
             NSLayoutConstraint.activate([
                 imageView.leadingAnchor.constraint(equalTo: cell!.leadingAnchor, constant: 4),
                 imageView.centerYAnchor.constraint(equalTo: cell!.centerYAnchor),
                 imageView.widthAnchor.constraint(equalToConstant: 16),
                 imageView.heightAnchor.constraint(equalToConstant: 16),
                 
-                textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 4),
+                tagIndicator.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 2),
+                tagIndicator.centerYAnchor.constraint(equalTo: cell!.centerYAnchor),
+                tagIndicator.widthAnchor.constraint(equalToConstant: 8),
+                tagIndicator.heightAnchor.constraint(equalToConstant: 8),
+                
+                textField.leadingAnchor.constraint(equalTo: tagIndicator.trailingAnchor, constant: 4),
                 textField.trailingAnchor.constraint(equalTo: cell!.trailingAnchor, constant: -4),
                 textField.centerYAnchor.constraint(equalTo: cell!.centerYAnchor)
             ])
@@ -1026,6 +1046,16 @@ extension FileListViewController: NSTableViewDelegate {
         cell?.textField?.stringValue = FileNameFormatter.format(item.name)
         cell?.imageView?.image = NSWorkspace.shared.icon(forFile: item.url.path)
         cell?.imageView?.image?.size = NSSize(width: 16, height: 16)
+        
+        // Update tag indicator
+        let tagIndicator = objc_getAssociatedObject(cell!, "tagIndicator") as? NSView
+        if let tagName = TagManager.shared.getTag(for: item.url),
+           let color = TagManager.labelColors.first(where: { $0.name == tagName })?.color {
+            tagIndicator?.isHidden = false
+            tagIndicator?.layer?.backgroundColor = color.cgColor
+        } else {
+            tagIndicator?.isHidden = true
+        }
         
         // Apply cut appearance
         let opacity = FileClipboard.shared.opacity(for: item.url.path)
