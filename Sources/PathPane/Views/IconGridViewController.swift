@@ -1262,6 +1262,24 @@ extension IconGridViewController: DropTargetViewDelegate {
     }
 
     func dropTargetView(_ view: DropTargetView, draggingUpdated sender: NSDraggingInfo) -> NSDragOperation {
+        // Check which item is under the mouse
+        let location = sender.draggingLocation
+        let localLocation = collectionView.convert(location, from: nil)
+        let indexPath = collectionView.indexPathForItem(at: localLocation)
+        
+        // Clear previous highlights
+        clearDropHighlight()
+        
+        // If hovering over a directory, highlight it
+        if let indexPath = indexPath, indexPath.item < directoryState.filteredItems.count {
+            let item = directoryState.filteredItems[indexPath.item]
+            if item.isDirectory {
+                if let iconItem = collectionView.item(at: indexPath) as? IconGridItem {
+                    iconItem.isDropTarget = true
+                }
+            }
+        }
+        
         return FileDragOperations.dragOperation(for: sender)
     }
     
@@ -1278,7 +1296,20 @@ extension IconGridViewController: DropTargetViewDelegate {
 
         let isCopy = NSEvent.modifierFlags.contains(.option)
 
-        let destinationDir = directoryState.currentURL
+        // Check if dropping on a directory item
+        let location = sender.draggingLocation
+        let localLocation = collectionView.convert(location, from: nil)
+        let indexPath = collectionView.indexPathForItem(at: localLocation)
+        
+        var destinationDir = directoryState.currentURL
+        
+        // If hovering over a directory, use that as destination
+        if let indexPath = indexPath, indexPath.item < directoryState.filteredItems.count {
+            let item = directoryState.filteredItems[indexPath.item]
+            if item.isDirectory {
+                destinationDir = item.url
+            }
+        }
 
         for sourceURL in urls {
             var destinationURL = destinationDir.appendingPathComponent(sourceURL.lastPathComponent)

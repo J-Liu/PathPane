@@ -984,66 +984,33 @@ class MainWindowController: NSWindowController {
     // MARK: - Clipboard Actions
 
     @objc func copySelectedItems(_ sender: Any?) {
-        guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController,
-              let selectedItems = contentVC.fileListViewController?.selectedItems else { return }
-
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        let urls = selectedItems.map { $0.url }
-        pasteboard.writeObjects(urls as [NSURL])
+        let items = getSelectedItems()
+        guard !items.isEmpty else { return }
+        
+        let urls = items.map { $0.url }
+        FileClipboard.shared.write(urls, cut: false)
     }
 
     @objc func cutSelectedItems(_ sender: Any?) {
-        guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController,
-              let selectedItems = contentVC.fileListViewController?.selectedItems else { return }
-
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        let urls = selectedItems.map { $0.url }
-        pasteboard.writeObjects(urls as [NSURL])
-
-        // Mark as cut operation using custom type
-        let cutType = NSPasteboard.PasteboardType("com.qoder.pathpane.cut")
-        pasteboard.setData(Data(), forType: cutType)
+        let items = getSelectedItems()
+        guard !items.isEmpty else { return }
+        
+        let urls = items.map { $0.url }
+        FileClipboard.shared.write(urls, cut: true)
     }
 
     @objc func pasteItems(_ sender: Any?) {
         guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else { return }
-
-        let pasteboard = NSPasteboard.general
-        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else { return }
-
+        
+        let clipboard = FileClipboard.shared
+        guard clipboard.hasContent() else { return }
+        
         let destinationURL = contentVC.directoryState.currentURL
-        let cutType = NSPasteboard.PasteboardType("com.qoder.pathpane.cut")
-        let isCut = pasteboard.data(forType: cutType) != nil
-
-        for sourceURL in urls {
-            let destURL = destinationURL.appendingPathComponent(sourceURL.lastPathComponent)
-
-            do {
-                if isCut {
-                    try FileManager.default.moveItem(at: sourceURL, to: destURL)
-                } else {
-                    try FileManager.default.copyItem(at: sourceURL, to: destURL)
-                }
-            } catch {
-                let alert = NSAlert()
-                alert.messageText = "Error"
-                alert.informativeText = "Failed to \(isCut ? "move" : "copy") \(sourceURL.lastPathComponent): \(error.localizedDescription)"
-                alert.alertStyle = .warning
-                alert.addButton(withTitle: "OK")
-                if let window = window {
-                    alert.beginSheetModal(for: window)
-                }
-            }
+        
+        _ = clipboard.transfer(clipboard.urls, to: destinationURL, move: clipboard.isCut) { _ in
+            clipboard.finish(true, changeCount: clipboard.pasteboard.changeCount)
+            contentVC.directoryState.reload()
         }
-
-        // Clear pasteboard after cut operation
-        if isCut {
-            pasteboard.clearContents()
-        }
-
-        contentVC.directoryState.reload()
     }
 
     private func navigateToURL(_ url: URL) {
@@ -1212,7 +1179,9 @@ class MainWindowController: NSWindowController {
         let archiveName: String
         
         if items.count == 1 {
-            archiveName = items[0].name
+            // Remove extension for single file
+            let name = items[0].name
+            archiveName = name.contains(".") ? String(name.dropLast(items[0].fileExtension.count + 1)) : name
         } else {
             archiveName = "Archive"
         }
@@ -1230,7 +1199,7 @@ class MainWindowController: NSWindowController {
         
         Task {
             do {
-                try await compressFiles(fileURLs, to: archiveURL)
+                try await compressFiles(fileURLs, to: archiveURL, in: directoryURL)
                 await MainActor.run {
                     reloadCurrentView()
                 }
@@ -1272,14 +1241,16 @@ class MainWindowController: NSWindowController {
         }
     }
 
-    private func compressFiles(_ urls: [URL], to archiveURL: URL) async throws {
-        // Use ditto command for compression
+    private func compressFiles(_ urls: [URL], to archiveURL: URL, in directoryURL: URL) async throws {
+        // Use zip command for compression - execute in destination directory
+        // This avoids including parent directories in the archive
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        process.currentDirectoryURL = directoryURL
         
-        var arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent"]
-        arguments.append(contentsOf: urls.map { $0.path })
-        arguments.append(archiveURL.path)
+        var arguments = ["-r", archiveURL.lastPathComponent]
+        // Use relative paths (just the file/directory names)
+        arguments.append(contentsOf: urls.map { $0.lastPathComponent })
         
         process.arguments = arguments
         
@@ -1378,7 +1349,7 @@ class MainWindowController: NSWindowController {
         let hasSelection = count > 0
         shareButton?.isEnabled = hasSelection
         tagsButton?.isEnabled = hasSelection
-        actionsButton?.isEnabled = hasSelection
+        // Actions button is always enabled - user requested
     }
 
     @objc private func handleColumnViewSelectionChanged(_ notification: Notification) {

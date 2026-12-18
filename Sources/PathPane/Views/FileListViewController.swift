@@ -1245,6 +1245,24 @@ extension FileListViewController: DropTargetViewDelegate {
     }
 
     func dropTargetView(_ view: DropTargetView, draggingUpdated sender: NSDraggingInfo) -> NSDragOperation {
+        // Check which row is under the mouse
+        let location = sender.draggingLocation
+        let localLocation = tableView.convert(location, from: nil)
+        let row = tableView.row(at: localLocation)
+        
+        // Clear previous highlight
+        tableView.enumerateAvailableRowViews { rowView, _ in
+            rowView.isEmphasized = false
+        }
+        
+        // If hovering over a directory, highlight it
+        if row >= 0 && row < directoryState.filteredItems.count {
+            let item = directoryState.filteredItems[row]
+            if item.isDirectory {
+                tableView.rowView(atRow: row, makeIfNecessary: false)?.isEmphasized = true
+            }
+        }
+        
         return FileDragOperations.dragOperation(for: sender)
     }
 
@@ -1256,7 +1274,20 @@ extension FileListViewController: DropTargetViewDelegate {
 
         let isCopy = NSEvent.modifierFlags.contains(.option)
 
-        let destinationDir = directoryState.currentURL
+        // Check if dropping on a directory row
+        let location = sender.draggingLocation
+        let localLocation = tableView.convert(location, from: nil)
+        let row = tableView.row(at: localLocation)
+        
+        var destinationDir = directoryState.currentURL
+        
+        // If hovering over a directory, use that as destination
+        if row >= 0 && row < directoryState.filteredItems.count {
+            let item = directoryState.filteredItems[row]
+            if item.isDirectory {
+                destinationDir = item.url
+            }
+        }
 
         for sourceURL in urls {
             var destinationURL = destinationDir.appendingPathComponent(sourceURL.lastPathComponent)
@@ -1277,6 +1308,11 @@ extension FileListViewController: DropTargetViewDelegate {
             }
         }
 
+        // Clear highlight
+        tableView.enumerateAvailableRowViews { rowView, _ in
+            rowView.isEmphasized = false
+        }
+        
         directoryState.reload()
         tableView.reloadData()
         return true

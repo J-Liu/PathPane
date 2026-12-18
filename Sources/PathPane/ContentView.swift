@@ -234,10 +234,24 @@ class ContentViewController: NSViewController {
     func duplicateSelected() {
         let selectedItems = getSelectedItems()
         for item in selectedItems {
-            let destURL = item.url.deletingLastPathComponent()
-                .appendingPathComponent(item.name + " copy")
+            // Add " copy" before the extension
+            let name = item.name
+            let nameWithoutExt = name.contains(".") ? String(name.dropLast(item.fileExtension.count + 1)) : name
+            let ext = item.fileExtension.isEmpty ? "" : "." + item.fileExtension
+            let newName = "\(nameWithoutExt) copy\(ext)"
+            let destURL = item.url.deletingLastPathComponent().appendingPathComponent(newName)
+            
+            // Ensure unique name
+            var finalURL = destURL
+            var counter = 1
+            while FileManager.default.fileExists(atPath: finalURL.path) {
+                let newNameWithCounter = "\(nameWithoutExt) copy \(counter)\(ext)"
+                finalURL = item.url.deletingLastPathComponent().appendingPathComponent(newNameWithCounter)
+                counter += 1
+            }
+            
             do {
-                try FileManager.default.copyItem(at: item.url, to: destURL)
+                try FileManager.default.copyItem(at: item.url, to: finalURL)
             } catch {
                 print("Error duplicating: \(error)")
             }

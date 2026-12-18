@@ -2,6 +2,7 @@
 // Copyright © 2026 Jia Liu
 
 import AppKit
+import UniformTypeIdentifiers
 
 // MARK: - Sidebar Tags
 
@@ -125,6 +126,9 @@ class SidebarView: NSView {
         tableView.rowHeight = itemRowHeight
         tableView.refusesFirstResponder = false
         tableView.floatsGroupRows = false // Don't pin group headers
+        
+        // Register for dragged types
+        tableView.registerForDraggedTypes([.fileURL])
 
         // Add column with proper width
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("item"))
@@ -488,6 +492,116 @@ extension SidebarView: NSTableViewDelegate {
             return headerRowHeight
         }
         return tableView.rowHeight
+    }
+}
+
+// MARK: - Drag and Drop
+
+extension SidebarView {
+    
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        // Check if we have file URLs
+        let pasteboard = sender.draggingPasteboard
+        guard pasteboard.canReadItem(withDataConformingToTypes: [UTType.fileURL.identifier]) else {
+            return []
+        }
+        return NSEvent.modifierFlags.contains(.option) ? .copy : .move
+    }
+    
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        // Check which row is under the mouse
+        let location = sender.draggingLocation
+        let localLocation = tableView.convert(location, from: nil)
+        let row = tableView.row(at: localLocation)
+        
+        // Clear previous highlight
+        for i in 0..<tableView.numberOfRows {
+            tableView.rowView(atRow: i, makeIfNecessary: false)?.isEmphasized = false
+        }
+        
+        // Highlight directory row if applicable
+        if row >= 0 && row < items.count && items[row].type == .item {
+            let itemURL = itemURLs[row]
+            if itemURL.scheme == "file" && itemURL.path != "tag:" {
+                var isDirectory: ObjCBool = false
+                if FileManager.default.fileExists(atPath: itemURL.path, isDirectory: &isDirectory), isDirectory.boolValue {
+                    tableView.rowView(atRow: row, makeIfNecessary: false)?.isEmphasized = true
+                }
+            }
+        }
+        
+        return NSEvent.modifierFlags.contains(.option) ? .copy : .move
+    }
+    
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        // Clear highlight
+        for i in 0..<tableView.numberOfRows {
+            tableView.rowView(atRow: i, makeIfNecessary: false)?.isEmphasized = false
+        }
+    }
+    
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let pasteboard = sender.draggingPasteboard
+        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
+            return false
+        }
+        
+        // Get destination
+        let location = sender.draggingLocation
+        let localLocation = tableView.convert(location, from: nil)
+        let row = tableView.row(at: localLocation)
+        
+        guard row >= 0 && row < items.count && items[row].type == .item else { return false }
+        
+        let itemURL = itemURLs[row]
+        guard itemURL.scheme == "file" else { return false }
+        
+        let isCopy = NSEvent.modifierFlags.contains(.option)
+        
+        var success = false
+        for sourceURL in urls {
+            var destURL = itemURL.appendingPathComponent(sourceURL.lastPathComponent)
+            
+            // Handle name conflicts
+            if FileManager.default.fileExists(atPath: destURL.path) {
+                destURL = uniqueURL(for: destURL)
+            }
+            
+            do {
+                if isCopy {
+                    try FileManager.default.copyItem(at: sourceURL, to: destURL)
+                } else {
+                    try FileManager.default.moveItem(at: sourceURL, to: destURL)
+                }
+                success = true
+            } catch {
+                print("Error dragging file to sidebar: \(error)")
+            }
+        }
+        
+        // Clear highlight
+        for i in 0..<tableView.numberOfRows {
+            tableView.rowView(atRow: i, makeIfNecessary: false)?.isEmphasized = false
+        }
+        
+        return success
+    }
+    
+    private func uniqueURL(for url: URL) -> URL {
+        let directory = url.deletingLastPathComponent()
+        let fileName = url.deletingPathExtension().lastPathComponent
+        let fileExtension = url.pathExtension
+        
+        var newURL = url
+        var counter = 1
+        
+        while FileManager.default.fileExists(atPath: newURL.path) {
+            let newFileName = counter == 1 ? "\(fileName) copy" : "\(fileName) copy \(counter)"
+            newURL = directory.appendingPathComponent(newFileName).appendingPathExtension(fileExtension)
+            counter += 1
+        }
+        
+        return newURL
     }
 }
 
