@@ -263,15 +263,18 @@ class PreviewItem {
 // MARK: - Custom Browser Cell with centered text
 
 class FileBrowserCell: NSBrowserCell {
-    
+
+    // Tag color for indicator
+    var tagColor: NSColor?
+
     override init(textCell string: String) {
         super.init(textCell: string)
     }
-    
+
     override init(imageCell image: NSImage?) {
         super.init(imageCell: image)
     }
-    
+
     required init(coder: NSCoder) {
         super.init(coder: coder)
     }
@@ -290,26 +293,45 @@ class FileBrowserCell: NSBrowserCell {
             NSColor(red: 0.85, green: 0.92, blue: 1.0, alpha: 1.0).setFill()
             path.fill()
         }
-        
+
         // Draw icon
         let iconSize: CGFloat = 16
         let leftPadding: CGFloat = 16
         let iconX = leftPadding
         let iconY = cellFrame.origin.y + (cellFrame.size.height - iconSize) / 2
-        
+
         if let img = image {
             let iconRect = NSRect(x: iconX, y: iconY, width: iconSize, height: iconSize)
             img.size = NSSize(width: iconSize, height: iconSize)
             img.draw(in: iconRect)
         }
-        
+
+        // Draw tag indicator (color dot at bottom-left of icon)
+        if let color = tagColor {
+            let dotSize: CGFloat = 10
+            let dotX = iconX - 2
+            let dotY = iconY - 2
+            let dotRect = NSRect(x: dotX, y: dotY, width: dotSize, height: dotSize)
+
+            // Draw white border
+            let borderPath = NSBezierPath(roundedRect: dotRect, xRadius: dotSize/2, yRadius: dotSize/2)
+            NSColor.white.setFill()
+            borderPath.fill()
+
+            // Draw colored dot
+            let innerRect = dotRect.insetBy(dx: 1.5, dy: 1.5)
+            let colorPath = NSBezierPath(roundedRect: innerRect, xRadius: (dotSize-3)/2, yRadius: (dotSize-3)/2)
+            color.setFill()
+            colorPath.fill()
+        }
+
         // Draw text
         let textX = leftPadding + iconSize + 4
         let textWidth = cellFrame.size.width - textX - 24
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
         let textSize = stringValue.size(withAttributes: [.font: font])
         let textY = cellFrame.origin.y + (cellFrame.size.height - textSize.height) / 2
-        
+
         let textRect = NSRect(x: textX, y: textY, width: textWidth, height: textSize.height)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineBreakMode = .byTruncatingTail
@@ -644,6 +666,14 @@ extension ColumnViewController: NSBrowserDelegate {
             let icon = NSWorkspace.shared.icon(forFile: item.url.path)
             icon.size = NSSize(width: 16, height: 16)
             browserCell.image = icon
+
+            // Set tag color indicator
+            if let tagName = TagManager.shared.getTag(for: item.url),
+               let color = TagManager.labelColors.first(where: { $0.name == tagName })?.color {
+                browserCell.tagColor = color
+            } else {
+                browserCell.tagColor = nil
+            }
 
             // Set leaf status - files show preview column, so they have children
             browserCell.isLeaf = false

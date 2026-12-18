@@ -600,7 +600,7 @@ extension GalleryViewController {
 // MARK: - Gallery Thumbnail Item
 
 class GalleryThumbnailItem: NSCollectionViewItem {
-    
+
     private lazy var thumbnailView: NSImageView = {
         let imageView = NSImageView()
         imageView.imageScaling = .scaleProportionallyUpOrDown
@@ -612,7 +612,19 @@ class GalleryThumbnailItem: NSCollectionViewItem {
         imageView.translatesAutoresizingMaskIntoConstraints = false
         return imageView
     }()
-    
+
+    // Tag indicator (color dot)
+    private lazy var tagIndicator: NSView = {
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.cornerRadius = 5
+        view.layer?.borderWidth = 1.5
+        view.layer?.borderColor = NSColor.white.cgColor
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.isHidden = true
+        return view
+    }()
+
     private var selectionView: NSView?
     private var currentURL: URL?
     private weak var directoryState: DirectoryState?
@@ -620,14 +632,21 @@ class GalleryThumbnailItem: NSCollectionViewItem {
     override func loadView() {
         let containerView = NSView()
         containerView.wantsLayer = true
-        
+
         containerView.addSubview(thumbnailView)
-        
+        containerView.addSubview(tagIndicator)
+
         NSLayoutConstraint.activate([
             thumbnailView.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 4),
             thumbnailView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 4),
             thumbnailView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -4),
-            thumbnailView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -4)
+            thumbnailView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor, constant: -4),
+
+            // Tag indicator at bottom-left corner
+            tagIndicator.leadingAnchor.constraint(equalTo: thumbnailView.leadingAnchor, constant: -2),
+            tagIndicator.bottomAnchor.constraint(equalTo: thumbnailView.bottomAnchor, constant: -2),
+            tagIndicator.widthAnchor.constraint(equalToConstant: 10),
+            tagIndicator.heightAnchor.constraint(equalToConstant: 10)
         ])
         
         view = containerView
@@ -673,12 +692,21 @@ class GalleryThumbnailItem: NSCollectionViewItem {
         currentURL = item.url
         self.isSelected = isSelected
         directoryState = thumbnailProvider.directoryState
-        
+
+        // Update tag indicator
+        if let tagName = TagManager.shared.getTag(for: item.url),
+           let color = TagManager.labelColors.first(where: { $0.name == tagName })?.color {
+            tagIndicator.isHidden = false
+            tagIndicator.layer?.backgroundColor = color.cgColor
+        } else {
+            tagIndicator.isHidden = true
+        }
+
         // Start with placeholder
         let placeholderIcon = NSWorkspace.shared.icon(forFile: item.url.path)
         placeholderIcon.size = NSSize(width: 64, height: 64)
         thumbnailView.image = placeholderIcon
-        
+
         // Generate thumbnail for thumbnailable items
         let thumbnailableExtensions = ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "heic", "pdf", "mp4", "mov", "avi", "mkv"]
         if thumbnailableExtensions.contains(item.fileExtension.lowercased()) {
