@@ -63,6 +63,42 @@ final class LocalFileSystemProvider: FileSystemProvider, @unchecked Sendable {
         }
     }
 
+    /// Synchronous version for faster initial load
+    func listContentsSync(of url: URL, showHidden: Bool) throws -> [FileItem] {
+        let resourceKeys: [URLResourceKey] = [
+            .nameKey,
+            .isDirectoryKey,
+            .isHiddenKey,
+            .fileSizeKey,
+            .contentModificationDateKey,
+            .creationDateKey,
+            .isSymbolicLinkKey,
+            .contentTypeKey,
+            .typeIdentifierKey
+        ]
+
+        let options: FileManager.DirectoryEnumerationOptions = showHidden
+            ? [.skipsSubdirectoryDescendants]
+            : [.skipsSubdirectoryDescendants, .skipsHiddenFiles]
+
+        let contents = try FileManager.default.contentsOfDirectory(
+            at: url,
+            includingPropertiesForKeys: resourceKeys,
+            options: options
+        )
+
+        let items = try contents.map { url in
+            try createFileItem(from: url)
+        }
+
+        return items.sorted { lhs, rhs in
+            if lhs.isDirectory != rhs.isDirectory {
+                return lhs.isDirectory
+            }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+    }
+
     func createDirectory(at url: URL) async throws {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
     }

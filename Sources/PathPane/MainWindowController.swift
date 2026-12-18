@@ -701,8 +701,13 @@ class MainWindowController: NSWindowController {
     }
     
     @objc func closeCurrentTab() {
-        tabManager.closeTab(at: tabManager.activeTabIndex)
-        updateActiveTab()
+        if tabManager.tabs.count <= 1 {
+            // Close window if only one tab
+            window?.close()
+        } else {
+            tabManager.closeTab(at: tabManager.activeTabIndex)
+            updateActiveTab()
+        }
     }
     
     @objc func selectNextTab() {
