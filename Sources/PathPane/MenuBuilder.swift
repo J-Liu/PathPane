@@ -181,68 +181,68 @@ struct MenuBuilder {
     }
     
     // MARK: - Edit Menu
-    
+
     private static func buildEditMenu() -> NSMenuItem {
         let editMenu = NSMenu(title: "Edit")
-        
+
         // Undo
         editMenu.addItem(
             NSMenuItem(
                 title: "Undo",
-                action: Selector(("undo:")),
+                action: #selector(MainWindowController.undo),
                 keyEquivalent: "z"
             )
         )
-        
+
         // Redo
         let redoItem = NSMenuItem(
             title: "Redo",
-            action: Selector(("redo:")),
+            action: #selector(MainWindowController.redo),
             keyEquivalent: "z"
         )
         redoItem.keyEquivalentModifierMask = [.shift, .command]
         editMenu.addItem(redoItem)
-        
+
         editMenu.addItem(NSMenuItem.separator())
-        
+
         // Cut
         editMenu.addItem(
             NSMenuItem(
                 title: "Cut",
-                action: #selector(NSText.cut(_:)),
+                action: #selector(MainWindowController.cutSelectedItems(_:)),
                 keyEquivalent: "x"
             )
         )
-        
+
         // Copy
         editMenu.addItem(
             NSMenuItem(
                 title: "Copy",
-                action: #selector(NSText.copy(_:)),
+                action: #selector(MainWindowController.copySelectedItems(_:)),
                 keyEquivalent: "c"
             )
         )
-        
+
         // Paste
         editMenu.addItem(
             NSMenuItem(
                 title: "Paste",
-                action: #selector(NSText.paste(_:)),
+                action: #selector(MainWindowController.pasteItems(_:)),
                 keyEquivalent: "v"
             )
         )
-        
+
         // Select All
         editMenu.addItem(
             NSMenuItem(
                 title: "Select All",
-                action: #selector(NSResponder.selectAll(_:)),
+                action: #selector(MainWindowController.selectAllItems),
                 keyEquivalent: "a"
             )
         )
-        
+
         editMenu.addItem(NSMenuItem.separator())
-        
+
         // Get Info
         editMenu.addItem(
             NSMenuItem(
@@ -251,7 +251,7 @@ struct MenuBuilder {
                 keyEquivalent: "i"
             )
         )
-        
+
         // Duplicate
         editMenu.addItem(
             NSMenuItem(
@@ -260,7 +260,7 @@ struct MenuBuilder {
                 keyEquivalent: "d"
             )
         )
-        
+
         let menuItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
         menuItem.submenu = editMenu
         return menuItem

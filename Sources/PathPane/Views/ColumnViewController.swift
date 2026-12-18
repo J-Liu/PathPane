@@ -500,6 +500,12 @@ class ColumnViewController: NSViewController {
         selectedItem = nil
     }
 
+    func selectAll() {
+        // Column view doesn't support multi-selection in the traditional sense
+        // NSBrowser single-selects by default, so selectAll doesn't apply the same way
+        // We just keep the current selection
+    }
+
     func selectItemAtIndex(_ index: Int) {
         guard index >= 0 && index < rootItems.count else { return }
         // In column view, select the item in the first column

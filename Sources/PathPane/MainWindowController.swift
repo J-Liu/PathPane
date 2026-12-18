@@ -1067,16 +1067,38 @@ class MainWindowController: NSWindowController {
 
     @objc func pasteItems(_ sender: Any?) {
         guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else { return }
-        
+
         let clipboard = FileClipboard.shared
         guard clipboard.hasContent() else { return }
-        
+
         let destinationURL = contentVC.directoryState.currentURL
-        
+
         _ = clipboard.transfer(clipboard.urls, to: destinationURL, move: clipboard.isCut) { _ in
             clipboard.finish(true, changeCount: clipboard.pasteboard.changeCount)
             contentVC.directoryState.reload()
         }
+    }
+
+    // MARK: - Edit Actions
+
+    @objc func undo() {
+        // Standard undo - uses NSResponder chain
+        // This will be handled by the undo manager if available
+        if let window = window {
+            window.firstResponder?.tryToPerform(#selector(UndoManager.undo), with: nil)
+        }
+    }
+
+    @objc func redo() {
+        // Standard redo - uses NSResponder chain
+        if let window = window {
+            window.firstResponder?.tryToPerform(#selector(UndoManager.redo), with: nil)
+        }
+    }
+
+    @objc func selectAllItems() {
+        guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else { return }
+        contentVC.selectAll()
     }
 
     private func navigateToURL(_ url: URL) {

@@ -263,6 +263,10 @@ class FileListViewController: NSViewController {
         tableView.deselectAll(nil)
     }
 
+    func selectAll() {
+        tableView.selectAll(nil)
+    }
+
     func selectItemAtIndex(_ index: Int) {
         guard index >= 0 && index < directoryState.filteredItems.count else { return }
         tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)

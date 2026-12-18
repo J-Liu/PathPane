@@ -223,6 +223,15 @@ class IconGridViewController: NSViewController {
         collectionView.deselectAll(nil)
     }
 
+    func selectAll() {
+        let itemCount = directoryState.filteredItems.count
+        var indexPaths = Set<IndexPath>()
+        for i in 0..<itemCount {
+            indexPaths.insert(IndexPath(item: i, section: 0))
+        }
+        collectionView.selectItems(at: indexPaths, scrollPosition: [])
+    }
+
     func selectItemAtIndex(_ index: Int) {
         guard index >= 0 && index < directoryState.filteredItems.count else { return }
         let indexPath = Set([IndexPath(item: index, section: 0)])

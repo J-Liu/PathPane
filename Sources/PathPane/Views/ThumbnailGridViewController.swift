@@ -180,6 +180,15 @@ class ThumbnailGridViewController: NSViewController {
     func clearSelection() {
         collectionView.deselectAll(nil)
     }
+
+    func selectAll() {
+        let itemCount = directoryState.filteredItems.count
+        var indexPaths = Set<IndexPath>()
+        for i in 0..<itemCount {
+            indexPaths.insert(IndexPath(item: i, section: 0))
+        }
+        collectionView.selectItems(at: indexPaths, scrollPosition: [])
+    }
     
     func startRenamingFile(at url: URL) {
         // Find the index for this URL

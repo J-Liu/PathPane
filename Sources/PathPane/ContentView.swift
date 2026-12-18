@@ -505,6 +505,19 @@ class ContentViewController: NSViewController {
         }
     }
 
+    func selectAll() {
+        switch currentViewMode {
+        case .icon:
+            iconGridViewController?.selectAll()
+        case .list:
+            fileListViewController?.selectAll()
+        case .columns:
+            columnViewController?.selectAll()
+        case .gallery:
+            galleryViewController?.selectAll()
+        }
+    }
+
     /// Get all items in the current directory
     func getAllItems() -> [FileItem] {
         return directoryState.filteredItems
