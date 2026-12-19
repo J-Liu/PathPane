@@ -4,15 +4,10 @@
 import AppKit
 
 // Main entry point for PathPane application
-@main
-struct PathPaneApp {
-    static func main() {
-        let app = NSApplication.shared
-        let delegate = AppDelegate()
-        app.delegate = delegate
-        app.run()
-    }
-}
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()
 
 // MARK: - Application Delegate
 
