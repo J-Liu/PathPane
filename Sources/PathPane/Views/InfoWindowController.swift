@@ -4,6 +4,26 @@
 import AppKit
 import QuickLookThumbnailing
 
+// MARK: - Info Window (handles keyboard events)
+
+class InfoWindow: NSWindow {
+    override func keyDown(with event: NSEvent) {
+        // Escape key
+        if event.keyCode == 53 {
+            close()
+            return
+        }
+        
+        // Cmd+W
+        if event.modifierFlags.contains(.command) && event.keyCode == 13 {
+            close()
+            return
+        }
+        
+        super.keyDown(with: event)
+    }
+}
+
 // MARK: - Info Window Controller
 
 class InfoWindowController: NSWindowController, NSWindowDelegate {
@@ -11,7 +31,6 @@ class InfoWindowController: NSWindowController, NSWindowDelegate {
     // MARK: - Properties
 
     private var fileItem: FileItem
-    private var keyMonitor: Any?
 
     // MARK: - UI Elements
 
@@ -61,7 +80,7 @@ class InfoWindowController: NSWindowController, NSWindowDelegate {
     init(fileItem: FileItem) {
         self.fileItem = fileItem
 
-        let window = NSWindow(
+        let window = InfoWindow(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 320),
             styleMask: [.titled, .closable],
             backing: .buffered,
@@ -256,39 +275,6 @@ class InfoWindowController: NSWindowController, NSWindowDelegate {
 
         // Location
         locationLabel.stringValue = fileItem.url.deletingLastPathComponent().path
-    }
-    
-    // MARK: - NSWindowDelegate
-    
-    func windowDidBecomeKey(_ notification: Notification) {
-        // Setup key monitor when window becomes key
-        if keyMonitor == nil {
-            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self = self, self.window?.isKeyWindow == true else { return event }
-                
-                // Escape key
-                if event.keyCode == 53 {
-                    self.window?.close()
-                    return nil
-                }
-                
-                // Cmd+W
-                if event.modifierFlags.contains(.command) && event.keyCode == 13 {
-                    self.window?.close()
-                    return nil
-                }
-                
-                return event
-            }
-        }
-    }
-    
-    func windowDidResignKey(_ notification: Notification) {
-        // Remove key monitor when window loses key status
-        if let monitor = keyMonitor {
-            NSEvent.removeMonitor(monitor)
-            keyMonitor = nil
-        }
     }
 }
 
