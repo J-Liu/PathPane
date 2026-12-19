@@ -10,9 +10,9 @@ class DualPaneContainerView: NSView {
     
     // MARK: - Properties
     
-    private var leftPane: NSView?
-    private var rightPane: NSView?
     private var splitView: NSSplitView?
+    private var leftContainer: PaneContainerView?
+    private var rightContainer: PaneContainerView?
     
     var isDualPaneMode: Bool = false {
         didSet {
@@ -20,26 +20,12 @@ class DualPaneContainerView: NSView {
         }
     }
     
-    weak var leftContentView: NSView? {
-        didSet {
-            // Remove old view first
-            oldValue?.removeFromSuperview()
-            if let left = leftContentView {
-                leftPane?.addSubview(left)
-                setupConstraints(for: left, in: leftPane)
-            }
-        }
+    var leftPaneContainer: PaneContainerView? {
+        return leftContainer
     }
     
-    weak var rightContentView: NSView? {
-        didSet {
-            // Remove old view first
-            oldValue?.removeFromSuperview()
-            if let right = rightContentView, let rightPane = rightPane {
-                rightPane.addSubview(right)
-                setupConstraints(for: right, in: rightPane)
-            }
-        }
+    var rightPaneContainer: PaneContainerView? {
+        return rightContainer
     }
     
     // MARK: - Initialization
@@ -57,6 +43,7 @@ class DualPaneContainerView: NSView {
     // MARK: - Setup
     
     private func setupView() {
+        translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
         
         // Create split view
@@ -65,19 +52,17 @@ class DualPaneContainerView: NSView {
         split.isVertical = true
         split.translatesAutoresizingMaskIntoConstraints = false
         
-        // Create left pane
-        let left = NSView()
-        left.wantsLayer = true
-        left.translatesAutoresizingMaskIntoConstraints = false
+        // Create placeholder views for left and right panes
+        // These will be replaced when content is set
+        let leftPlaceholder = NSView()
+        leftPlaceholder.translatesAutoresizingMaskIntoConstraints = false
         
-        // Create right pane
-        let right = NSView()
-        right.wantsLayer = true
-        right.translatesAutoresizingMaskIntoConstraints = false
-        right.isHidden = true
+        let rightPlaceholder = NSView()
+        rightPlaceholder.translatesAutoresizingMaskIntoConstraints = false
+        rightPlaceholder.isHidden = true
         
-        split.addArrangedSubview(left)
-        split.addArrangedSubview(right)
+        split.addArrangedSubview(leftPlaceholder)
+        split.addArrangedSubview(rightPlaceholder)
         
         addSubview(split)
         
@@ -89,31 +74,56 @@ class DualPaneContainerView: NSView {
         ])
         
         self.splitView = split
-        self.leftPane = left
-        self.rightPane = right
     }
     
-    private func updateLayout() {
-        guard let rightPane = rightPane else { return }
+    // MARK: - Public Methods
+    
+    /// Set the left pane content
+    func setLeftPane(_ paneContainer: PaneContainerView) {
+        // Remove old container
+        leftContainer?.removeFromSuperview()
         
-        rightPane.isHidden = !isDualPaneMode
+        leftContainer = paneContainer
         
-        if isDualPaneMode {
-            // Equal split
-            splitView?.setPosition(bounds.width / 2, ofDividerAt: 0)
+        if let split = splitView {
+            let oldLeft = split.subviews[0]
+            oldLeft.removeFromSuperview()
+            split.insertArrangedSubview(paneContainer, at: 0)
         }
     }
     
-    private func setupConstraints(for view: NSView, in container: NSView?) {
-        guard let container = container else { return }
+    /// Set the right pane content
+    func setRightPane(_ paneContainer: PaneContainerView) {
+        // Remove old container
+        rightContainer?.removeFromSuperview()
         
-        view.translatesAutoresizingMaskIntoConstraints = false
+        rightContainer = paneContainer
         
-        NSLayoutConstraint.activate([
-            view.topAnchor.constraint(equalTo: container.topAnchor),
-            view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            view.bottomAnchor.constraint(equalTo: container.bottomAnchor)
-        ])
+        if let split = splitView {
+            // Remove old right view if exists
+            if split.subviews.count > 1 {
+                split.subviews[1].removeFromSuperview()
+            }
+            split.addArrangedSubview(paneContainer)
+        }
+        
+        updateLayout()
+    }
+    
+    private func updateLayout() {
+        guard let split = splitView, let rightContainer = rightContainer else { return }
+        
+        rightContainer.isHidden = !isDualPaneMode
+        
+        if isDualPaneMode {
+            // Equal split
+            split.setPosition(bounds.width / 2, ofDividerAt: 0)
+        }
+    }
+    
+    /// Toggle the divider position for dual pane mode
+    func equalizePanes() {
+        guard isDualPaneMode, let split = splitView else { return }
+        split.setPosition(bounds.width / 2, ofDividerAt: 0)
     }
 }

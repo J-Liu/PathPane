@@ -18,8 +18,6 @@ class MainWindowController: NSWindowController {
     private var sidebarView: SidebarView?
     private var sidebarSplitView: NSSplitView?
     private var sidebarWidthConstraint: NSLayoutConstraint?
-    private var statusBarView: StatusBarView?
-    private var pathBarView: PathBarView?
 
     // Toolbar views
     private var viewModeSegmentedControl: NSSegmentedControl?
@@ -135,10 +133,6 @@ class MainWindowController: NSWindowController {
         let contentContainer = NSView()
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
 
-        // Create main content area (will contain dual pane and preview panel)
-        let mainContentContainer = NSView()
-        mainContentContainer.translatesAutoresizingMaskIntoConstraints = false
-
         // Create tab bar (only show when multiple tabs)
         let tabBar = TabBarView()
         tabBar.delegate = self
@@ -149,31 +143,8 @@ class MainWindowController: NSWindowController {
         let dualPane = DualPaneContainerView()
         dualPane.translatesAutoresizingMaskIntoConstraints = false
 
-        mainContentContainer.addSubview(dualPane)
-
-        NSLayoutConstraint.activate([
-            dualPane.topAnchor.constraint(equalTo: mainContentContainer.topAnchor),
-            dualPane.leadingAnchor.constraint(equalTo: mainContentContainer.leadingAnchor),
-            dualPane.trailingAnchor.constraint(equalTo: mainContentContainer.trailingAnchor),
-            dualPane.bottomAnchor.constraint(equalTo: mainContentContainer.bottomAnchor)
-        ])
-
-        // Create path bar (breadcrumb navigation)
-        let pathBar = PathBarView()
-        pathBar.translatesAutoresizingMaskIntoConstraints = false
-        pathBar.onPathClick = { [weak self] url in
-            self?.navigateToURL(url)
-        }
-        self.pathBarView = pathBar
-
-        // Create status bar
-        let statusBar = StatusBarView()
-        statusBar.translatesAutoresizingMaskIntoConstraints = false
-
         contentContainer.addSubview(tabBar)
-        contentContainer.addSubview(mainContentContainer)
-        contentContainer.addSubview(pathBar)
-        contentContainer.addSubview(statusBar)
+        contentContainer.addSubview(dualPane)
 
         // Tab bar height constraint - set to 0 when hidden
         let tabBarHeight = tabBar.heightAnchor.constraint(equalToConstant: 0)
@@ -185,25 +156,14 @@ class MainWindowController: NSWindowController {
             tabBar.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
             tabBar.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
 
-            pathBar.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
-            pathBar.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
-            pathBar.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
-            pathBar.heightAnchor.constraint(equalToConstant: 28),
-
-            statusBar.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor),
-            statusBar.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
-            statusBar.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
-            statusBar.heightAnchor.constraint(equalToConstant: 28),
-
-            mainContentContainer.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
-            mainContentContainer.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
-            mainContentContainer.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
-            mainContentContainer.bottomAnchor.constraint(equalTo: pathBar.topAnchor)
+            dualPane.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
+            dualPane.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+            dualPane.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+            dualPane.bottomAnchor.constraint(equalTo: contentContainer.bottomAnchor)
         ])
 
         self.tabBarView = tabBar
         self.dualPaneContainer = dualPane
-        self.statusBarView = statusBar
 
         // Create split view with thin divider
         let splitView = NSSplitView()
@@ -456,34 +416,34 @@ class MainWindowController: NSWindowController {
     // MARK: - Sort Actions
 
     @objc func sortByRelevance(_ sender: Any?) {
-        tabManager.activeTab?.directoryState.sortBy = .relevance
+        getActiveDirectoryState()?.sortBy = .relevance
         reloadCurrentView()
     }
 
     @objc func sortByKind(_ sender: Any?) {
-        tabManager.activeTab?.directoryState.sortBy = .kind
+        getActiveDirectoryState()?.sortBy = .kind
         reloadCurrentView()
     }
 
     @objc func sortByDateCreated(_ sender: Any?) {
-        tabManager.activeTab?.directoryState.sortBy = .dateCreated
+        getActiveDirectoryState()?.sortBy = .dateCreated
         reloadCurrentView()
     }
 
     @objc func setSortAscending(_ sender: Any?) {
-        tabManager.activeTab?.directoryState.sortAscending = true
+        getActiveDirectoryState()?.sortAscending = true
         reloadCurrentView()
     }
 
     @objc func setSortDescending(_ sender: Any?) {
-        tabManager.activeTab?.directoryState.sortAscending = false
+        getActiveDirectoryState()?.sortAscending = false
         reloadCurrentView()
     }
 
     // MARK: - Menu Delegate for Sort Menu
 
     private func updateSortMenuState(_ menu: NSMenu) {
-        let directoryState = tabManager.activeTab?.directoryState
+        let directoryState = getActiveDirectoryState()
         let currentSortBy = directoryState?.sortBy ?? .relevance
         let isAscending = directoryState?.sortAscending ?? true
         let showHidden = directoryState?.showHiddenFiles ?? false
@@ -833,6 +793,16 @@ class MainWindowController: NSWindowController {
         return item
     }
 
+    // MARK: - Helper Methods
+    
+    /// Get the directory state for the active pane
+    private func getActiveDirectoryState() -> DirectoryState? {
+        if activePane == .right, let rightVC = rightContentViewController {
+            return rightVC.directoryState
+        }
+        return tabManager.activeTab?.directoryState
+    }
+
     // MARK: - Tab Management
 
     private func updateTabBar() {
@@ -871,14 +841,20 @@ class MainWindowController: NSWindowController {
             // Create new left content view controller for active tab
             let leftVC = ContentViewController(directoryState: activeTab.directoryState)
             leftContentViewController = leftVC
-            dualPane.leftContentView = leftVC.view
+
+            // Create pane container for left pane
+            let leftPane = PaneContainerView(contentViewController: leftVC)
+            dualPane.setLeftPane(leftPane)
 
             // Create right content view controller for dual pane mode if needed
             if isDualPaneMode {
                 let rightDirectoryState = DirectoryState(initialURL: activeTab.directoryState.currentURL)
                 let rightVC = ContentViewController(directoryState: rightDirectoryState)
                 rightContentViewController = rightVC
-                dualPane.rightContentView = rightVC.view
+
+                // Create pane container for right pane
+                let rightPane = PaneContainerView(contentViewController: rightVC)
+                dualPane.setRightPane(rightPane)
             }
         }
 
@@ -901,18 +877,16 @@ class MainWindowController: NSWindowController {
     }
 
     private func updateStatusBar() {
-        guard let statusBar = statusBarView,
-              let activeTab = tabManager.activeTab else { return }
-        statusBar.itemCount = activeTab.directoryState.items.count
-        // Reset selected count when items change (refresh/navigation)
-        statusBar.selectedCount = 0
+        guard let activeTab = tabManager.activeTab else { return }
+        let leftPane = dualPaneContainer?.leftPaneContainer
+        leftPane?.updateItemCount(activeTab.directoryState.items.count)
+        leftPane?.updateSelectedCount(0)
     }
 
     private func updatePathBar() {
-        guard let pathBar = pathBarView,
-              let activeTab = tabManager.activeTab else { return }
-        // Set directoryState to observe URL changes
-        pathBar.directoryState = activeTab.directoryState
+        guard let activeTab = tabManager.activeTab else { return }
+        let leftPane = dualPaneContainer?.leftPaneContainer
+        leftPane?.pathBarView?.directoryState = activeTab.directoryState
 
         // Update window title with directory name
         window?.title = Self.displayName(for: activeTab.directoryState.currentURL)
@@ -954,44 +928,76 @@ class MainWindowController: NSWindowController {
                 let rightDirectoryState = DirectoryState(initialURL: activeTab.directoryState.currentURL)
                 let rightVC = ContentViewController(directoryState: rightDirectoryState)
                 rightContentViewController = rightVC
-                dualPaneContainer?.rightContentView = rightVC.view
+
+                // Create pane container for right pane
+                let rightPane = PaneContainerView(contentViewController: rightVC)
+                dualPaneContainer?.setRightPane(rightPane)
             }
         }
+
+        dualPaneContainer?.isDualPaneMode = isDualPaneMode
     }
 
     // MARK: - Toolbar Actions
 
     @objc func goBack(_ sender: Any?) {
-        let activeDirState = tabManager.activeTab?.directoryState
-        guard let dirState = activeDirState else { return }
+        // Use the active pane's directory state
+        let dirState: DirectoryState?
+        if activePane == .right, let rightVC = rightContentViewController {
+            dirState = rightVC.directoryState
+        } else {
+            dirState = tabManager.activeTab?.directoryState
+        }
+        
+        guard let activeDirState = dirState else { return }
 
         // Get current selection to save for when we return
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         let currentSelection = contentVC?.getSelectedItems().first?.name
 
-        dirState.goBack(currentSelection: currentSelection)
+        activeDirState.goBack(currentSelection: currentSelection)
     }
 
     @objc func goForward(_ sender: Any?) {
-        let activeDirState = tabManager.activeTab?.directoryState
-        guard let dirState = activeDirState else { return }
+        // Use the active pane's directory state
+        let dirState: DirectoryState?
+        if activePane == .right, let rightVC = rightContentViewController {
+            dirState = rightVC.directoryState
+        } else {
+            dirState = tabManager.activeTab?.directoryState
+        }
+        
+        guard let activeDirState = dirState else { return }
 
         // Get current selection to save for when we return
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         let currentSelection = contentVC?.getSelectedItems().first?.name
 
-        dirState.goForward(currentSelection: currentSelection)
+        activeDirState.goForward(currentSelection: currentSelection)
     }
 
     @objc func goUp(_ sender: Any?) {
-        // goUp already saves the current directory name in DirectoryState
-        tabManager.activeTab?.directoryState.goUp()
+        // Use the active pane's directory state
+        let dirState: DirectoryState?
+        if activePane == .right, let rightVC = rightContentViewController {
+            dirState = rightVC.directoryState
+        } else {
+            dirState = tabManager.activeTab?.directoryState
+        }
+        
+        dirState?.goUp()
     }
 
     @objc func refresh(_ sender: Any?) {
-        tabManager.activeTab?.directoryState.reload()
-        // reloadCurrentView() is triggered by directoryStateItemsDidChange notification
-        // Calling it here causes UI update with stale data before reload completes
+        // Refresh the active pane's directory state
+        let dirState: DirectoryState?
+        if activePane == .right, let rightVC = rightContentViewController {
+            dirState = rightVC.directoryState
+        } else {
+            dirState = tabManager.activeTab?.directoryState
+        }
+        
+        dirState?.reload()
     }
 
     @objc private func handleNavigationSegment(_ sender: NSSegmentedControl) {
@@ -1021,7 +1027,8 @@ class MainWindowController: NSWindowController {
 
     @objc func goToFolder(_ sender: Any?) {
         // Activate breadcrumb editing via Cmd+L
-        pathBarView?.enterEditMode()
+        let pane = activePane == .left ? dualPaneContainer?.leftPaneContainer : dualPaneContainer?.rightPaneContainer
+        pane?.pathBarView?.enterEditMode()
     }
 
     @objc func toggleSidebar(_ sender: Any?) {
@@ -1043,6 +1050,7 @@ class MainWindowController: NSWindowController {
     private func performSearch(with query: String) {
         guard let activeTab = tabManager.activeTab else { return }
         let directoryState = activeTab.directoryState
+        let leftPane = dualPaneContainer?.leftPaneContainer
         
         if query.isEmpty {
             // Clear search and show normal directory contents
@@ -1050,7 +1058,7 @@ class MainWindowController: NSWindowController {
             directoryState.searchQuery = ""
             directoryState.searchResults = []
             fileSearcher.clearResults()
-            statusBarView?.statusText = nil
+            leftPane?.updateStatusText(nil)
             leftContentViewController?.updateSearchMode(isSearching: false)
             reloadCurrentView()
         } else {
@@ -1072,22 +1080,23 @@ class MainWindowController: NSWindowController {
     private func updateSearchResults() {
         guard let activeTab = tabManager.activeTab else { return }
         let directoryState = activeTab.directoryState
+        let leftPane = dualPaneContainer?.leftPaneContainer
         
         directoryState.searchResults = fileSearcher.results
         directoryState.searchResultCount = fileSearcher.resultCount
         
         // Update status bar with search result count
         if fileSearcher.isSearching {
-            statusBarView?.statusText = "Searching... (\(fileSearcher.resultCount) found)"
+            leftPane?.updateStatusText("Searching... (\(fileSearcher.resultCount) found)")
         } else if !fileSearcher.results.isEmpty {
-            statusBarView?.statusText = "\(fileSearcher.resultCount) results"
+            leftPane?.updateStatusText("\(fileSearcher.resultCount) results")
         }
     }
 
     @objc func clearSearch() {
         searchField?.stringValue = ""
         fileSearcher.clearResults()
-        statusBarView?.statusText = nil
+        dualPaneContainer?.leftPaneContainer?.updateStatusText(nil)
         leftContentViewController?.updateSearchMode(isSearching: false)
         if let directoryState = tabManager.activeTab?.directoryState {
             directoryState.isSearchMode = false
@@ -1107,22 +1116,22 @@ class MainWindowController: NSWindowController {
     // MARK: - Sort Actions
 
     @objc func sortByName(_ sender: Any?) {
-        tabManager.activeTab?.directoryState.sortBy = .name
+        getActiveDirectoryState()?.sortBy = .name
         reloadCurrentView()
     }
 
     @objc func sortBySize(_ sender: Any?) {
-        tabManager.activeTab?.directoryState.sortBy = .size
+        getActiveDirectoryState()?.sortBy = .size
         reloadCurrentView()
     }
 
     @objc func sortByDate(_ sender: Any?) {
-        tabManager.activeTab?.directoryState.sortBy = .dateModified
+        getActiveDirectoryState()?.sortBy = .dateModified
         reloadCurrentView()
     }
 
     @objc func toggleSortOrder(_ sender: Any?) {
-        tabManager.activeTab?.directoryState.sortAscending.toggle()
+        getActiveDirectoryState()?.sortAscending.toggle()
         reloadCurrentView()
     }
 
@@ -1224,7 +1233,7 @@ class MainWindowController: NSWindowController {
         // Clear search when navigating to a new directory
         searchField?.stringValue = ""
         fileSearcher.clearResults()
-        statusBarView?.statusText = nil
+        dualPaneContainer?.leftPaneContainer?.updateStatusText(nil)
         leftContentViewController?.updateSearchMode(isSearching: false)
 
         tabManager.activeTab?.directoryState.load(url: url) { [weak self] result in
@@ -1344,7 +1353,7 @@ class MainWindowController: NSWindowController {
     // MARK: - Hidden Files
 
     @objc func toggleHiddenFiles(_ sender: Any?) {
-        tabManager.activeTab?.directoryState.showHiddenFiles.toggle()
+        getActiveDirectoryState()?.showHiddenFiles.toggle()
         reloadCurrentView()
     }
 
@@ -1578,6 +1587,13 @@ class MainWindowController: NSWindowController {
 
         NotificationCenter.default.addObserver(
             self,
+            selector: #selector(handlePaneDidBecomeActive),
+            name: .paneDidBecomeActive,
+            object: nil
+        )
+
+        NotificationCenter.default.addObserver(
+            self,
             selector: #selector(handleSelectionDidChange),
             name: .selectionDidChange,
             object: nil
@@ -1625,6 +1641,21 @@ class MainWindowController: NSWindowController {
         toggleSidebar(nil)
     }
     
+    @objc private func handlePaneDidBecomeActive(_ notification: Notification) {
+        guard let pane = notification.object as? PaneContainerView else { return }
+        
+        // Determine which pane became active
+        if pane == dualPaneContainer?.leftPaneContainer {
+            activePane = .left
+            dualPaneContainer?.leftPaneContainer?.isActive = true
+            dualPaneContainer?.rightPaneContainer?.isActive = false
+        } else if pane == dualPaneContainer?.rightPaneContainer {
+            activePane = .right
+            dualPaneContainer?.leftPaneContainer?.isActive = false
+            dualPaneContainer?.rightPaneContainer?.isActive = true
+        }
+    }
+    
     @objc private func handleOpenInNewTab(_ notification: Notification) {
         if let url = notification.userInfo?["url"] as? URL {
             tabManager.createNewTab(url: url)
@@ -1652,9 +1683,11 @@ class MainWindowController: NSWindowController {
     }
 
     @objc private func handleSelectionDidChange(_ notification: Notification) {
-        guard let statusBar = statusBarView,
-              let count = notification.userInfo?["count"] as? Int else { return }
-        statusBar.selectedCount = count
+        guard let count = notification.userInfo?["count"] as? Int else { return }
+        
+        // Update the active pane's status bar
+        let pane = activePane == .left ? dualPaneContainer?.leftPaneContainer : dualPaneContainer?.rightPaneContainer
+        pane?.updateSelectedCount(count)
 
         // Enable/disable toolbar buttons based on selection
         let hasSelection = count > 0
