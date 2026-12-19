@@ -75,8 +75,6 @@ class ThumbnailGridViewController: NSViewController {
     override func loadView() {
         let dropTargetView = DropTargetView()
         dropTargetView.delegate = self
-        dropTargetView.wantsLayer = true
-        dropTargetView.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
         dropTargetView.showHighlight = false
         view = dropTargetView
 

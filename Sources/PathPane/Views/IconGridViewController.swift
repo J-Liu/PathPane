@@ -97,8 +97,6 @@ class IconGridViewController: NSViewController {
     override func loadView() {
         let dropTargetView = ContextMenuDropTargetView()
         dropTargetView.delegate = self
-        dropTargetView.wantsLayer = true
-        dropTargetView.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
         dropTargetView.showHighlight = false // We handle highlighting ourselves
         dropTargetView.onRightClick = { [weak self] point in
             self?.handleRightClick(at: point)

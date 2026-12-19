@@ -231,8 +231,7 @@ class StatusBarView: NSView {
     // MARK: - Setup
 
     private func setupSubviews() {
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        // No background color - let the parent view handle it
 
         addSubview(loadingIndicator)
         addSubview(statusLabel)
@@ -399,8 +398,7 @@ class FileListStatusBarView: NSView {
     // MARK: - Setup
     
     private func setupSubviews() {
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        // No background color - let the parent view handle it
         
         addSubview(loadingIndicator)
         addSubview(statusLabel)

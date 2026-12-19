@@ -196,8 +196,6 @@ class FileListViewController: NSViewController {
 
         // Add status bar
         let statusBar = NSView()
-        statusBar.wantsLayer = true
-        statusBar.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         statusBar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(statusBar)
         statusBar.addSubview(statusLabel)
