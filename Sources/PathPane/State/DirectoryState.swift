@@ -228,7 +228,12 @@ class DirectoryState {
     private func startWatching() {
         watcher.startWatching(url: currentURL) { [weak self] in
             Task { @MainActor in
-                guard let self = self, !self.watcherPaused else { return }
+                guard let self = self else { return }
+                if self.watcherPaused {
+                    PPLog("[DirectoryState] watcher triggered but paused, skipping reload")
+                    return
+                }
+                PPLog("[DirectoryState] watcher triggered, calling reload")
                 self.reload()
             }
         }
@@ -236,11 +241,13 @@ class DirectoryState {
 
     /// Pause file system watcher temporarily (for file creation with rename)
     func pauseWatcher() {
+        PPLog("[DirectoryState] pauseWatcher")
         watcherPaused = true
     }
 
     /// Resume file system watcher
     func resumeWatcher() {
+        PPLog("[DirectoryState] resumeWatcher")
         watcherPaused = false
     }
 

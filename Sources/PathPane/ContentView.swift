@@ -390,11 +390,11 @@ class ContentViewController: NSViewController {
             counter += 1
         }
 
+        PPLog("[ContentView] createNewFolder: \(folderURL.path)")
         do {
-            // Pause watcher to prevent interference during rename
             directoryState.pauseWatcher()
             try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
-            // Set pending URL in the current view controller
+            PPLog("[ContentView] folder created, setting pending URL")
             setPendingSelectAndEdit(url: folderURL)
             directoryState.reload()
         } catch {
@@ -415,11 +415,11 @@ class ContentViewController: NSViewController {
             counter += 1
         }
 
+        PPLog("[ContentView] createNewTextFile: \(fileURL.path)")
         do {
-            // Pause watcher to prevent interference during rename
             directoryState.pauseWatcher()
             try "".write(to: fileURL, atomically: true, encoding: .utf8)
-            // Set pending URL in the current view controller
+            PPLog("[ContentView] file created, setting pending URL")
             setPendingSelectAndEdit(url: fileURL)
             directoryState.reload()
         } catch {

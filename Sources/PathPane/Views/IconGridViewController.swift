@@ -178,8 +178,10 @@ class IconGridViewController: NSViewController {
         // Handle pending select and edit
         // Only process if we have a pending URL and it exists in the items
         if let url = pendingSelectAndEditURL {
+            PPLog("[IconGridView] reloadData: checking pending URL \(url.path)")
             // Check if the file exists in the current items
             if let index = directoryState.filteredItems.firstIndex(where: { $0.url == url }) {
+                PPLog("[IconGridView] reloadData: found at index \(index), starting edit")
                 pendingSelectAndEditURL = nil
                 let indexPath = IndexPath(item: index, section: 0)
                 collectionView.selectItems(at: [indexPath], scrollPosition: .centeredVertically)
@@ -189,6 +191,8 @@ class IconGridViewController: NSViewController {
                         item.startEditing()
                     }
                 }
+            } else {
+                PPLog("[IconGridView] reloadData: not found yet, keeping pending")
             }
             // If file not found yet, keep the pending URL for next reload
         }
@@ -1074,6 +1078,7 @@ class IconGridItem: NSCollectionViewItem {
 
     func startEditing() {
         guard let url = currentURL else { return }
+        PPLog("[IconGridItem] startEditing: \(url.path)")
         nameLabel.isHidden = true
         editField.isHidden = false
 
@@ -1083,14 +1088,13 @@ class IconGridItem: NSCollectionViewItem {
             isDirectory: isDirectory,
             commit: { [weak self] newName in
                 guard let self, let oldURL = self.currentURL else { return false }
+                PPLog("[IconGridItem] commit rename: \(oldURL.path) -> \(newName)")
                 let newURL = oldURL.deletingLastPathComponent().appendingPathComponent(newName)
                 guard newURL != oldURL else {
-                    // No change, still resume watcher
                     self.directoryState?.resumeWatcher()
                     return true
                 }
                 guard !FileManager.default.fileExists(atPath: newURL.path) else { return false }
-                // Stop editing BEFORE reload to ensure cell state is clean
                 self.stopEditing()
                 do {
                     try FileManager.default.moveItem(at: oldURL, to: newURL)
@@ -1103,6 +1107,7 @@ class IconGridItem: NSCollectionViewItem {
                 }
             },
             cancel: { [weak self] in
+                PPLog("[IconGridItem] cancel rename")
                 self?.stopEditing()
                 self?.directoryState?.resumeWatcher()
             }

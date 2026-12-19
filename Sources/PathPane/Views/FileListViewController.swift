@@ -250,13 +250,17 @@ class FileListViewController: NSViewController {
         // Handle pending select and edit
         // Only process if we have a pending URL and it exists in the items
         if let url = pendingSelectAndEditURL {
+            PPLog("[FileListView] reloadData: checking pending URL \(url.path)")
             if let index = directoryState.filteredItems.firstIndex(where: { $0.url == url }) {
+                PPLog("[FileListView] reloadData: found at index \(index), starting edit")
                 pendingSelectAndEditURL = nil
                 tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
                 tableView.scrollRowToVisible(index)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
                     self?.tableView.editColumn(0, row: index, with: nil, select: true)
                 }
+            } else {
+                PPLog("[FileListView] reloadData: not found yet, keeping pending")
             }
         }
     }
@@ -1039,6 +1043,7 @@ extension FileListViewController: NSTableViewDelegate {
         guard let newName = object as? String else { return }
 
         let item = directoryState.filteredItems[row]
+        PPLog("[FileListView] setObjectValue: rename \(item.name) -> \(newName)")
 
         // Validate name
         let trimmedName = newName.trimmingCharacters(in: .whitespaces)
@@ -1075,6 +1080,7 @@ extension FileListViewController: NSTableViewDelegate {
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {
+        PPLog("[FileListView] controlTextDidEndEditing")
         // When editing ends, deselect all rows and resume watcher
         tableView.deselectAll(nil)
         directoryState.resumeWatcher()
