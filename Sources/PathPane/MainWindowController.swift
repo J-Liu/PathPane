@@ -1621,6 +1621,11 @@ class MainWindowController: NSWindowController {
         shareButton?.isEnabled = hasSelection
         tagsButton?.isEnabled = hasSelection
         // Actions button is always enabled - user requested
+
+        // Refresh Quick Look panel if visible
+        if QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible {
+            QLPreviewPanel.shared().reloadData()
+        }
     }
 
     @objc private func handleColumnViewSelectionChanged(_ notification: Notification) {
