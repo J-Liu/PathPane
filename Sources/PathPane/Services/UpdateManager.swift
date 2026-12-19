@@ -6,7 +6,7 @@ import Sparkle
 
 /// Manages auto-update functionality using Sparkle.
 @MainActor
-final class UpdateManager {
+final class UpdateManager: NSObject {
 
     static let shared = UpdateManager()
 
@@ -30,10 +30,11 @@ final class UpdateManager {
         }
     }
 
-    private init() {
+    private override init() {
+        super.init()
         updaterController = SPUStandardUpdaterController(
             startingUpdater: true,
-            updaterDelegate: nil,
+            updaterDelegate: self,
             userDriverDelegate: nil
         )
 
@@ -94,7 +95,6 @@ final class UpdateManager {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             // Use background check - only shows UI if update is found
             self?.updaterController.updater.checkForUpdatesInBackground()
-            self?.recordUpdateCheck()
         }
     }
 
@@ -106,5 +106,18 @@ final class UpdateManager {
 
     func startUpdater() {
         // Updater already started in init
+    }
+}
+
+// MARK: - SPUUpdaterDelegate
+
+extension UpdateManager: SPUUpdaterDelegate {
+    nonisolated func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
+        Task { @MainActor in
+            // Only record check time after background check completes
+            if updateCheck == SPUUpdateCheck.updatesInBackground {
+                recordUpdateCheck()
+            }
+        }
     }
 }
