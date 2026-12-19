@@ -136,7 +136,14 @@ struct MenuBuilder {
         )
         newFolderItem.keyEquivalentModifierMask = [.shift, .command]
         fileMenu.addItem(newFolderItem)
-        
+
+        let newTextFileItem = NSMenuItem(
+            title: "New Text File",
+            action: #selector(MainWindowController.createNewTextFile),
+            keyEquivalent: ""
+        )
+        fileMenu.addItem(newTextFileItem)
+
         fileMenu.addItem(NSMenuItem.separator())
         
         fileMenu.addItem(

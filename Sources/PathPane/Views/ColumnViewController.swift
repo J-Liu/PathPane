@@ -519,32 +519,50 @@ class ColumnViewController: NSViewController {
     func startRenamingSelected() {
         guard let item = selectedItem else { return }
         let url = item.url
-        
+
         // Use a rename dialog
         let alert = NSAlert()
         alert.messageText = "Rename"
         alert.informativeText = "Enter new name:"
         alert.addButton(withTitle: "Rename")
         alert.addButton(withTitle: "Cancel")
-        
+
         let textField = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
         textField.stringValue = url.lastPathComponent
         alert.accessoryView = textField
         alert.window.initialFirstResponder = textField
-        
+
         let response = alert.runModal()
         if response == .alertFirstButtonReturn {
             let newName = textField.stringValue.trimmingCharacters(in: .whitespaces)
             guard !newName.isEmpty, !newName.contains("/") else { return }
-            
+
             let newURL = url.deletingLastPathComponent().appendingPathComponent(newName)
             guard !FileManager.default.fileExists(atPath: newURL.path) else { return }
-            
+
             do {
                 try FileManager.default.moveItem(at: url, to: newURL)
                 directoryState.reload()
             } catch {
                 print("Error renaming: \(error)")
+            }
+        }
+    }
+
+    func startRenamingFile(at url: URL) {
+        // Find the item in rootItems
+        for (index, item) in rootItems.enumerated() {
+            if item.url == url {
+                // Select the item in the first column
+                browser.selectRowIndexes(IndexSet(integer: index), inColumn: 0)
+                browser.scrollRowToVisible(index, inColumn: 0)
+                selectedItem = item
+
+                // Start renaming after a short delay
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    self?.startRenamingSelected()
+                }
+                return
             }
         }
     }

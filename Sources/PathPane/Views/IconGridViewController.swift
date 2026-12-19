@@ -421,16 +421,21 @@ class IconGridViewController: NSViewController {
 
     @objc private func createNewFolder() {
         let currentURL = directoryState.currentURL
-        var name = "untitled folder"
+        var name = "New Folder"
         var counter = 1
         while FileManager.default.fileExists(atPath: currentURL.appendingPathComponent(name).path) {
-            name = "untitled folder \(counter)"
+            name = "New Folder \(counter)"
             counter += 1
         }
         let newFolderURL = currentURL.appendingPathComponent(name)
         do {
             try FileManager.default.createDirectory(at: newFolderURL, withIntermediateDirectories: false)
             directoryState.reload()
+
+            // Select and start editing the new folder
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                self?.startRenamingFile(at: newFolderURL)
+            }
         } catch {
             print("Failed to create folder: \(error)")
         }
@@ -1499,18 +1504,23 @@ extension IconGridViewController: DropTargetViewDelegate {
     
     private func createNewTextFile() {
         let baseURL = directoryState.currentURL
-        var fileName = "untitled.txt"
+        var fileName = "New Text File.txt"
         var fileURL = baseURL.appendingPathComponent(fileName)
         var counter = 1
-        
+
         while FileManager.default.fileExists(atPath: fileURL.path) {
-            fileName = "untitled \(counter).txt"
+            fileName = "New Text File \(counter).txt"
             fileURL = baseURL.appendingPathComponent(fileName)
             counter += 1
         }
-        
+
         FileManager.default.createFile(atPath: fileURL.path, contents: nil, attributes: nil)
         directoryState.reload()
+
+        // Select and start editing the new text file
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            self?.startRenamingFile(at: fileURL)
+        }
     }
     
     private func moveItemsHere() {

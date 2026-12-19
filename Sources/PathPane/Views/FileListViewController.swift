@@ -739,7 +739,7 @@ class FileListViewController: NSViewController {
         var counter = 1
         
         while FileManager.default.fileExists(atPath: newURL.path) {
-            let newFileName = counter == 1 ? "\(fileName) copy" : "\(fileName) copy \(counter)"
+            let newFileName = counter == 1 ? "\(fileName)_copy" : "\(fileName)_copy\(counter)"
             newURL = directory.appendingPathComponent(newFileName).appendingPathExtension(fileExtension)
             counter += 1
         }
@@ -840,16 +840,21 @@ class FileListViewController: NSViewController {
 
     @objc private func createNewFolder() {
         let currentURL = directoryState.currentURL
-        var name = "untitled folder"
+        var name = "New Folder"
         var counter = 1
         while FileManager.default.fileExists(atPath: currentURL.appendingPathComponent(name).path) {
-            name = "untitled folder \(counter)"
+            name = "New Folder \(counter)"
             counter += 1
         }
         let newFolderURL = currentURL.appendingPathComponent(name)
         do {
             try FileManager.default.createDirectory(at: newFolderURL, withIntermediateDirectories: false)
             directoryState.reload()
+
+            // Select and start editing the new folder
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                self?.startRenamingFile(at: newFolderURL)
+            }
         } catch {
             print("Failed to create folder: \(error)")
         }
@@ -1057,7 +1062,16 @@ extension FileListViewController: NSTableViewDelegate {
     }
     
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard row < directoryState.filteredItems.count else { return nil }
+        guard row < directoryState.filteredItems.count else {
+            // Clear stale data from reused cell
+            if let tableColumn = tableColumn {
+                let cell = tableView.makeView(withIdentifier: tableColumn.identifier, owner: nil) as? NSTableCellView
+                cell?.textField?.stringValue = ""
+                cell?.imageView?.image = nil
+                return cell
+            }
+            return nil
+        }
         let item = directoryState.filteredItems[row]
         
         // Determine which column
@@ -1318,9 +1332,9 @@ extension FileListViewController: DropTargetViewDelegate {
         let location = sender.draggingLocation
         let localLocation = tableView.convert(location, from: nil)
         let row = tableView.row(at: localLocation)
-        
+
         var destinationDir = directoryState.currentURL
-        
+
         // If hovering over a directory, use that as destination
         if row >= 0 && row < directoryState.filteredItems.count {
             let item = directoryState.filteredItems[row]
@@ -1329,7 +1343,23 @@ extension FileListViewController: DropTargetViewDelegate {
             }
         }
 
-        for sourceURL in urls {
+        // Filter out items that are already in the destination directory
+        let urlsToMove = urls.filter { sourceURL in
+            let sourceDir = sourceURL.deletingLastPathComponent()
+            // Skip if source is already in the destination directory (no-op drag)
+            return sourceDir != destinationDir
+        }
+
+        guard !urlsToMove.isEmpty else {
+            // No files to move - this was a no-op drag in the same directory
+            tableView.enumerateAvailableRowViews { rowView, _ in
+                rowView.isEmphasized = false
+            }
+            return true
+        }
+
+        var success = false
+        for sourceURL in urlsToMove {
             var destinationURL = destinationDir.appendingPathComponent(sourceURL.lastPathComponent)
 
             // Handle name conflicts
@@ -1343,6 +1373,7 @@ extension FileListViewController: DropTargetViewDelegate {
                 } else {
                     try FileManager.default.moveItem(at: sourceURL, to: destinationURL)
                 }
+                success = true
             } catch {
                 print("Error pasting \(sourceURL): \(error)")
             }
@@ -1353,9 +1384,11 @@ extension FileListViewController: DropTargetViewDelegate {
         tableView.enumerateAvailableRowViews { rowView, _ in
             rowView.isEmphasized = false
         }
-        
-        directoryState.reload()
-        tableView.reloadData()
+
+        if success {
+            directoryState.reload()
+            tableView.reloadData()
+        }
         return true
     }
 }

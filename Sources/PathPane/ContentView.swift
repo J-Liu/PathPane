@@ -103,7 +103,7 @@ class ContentViewController: NSViewController {
         // Observe global view mode changes
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(globalViewModeDidChange),
+            selector: #selector(globalViewModeDidChange(_:)),
             name: .globalViewModeDidChange,
             object: nil
         )
@@ -394,12 +394,50 @@ class ContentViewController: NSViewController {
             try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
             directoryState.reload()
             
-            // Start rename
+            // Select and start editing based on current view mode
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                self.fileListViewController?.startRenamingFile(at: folderURL)
+                self.selectAndEditItem(at: folderURL)
             }
         } catch {
             print("Error creating folder: \(error)")
+        }
+    }
+    
+    func createNewTextFile() {
+        let baseURL = directoryState.currentURL
+        var fileName = "New Text File.txt"
+        var fileURL = baseURL.appendingPathComponent(fileName)
+        var counter = 1
+        
+        while FileManager.default.fileExists(atPath: fileURL.path) {
+            fileName = "New Text File \(counter).txt"
+            fileURL = baseURL.appendingPathComponent(fileName)
+            counter += 1
+        }
+        
+        do {
+            try "".write(to: fileURL, atomically: true, encoding: .utf8)
+            directoryState.reload()
+            
+            // Select and start editing based on current view mode
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                self.selectAndEditItem(at: fileURL)
+            }
+        } catch {
+            print("Error creating text file: \(error)")
+        }
+    }
+    
+    private func selectAndEditItem(at url: URL) {
+        switch currentViewMode {
+        case .icon:
+            iconGridViewController?.startRenamingFile(at: url)
+        case .list:
+            fileListViewController?.startRenamingFile(at: url)
+        case .columns:
+            columnViewController?.startRenamingFile(at: url)
+        case .gallery:
+            galleryViewController?.startRenamingFile(at: url)
         }
     }
     
@@ -572,11 +610,18 @@ class ContentViewController: NSViewController {
         }
     }
 
-    @objc private func globalViewModeDidChange() {
+    @objc private func globalViewModeDidChange(_ notification: Notification) {
+        // Check if notification contains a specific viewMode
+        if let viewMode = notification.userInfo?["viewMode"] as? ViewMode {
+            _currentViewMode = viewMode
+            switchToViewMode(viewMode, force: true)
+            return
+        }
+        
         // Global view mode changed, update if we're using the default
         if !usesCustomViewMode {
             _currentViewMode = settings.viewMode
-            switchToViewMode(_currentViewMode)
+            switchToViewMode(_currentViewMode, force: true)
         }
     }
 

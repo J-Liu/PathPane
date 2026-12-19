@@ -677,7 +677,12 @@ class MainWindowController: NSWindowController {
         let newFolderItem = NSMenuItem(title: "New Folder", action: #selector(createNewFolder(_:)), keyEquivalent: "")
         newFolderItem.target = self
         menu.addItem(newFolderItem)
-        
+
+        // New Text File
+        let newTextFileItem = NSMenuItem(title: "New Text File", action: #selector(createNewTextFile(_:)), keyEquivalent: "")
+        newTextFileItem.target = self
+        menu.addItem(newTextFileItem)
+
         // New Folder with Selection
         let newFolderWithSelectionItem = NSMenuItem(title: "New Folder with Selection", action: hasSelection ? #selector(createNewFolderWithSelection(_:)) : nil, keyEquivalent: "")
         newFolderWithSelectionItem.target = self
@@ -1376,6 +1381,11 @@ class MainWindowController: NSWindowController {
     @objc func createNewFolder(_ sender: Any?) {
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.createNewFolder()
+    }
+
+    @objc func createNewTextFile(_ sender: Any?) {
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        contentVC?.createNewTextFile()
     }
 
     @objc func trashSelected(_ sender: Any?) {

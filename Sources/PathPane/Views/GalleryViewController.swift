@@ -330,6 +330,24 @@ class GalleryViewController: NSViewController {
             item.startEditing()
         }
     }
+
+    func startRenamingFile(at url: URL) {
+        // Find the index for this URL
+        for (index, item) in items.enumerated() {
+            if item.url == url {
+                currentIndex = index
+                thumbnailCollectionView.selectItems(at: [IndexPath(item: index, section: 0)], scrollPosition: .centeredHorizontally)
+                updatePreview(for: item)
+
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    if let thumbnailItem = self?.thumbnailCollectionView.item(at: IndexPath(item: index, section: 0)) as? GalleryThumbnailItem {
+                        thumbnailItem.startEditing()
+                    }
+                }
+                return
+            }
+        }
+    }
     
     // MARK: - Preview
     

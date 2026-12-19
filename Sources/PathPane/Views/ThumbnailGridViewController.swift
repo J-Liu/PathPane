@@ -533,16 +533,21 @@ class ThumbnailGridViewController: NSViewController {
 
     @objc private func createNewFolder() {
         let currentURL = directoryState.currentURL
-        var name = "untitled folder"
+        var name = "New Folder"
         var counter = 1
         while FileManager.default.fileExists(atPath: currentURL.appendingPathComponent(name).path) {
-            name = "untitled folder \(counter)"
+            name = "New Folder \(counter)"
             counter += 1
         }
         let newFolderURL = currentURL.appendingPathComponent(name)
         do {
             try FileManager.default.createDirectory(at: newFolderURL, withIntermediateDirectories: false)
             directoryState.reload()
+
+            // Select and start editing the new folder
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                self?.startRenamingFile(at: newFolderURL)
+            }
         } catch {
             print("Failed to create folder: \(error)")
         }
