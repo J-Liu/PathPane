@@ -448,6 +448,11 @@ enum LocalizationManager {
             .simplifiedChinese: "复制",
             .traditionalChinese: "複製"
         ],
+        "menu.makeAlias": [
+            .english: "Make Alias",
+            .simplifiedChinese: "制作替身",
+            .traditionalChinese: "製作替身"
+        ],
         "menu.cut": [
             .english: "Cut",
             .simplifiedChinese: "剪切",
@@ -472,6 +477,11 @@ enum LocalizationManager {
             .english: "Clear",
             .simplifiedChinese: "清除",
             .traditionalChinese: "清除"
+        ],
+        "menu.clearTag": [
+            .english: "Clear Tag",
+            .simplifiedChinese: "清除标签",
+            .traditionalChinese: "清除標籤"
         ],
         "menu.moveToTrash": [
             .english: "Move to Trash",
@@ -517,6 +527,11 @@ enum LocalizationManager {
             .english: "Add Folder to Sidebar",
             .simplifiedChinese: "将文件夹添加到侧边栏",
             .traditionalChinese: "將檔案夾加入到側邊欄"
+        ],
+        "menu.newFolderWithSelection": [
+            .english: "New Folder with Selection",
+            .simplifiedChinese: "用所选项目新建文件夹",
+            .traditionalChinese: "用所選項目新建檔案夾"
         ],
         "menu.noApplications": [
             .english: "No Applications Available",
@@ -886,6 +901,16 @@ enum LocalizationManager {
         ],
         
         // Toolbar
+        "toolbar.sidebar": [
+            .english: "Sidebar",
+            .simplifiedChinese: "侧边栏",
+            .traditionalChinese: "側邊欄"
+        ],
+        "toolbar.toggleSidebar": [
+            .english: "Toggle Sidebar",
+            .simplifiedChinese: "切换侧边栏",
+            .traditionalChinese: "切換側邊欄"
+        ],
         "toolbar.navigation": [
             .english: "Navigation",
             .simplifiedChinese: "导航",

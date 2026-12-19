@@ -281,12 +281,12 @@ class MainWindowController: NSWindowController {
 
     private func createSidebarToggleToolbarItem() -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("sidebarToggle"))
-        item.label = "Sidebar"
-        item.paletteLabel = "Sidebar"
-        item.toolTip = "Toggle Sidebar"
+        item.label = L("toolbar.sidebar")
+        item.paletteLabel = L("toolbar.sidebar")
+        item.toolTip = L("toolbar.toggleSidebar")
 
         let button = NSButton()
-        button.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: "Sidebar")
+        button.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: L("toolbar.sidebar"))
         button.bezelStyle = .inline
         button.isBordered = false
         button.target = self
@@ -298,30 +298,30 @@ class MainWindowController: NSWindowController {
 
     private func createNavigationToolbarItem() -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("navigation"))
-        item.label = "Navigation"
-        item.paletteLabel = "Navigation"
+        item.label = L("toolbar.navigation")
+        item.paletteLabel = L("toolbar.navigation")
 
         let segmentedControl = NSSegmentedControl()
         segmentedControl.segmentCount = 3
         segmentedControl.trackingMode = .selectOne
         segmentedControl.segmentStyle = .rounded
 
-        let backImage = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "Back")?
+        let backImage = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: L("menu.back"))?
             .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
         segmentedControl.setImage(backImage, forSegment: 0)
-        segmentedControl.setToolTip("Back", forSegment: 0)
+        segmentedControl.setToolTip(L("menu.back"), forSegment: 0)
         segmentedControl.setWidth(34, forSegment: 0)
 
-        let upImage = NSImage(systemSymbolName: "chevron.up", accessibilityDescription: "Up")?
+        let upImage = NSImage(systemSymbolName: "chevron.up", accessibilityDescription: L("menu.enclosingFolder"))?
             .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
         segmentedControl.setImage(upImage, forSegment: 1)
-        segmentedControl.setToolTip("Enclosing Folder", forSegment: 1)
+        segmentedControl.setToolTip(L("menu.enclosingFolder"), forSegment: 1)
         segmentedControl.setWidth(34, forSegment: 1)
 
-        let forwardImage = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Forward")?
+        let forwardImage = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: L("menu.forward"))?
             .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
         segmentedControl.setImage(forwardImage, forSegment: 2)
-        segmentedControl.setToolTip("Forward", forSegment: 2)
+        segmentedControl.setToolTip(L("menu.forward"), forSegment: 2)
         segmentedControl.setWidth(34, forSegment: 2)
 
         segmentedControl.target = self
@@ -335,8 +335,8 @@ class MainWindowController: NSWindowController {
 
     private func createViewModeToolbarItem() -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("viewMode"))
-        item.label = "View"
-        item.paletteLabel = "View Mode"
+        item.label = L("menu.view")
+        item.paletteLabel = L("toolbar.viewMode")
 
         let segmentedControl = NSSegmentedControl()
         segmentedControl.segmentCount = 4
@@ -372,12 +372,12 @@ class MainWindowController: NSWindowController {
 
     private func createSortToolbarItem() -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("sort"))
-        item.label = "Sort"
-        item.paletteLabel = "Sort"
-        item.toolTip = "Sort"
+        item.label = L("toolbar.sort")
+        item.paletteLabel = L("toolbar.sort")
+        item.toolTip = L("toolbar.sort")
 
         let button = NSButton()
-        button.image = NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: "Sort")
+        button.image = NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: L("toolbar.sort"))
         button.bezelStyle = .inline
         button.isBordered = false
         button.target = self
@@ -395,55 +395,55 @@ class MainWindowController: NSWindowController {
         let sortByMenu = NSMenu()
         sortByMenu.autoenablesItems = false
 
-        let sortByRelevance = NSMenuItem(title: "Relevance", action: #selector(sortByRelevance(_:)), keyEquivalent: "")
+        let sortByRelevance = NSMenuItem(title: L("menu.sortByRelevance"), action: #selector(sortByRelevance(_:)), keyEquivalent: "")
         sortByRelevance.target = self
         sortByRelevance.tag = SortBy.relevance.hashValue
         sortByMenu.addItem(sortByRelevance)
 
-        let sortByName = NSMenuItem(title: "Name", action: #selector(sortByName(_:)), keyEquivalent: "")
+        let sortByName = NSMenuItem(title: L("menu.sortByName"), action: #selector(sortByName(_:)), keyEquivalent: "")
         sortByName.target = self
         sortByName.tag = SortBy.name.hashValue
         sortByMenu.addItem(sortByName)
 
-        let sortBySize = NSMenuItem(title: "Size", action: #selector(sortBySize(_:)), keyEquivalent: "")
+        let sortBySize = NSMenuItem(title: L("menu.sortBySize"), action: #selector(sortBySize(_:)), keyEquivalent: "")
         sortBySize.target = self
         sortBySize.tag = SortBy.size.hashValue
         sortByMenu.addItem(sortBySize)
 
-        let sortByDateModified = NSMenuItem(title: "Date Modified", action: #selector(sortByDate(_:)), keyEquivalent: "")
+        let sortByDateModified = NSMenuItem(title: L("menu.sortByDate"), action: #selector(sortByDate(_:)), keyEquivalent: "")
         sortByDateModified.target = self
         sortByDateModified.tag = SortBy.dateModified.hashValue
         sortByMenu.addItem(sortByDateModified)
 
-        let sortByDateCreated = NSMenuItem(title: "Date Created", action: #selector(sortByDateCreated(_:)), keyEquivalent: "")
+        let sortByDateCreated = NSMenuItem(title: L("menu.sortByDateCreated"), action: #selector(sortByDateCreated(_:)), keyEquivalent: "")
         sortByDateCreated.target = self
         sortByDateCreated.tag = SortBy.dateCreated.hashValue
         sortByMenu.addItem(sortByDateCreated)
 
-        let sortByKind = NSMenuItem(title: "Kind", action: #selector(sortByKind(_:)), keyEquivalent: "")
+        let sortByKind = NSMenuItem(title: L("menu.sortByKind"), action: #selector(sortByKind(_:)), keyEquivalent: "")
         sortByKind.target = self
         sortByKind.tag = SortBy.kind.hashValue
         sortByMenu.addItem(sortByKind)
 
-        let sortByItem = NSMenuItem(title: "Sort By", action: nil, keyEquivalent: "")
+        let sortByItem = NSMenuItem(title: L("menu.sortBy"), action: nil, keyEquivalent: "")
         sortByItem.submenu = sortByMenu
         menu.addItem(sortByItem)
 
         menu.addItem(NSMenuItem.separator())
 
         // Ascending/Descending
-        let ascendingItem = NSMenuItem(title: "Ascending", action: #selector(setSortAscending(_:)), keyEquivalent: "")
+        let ascendingItem = NSMenuItem(title: L("menu.ascending"), action: #selector(setSortAscending(_:)), keyEquivalent: "")
         ascendingItem.target = self
         menu.addItem(ascendingItem)
 
-        let descendingItem = NSMenuItem(title: "Descending", action: #selector(setSortDescending(_:)), keyEquivalent: "")
+        let descendingItem = NSMenuItem(title: L("menu.descending"), action: #selector(setSortDescending(_:)), keyEquivalent: "")
         descendingItem.target = self
         menu.addItem(descendingItem)
 
         menu.addItem(NSMenuItem.separator())
 
         // Show hidden files
-        let showHiddenItem = NSMenuItem(title: "Show Hidden Files", action: #selector(toggleHiddenFiles(_:)), keyEquivalent: "")
+        let showHiddenItem = NSMenuItem(title: L("menu.showHiddenFiles"), action: #selector(toggleHiddenFiles(_:)), keyEquivalent: "")
         showHiddenItem.target = self
         menu.addItem(showHiddenItem)
 
@@ -520,12 +520,12 @@ class MainWindowController: NSWindowController {
 
     private func createShareToolbarItem() -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("share"))
-        item.label = "Share"
-        item.paletteLabel = "Share"
-        item.toolTip = "Share"
+        item.label = L("toolbar.share")
+        item.paletteLabel = L("toolbar.share")
+        item.toolTip = L("toolbar.share")
 
         let button = NSButton()
-        button.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: "Share")
+        button.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: L("toolbar.share"))
         button.bezelStyle = .inline
         button.isBordered = false
         button.target = self
@@ -543,12 +543,12 @@ class MainWindowController: NSWindowController {
 
     private func createTagsToolbarItem() -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("tags"))
-        item.label = "Tags"
-        item.paletteLabel = "Tags"
-        item.toolTip = "Tags"
+        item.label = L("menu.tags")
+        item.paletteLabel = L("menu.tags")
+        item.toolTip = L("menu.tags")
 
         let button = NSButton()
-        button.image = NSImage(systemSymbolName: "tag", accessibilityDescription: "Tags")
+        button.image = NSImage(systemSymbolName: "tag", accessibilityDescription: L("menu.tags"))
         button.bezelStyle = .inline
         button.isBordered = false
         button.target = self
@@ -565,7 +565,8 @@ class MainWindowController: NSWindowController {
 
         let colors = ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray"]
         for color in colors {
-            let menuItem = NSMenuItem(title: color, action: #selector(applyTag(_:)), keyEquivalent: "")
+            let localizedKey = "tag.color.\(color.lowercased())"
+            let menuItem = NSMenuItem(title: L(localizedKey), action: #selector(applyTag(_:)), keyEquivalent: "")
             menuItem.target = self
             menuItem.representedObject = color
             menu.addItem(menuItem)
@@ -573,7 +574,7 @@ class MainWindowController: NSWindowController {
 
         // Add separator and Clear Tag option
         menu.addItem(NSMenuItem.separator())
-        let clearItem = NSMenuItem(title: "Clear Tag", action: #selector(clearTag), keyEquivalent: "")
+        let clearItem = NSMenuItem(title: L("menu.clearTag"), action: #selector(clearTag), keyEquivalent: "")
         clearItem.target = self
         menu.addItem(clearItem)
 
@@ -587,13 +588,13 @@ class MainWindowController: NSWindowController {
 
     private func createActionsToolbarItem() -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("actions"))
-        item.label = "Actions"
-        item.paletteLabel = "Actions"
-        item.toolTip = "Actions"
+        item.label = L("toolbar.actions")
+        item.paletteLabel = L("toolbar.actions")
+        item.toolTip = L("toolbar.actions")
 
         // Use ellipsis.circle for circular button with 3 dots
         let button = NSButton()
-        button.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: "Actions")
+        button.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: L("toolbar.actions"))
         button.bezelStyle = .inline
         button.isBordered = false
         button.target = self
@@ -611,11 +612,11 @@ class MainWindowController: NSWindowController {
         let hasSelection = !getSelectedItems().isEmpty
         
         // Open / Open With
-        let openItem = NSMenuItem(title: "Open", action: hasSelection ? #selector(openSelected(_:)) : nil, keyEquivalent: "")
+        let openItem = NSMenuItem(title: L("menu.open"), action: hasSelection ? #selector(openSelected(_:)) : nil, keyEquivalent: "")
         openItem.target = self
         menu.addItem(openItem)
         
-        let openWithItem = NSMenuItem(title: "Open With", action: nil, keyEquivalent: "")
+        let openWithItem = NSMenuItem(title: L("menu.openWith"), action: nil, keyEquivalent: "")
         openWithItem.target = self
         openWithItem.submenu = createOpenWithMenu()
         openWithItem.isEnabled = hasSelection
@@ -624,46 +625,46 @@ class MainWindowController: NSWindowController {
         menu.addItem(NSMenuItem.separator())
 
         // Quick Look
-        let quickLookItem = NSMenuItem(title: "Quick Look", action: hasSelection ? #selector(quickLookSelected(_:)) : nil, keyEquivalent: "y")
+        let quickLookItem = NSMenuItem(title: L("menu.quickLook"), action: hasSelection ? #selector(quickLookSelected(_:)) : nil, keyEquivalent: "y")
         quickLookItem.target = self
         menu.addItem(quickLookItem)
         
         // Get Info
-        let getInfoItem = NSMenuItem(title: "Get Info", action: hasSelection ? #selector(getInfoSelected(_:)) : nil, keyEquivalent: "i")
+        let getInfoItem = NSMenuItem(title: L("menu.getInfo"), action: hasSelection ? #selector(getInfoSelected(_:)) : nil, keyEquivalent: "i")
         getInfoItem.target = self
         menu.addItem(getInfoItem)
 
         menu.addItem(NSMenuItem.separator())
 
         // Rename
-        let renameItem = NSMenuItem(title: "Rename…", action: hasSelection ? #selector(renameSelected(_:)) : nil, keyEquivalent: "")
+        let renameItem = NSMenuItem(title: L("menu.rename"), action: hasSelection ? #selector(renameSelected(_:)) : nil, keyEquivalent: "")
         renameItem.target = self
         menu.addItem(renameItem)
         
         // Duplicate
-        let duplicateItem = NSMenuItem(title: "Duplicate", action: hasSelection ? #selector(duplicateSelected(_:)) : nil, keyEquivalent: "")
+        let duplicateItem = NSMenuItem(title: L("menu.duplicate"), action: hasSelection ? #selector(duplicateSelected(_:)) : nil, keyEquivalent: "")
         duplicateItem.target = self
         menu.addItem(duplicateItem)
         
         // Make Alias
-        let aliasItem = NSMenuItem(title: "Make Alias", action: hasSelection ? #selector(makeAliasSelected(_:)) : nil, keyEquivalent: "")
+        let aliasItem = NSMenuItem(title: L("menu.makeAlias"), action: hasSelection ? #selector(makeAliasSelected(_:)) : nil, keyEquivalent: "")
         aliasItem.target = self
         menu.addItem(aliasItem)
         
         // Compress
-        let compressItem = NSMenuItem(title: "Compress", action: hasSelection ? #selector(compressSelected(_:)) : nil, keyEquivalent: "")
+        let compressItem = NSMenuItem(title: L("menu.compress"), action: hasSelection ? #selector(compressSelected(_:)) : nil, keyEquivalent: "")
         compressItem.target = self
         menu.addItem(compressItem)
 
         menu.addItem(NSMenuItem.separator())
 
         // Copy
-        let copyItem = NSMenuItem(title: "Copy", action: hasSelection ? #selector(copySelectedItems(_:)) : nil, keyEquivalent: "c")
+        let copyItem = NSMenuItem(title: L("menu.copy"), action: hasSelection ? #selector(copySelectedItems(_:)) : nil, keyEquivalent: "c")
         copyItem.target = self
         menu.addItem(copyItem)
         
         // Paste
-        let pasteItem = NSMenuItem(title: "Paste", action: #selector(pasteItems(_:)), keyEquivalent: "v")
+        let pasteItem = NSMenuItem(title: L("menu.paste"), action: #selector(pasteItems(_:)), keyEquivalent: "v")
         pasteItem.target = self
         pasteItem.isEnabled = FileClipboard.shared.hasContent()
         menu.addItem(pasteItem)
@@ -671,24 +672,24 @@ class MainWindowController: NSWindowController {
         menu.addItem(NSMenuItem.separator())
 
         // New Folder
-        let newFolderItem = NSMenuItem(title: "New Folder", action: #selector(createNewFolder(_:)), keyEquivalent: "")
+        let newFolderItem = NSMenuItem(title: L("menu.newFolder"), action: #selector(createNewFolder(_:)), keyEquivalent: "")
         newFolderItem.target = self
         menu.addItem(newFolderItem)
 
         // New Text File
-        let newTextFileItem = NSMenuItem(title: "New Text File", action: #selector(createNewTextFile(_:)), keyEquivalent: "")
+        let newTextFileItem = NSMenuItem(title: L("menu.newTextFile"), action: #selector(createNewTextFile(_:)), keyEquivalent: "")
         newTextFileItem.target = self
         menu.addItem(newTextFileItem)
 
         // New Folder with Selection
-        let newFolderWithSelectionItem = NSMenuItem(title: "New Folder with Selection", action: hasSelection ? #selector(createNewFolderWithSelection(_:)) : nil, keyEquivalent: "")
+        let newFolderWithSelectionItem = NSMenuItem(title: L("menu.newFolderWithSelection"), action: hasSelection ? #selector(createNewFolderWithSelection(_:)) : nil, keyEquivalent: "")
         newFolderWithSelectionItem.target = self
         menu.addItem(newFolderWithSelectionItem)
 
         menu.addItem(NSMenuItem.separator())
 
         // Move to Trash
-        let trashItem = NSMenuItem(title: "Move to Trash", action: hasSelection ? #selector(trashSelected(_:)) : nil, keyEquivalent: "")
+        let trashItem = NSMenuItem(title: L("menu.moveToTrash"), action: hasSelection ? #selector(trashSelected(_:)) : nil, keyEquivalent: "")
         trashItem.target = self
         menu.addItem(trashItem)
 
@@ -700,7 +701,7 @@ class MainWindowController: NSWindowController {
 
         guard let selectedItem = getSelectedItems().first,
               !selectedItem.isDirectory else {
-            let defaultItem = NSMenuItem(title: "No Applications Available", action: nil, keyEquivalent: "")
+            let defaultItem = NSMenuItem(title: L("menu.noApplications"), action: nil, keyEquivalent: "")
             defaultItem.isEnabled = false
             menu.addItem(defaultItem)
             return menu
@@ -711,7 +712,7 @@ class MainWindowController: NSWindowController {
         let appURLs = NSWorkspace.shared.urlsForApplications(toOpen: url)
 
         if appURLs.isEmpty {
-            let defaultItem = NSMenuItem(title: "No Applications Available", action: nil, keyEquivalent: "")
+            let defaultItem = NSMenuItem(title: L("menu.noApplications"), action: nil, keyEquivalent: "")
             defaultItem.isEnabled = false
             menu.addItem(defaultItem)
         } else {
@@ -741,7 +742,7 @@ class MainWindowController: NSWindowController {
 
         // Add "Other..." option
         menu.addItem(NSMenuItem.separator())
-        let otherItem = NSMenuItem(title: "Other...", action: #selector(chooseApplicationForOpenWith(_:)), keyEquivalent: "")
+        let otherItem = NSMenuItem(title: L("menu.other"), action: #selector(chooseApplicationForOpenWith(_:)), keyEquivalent: "")
         otherItem.target = self
         menu.addItem(otherItem)
 
@@ -756,7 +757,7 @@ class MainWindowController: NSWindowController {
         panel.canChooseDirectories = false
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.allowedContentTypes = [.application]
-        panel.message = "Select an application to open \"\(selectedItem.name)\""
+        panel.message = String(format: L("menu.selectAppToOpen"), selectedItem.name)
 
         if panel.runModal() == .OK, let appURL = panel.url {
             NSWorkspace.shared.open([selectedItem.url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
@@ -792,13 +793,13 @@ class MainWindowController: NSWindowController {
 
     private func createSearchToolbarItem() -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("search"))
-        item.label = "Search"
-        item.paletteLabel = "Search"
-        item.toolTip = "Search"
+        item.label = L("toolbar.search")
+        item.paletteLabel = L("toolbar.search")
+        item.toolTip = L("toolbar.search")
 
         // Create search field
         let searchField = NSSearchField()
-        searchField.placeholderString = "Search"
+        searchField.placeholderString = L("toolbar.search")
         searchField.target = self
         searchField.action = #selector(performSearch(_:))
         searchField.bezelStyle = .roundedBezel
@@ -1579,6 +1580,22 @@ class MainWindowController: NSWindowController {
             name: .openInNewTab,
             object: nil
         )
+        
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(rebuildToolbar),
+            name: .languageChanged,
+            object: nil
+        )
+    }
+    
+    @objc private func rebuildToolbar() {
+        // Rebuild toolbar items with new language
+        if let window = window {
+            toolbar?.isVisible = false
+            setupToolbar(for: window)
+            toolbar?.isVisible = true
+        }
     }
 
     @objc private func handleToggleSidebar() {

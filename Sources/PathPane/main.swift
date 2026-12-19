@@ -85,6 +85,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
            let viewMenu = viewMenuItem.submenu {
             viewMenu.delegate = viewMenuDelegate
         }
+        
+        // Listen for language changes to rebuild menu
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(rebuildMainMenu),
+            name: .languageChanged,
+            object: nil
+        )
+    }
+    
+    @objc private func rebuildMainMenu() {
+        let mainMenu = MenuBuilder.buildMainMenu()
+        NSApplication.shared.mainMenu = mainMenu
+        
+        // Re-set up View menu delegate
+        if let viewMenuItem = mainMenu.items.first(where: { $0.title == L("menu.view") }),
+           let viewMenu = viewMenuItem.submenu {
+            viewMenu.delegate = viewMenuDelegate
+        }
     }
 
     private func setupKeyHandlers() {
