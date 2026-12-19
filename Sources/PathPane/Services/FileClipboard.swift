@@ -159,7 +159,7 @@ extension FileClipboard {
         var counter = 1
         
         while FileManager.default.fileExists(atPath: newURL.path) {
-            let newFileName = counter == 1 ? "\(fileName) copy" : "\(fileName) copy \(counter)"
+            let newFileName = counter == 1 ? "\(fileName)_copy" : "\(fileName)_copy\(counter)"
             newURL = directory.appendingPathComponent(newFileName).appendingPathExtension(fileExtension)
             counter += 1
         }

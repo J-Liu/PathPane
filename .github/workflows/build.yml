@@ -1,149 +1,190 @@
-name: Build and Release
+name: Build macOS App
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: [ 'v*' ]
   workflow_dispatch:
 
-env:
-  APP_NAME: PathPane
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: macos-latest
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
 
-      - name: Cache Swift packages
-        uses: actions/cache@v4
-        with:
-          path: |
-            .build
-            ~/Library/Caches/org.swift.swiftpm
-            ~/Library/Developer/Xcode/DerivedData
-          key: ${{ runner.os }}-swift-${{ hashFiles('Package.swift', 'Package.resolved') }}
-          restore-keys: |
-            ${{ runner.os }}-swift-
+    - name: Cache Swift packages
+      uses: actions/cache@v4
+      with:
+        path: |
+          .build
+          ~/Library/Caches/org.swift.swiftpm
+        key: ${{ runner.os }}-spm-${{ hashFiles('**/Package.resolved') }}
+        restore-keys: |
+          ${{ runner.os }}-spm-
 
-      - name: Import signing certificate
-        env:
-          SIGNING_CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
-          SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
-        run: |
-          # Create temporary keychain
-          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
-          security create-keychain -p "" $KEYCHAIN_PATH
-          security set-keychain-settings -lut 21600 $KEYCHAIN_PATH
-          security unlock-keychain -p "" $KEYCHAIN_PATH
+    - name: Import signing certificate
+      run: |
+        # Decode .p12 from secret
+        echo "${{ secrets.SIGNING_CERTIFICATE }}" | base64 --decode > /tmp/cert.p12
 
-          # Import certificate
-          CERT_PATH=$RUNNER_TEMP/certificate.p12
-          echo -n "$SIGNING_CERTIFICATE" | base64 --decode -o $CERT_PATH
-          security import $CERT_PATH -P "$SIGNING_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
-          security list-keychain -d user -s $KEYCHAIN_PATH
+        # Create and unlock a temporary keychain
+        security create-keychain -p "" build.keychain
+        security default-keychain -s build.keychain
+        security unlock-keychain -p "" build.keychain
 
-      - name: Build app
-        run: |
-          chmod +x build.sh
-          ./build.sh
+        # Import the .p12
+        security import /tmp/cert.p12 -k build.keychain \
+          -P "${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}" \
+          -T /usr/bin/codesign
 
-      - name: Create ZIP for Sparkle
-        run: |
-          cd .build/release
-          ditto -c -k --sequesterRsrc --keepParent "${{ env.APP_NAME }}.app" "${{ env.APP_NAME }}-${{ github.ref_name }}.zip"
+        # Allow codesign to access the key without prompting
+        security set-key-partition-list -S apple-tool:,apple:,codesign: \
+          -s -k "" build.keychain
 
-      - name: Sign update for Sparkle
-        env:
-          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        run: |
-          # Download sign_update tool if not present
-          if [ ! -f sign_update ]; then
-            curl -L -o sign_update https://github.com/sparkle-project/Sparkle/releases/latest/download/sign_update
-            chmod +x sign_update
-          fi
+        # Export the certificate part as PEM and add it as trusted
+        security find-certificate -c "Local Development Signing" -p build.keychain > /tmp/cert.pem
+        sudo security add-trusted-cert -d -r trustRoot \
+          -k /Library/Keychains/System.keychain /tmp/cert.pem
 
-          cd .build/release
-          SIGNATURE=$(../../sign_update "${{ env.APP_NAME }}-${{ github.ref_name }}.zip" "$SPARKLE_PRIVATE_KEY")
-          echo "SPARKLE_SIGNATURE=$SIGNATURE" >> $GITHUB_ENV
+        rm /tmp/cert.p12 /tmp/cert.pem
 
-          # Get file size
-          FILE_SIZE=$(stat -f%z "${{ env.APP_NAME }}-${{ github.ref_name }}.zip")
-          echo "FILE_SIZE=$FILE_SIZE" >> $GITHUB_ENV
+    - name: Build and package
+      run: |
+        chmod +x build.sh
+        ./build.sh
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.APP_NAME }}
-          path: |
-            .build/release/${{ env.APP_NAME }}.app
-            .build/release/${{ env.APP_NAME }}-${{ github.ref_name }}.zip
+    - name: Create ZIP for Sparkle
+      if: startsWith(github.ref, 'refs/tags/')
+      run: |
+        VERSION="${GITHUB_REF_NAME#v}"
+        ditto -c -k --keepParent PathPane.app "PathPane-${VERSION}.zip"
 
-      - name: Create Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            .build/release/${{ env.APP_NAME }}-${{ github.ref_name }}.zip
-          generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    - name: Sign update
+      if: startsWith(github.ref, 'refs/tags/')
+      id: sign
+      run: |
+        VERSION="${GITHUB_REF_NAME#v}"
+        ZIP="PathPane-${VERSION}.zip"
 
-      - name: Update appcast.xml
-        env:
-          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        run: |
-          # Extract version from tag (v0.1.0 -> 0.1.0)
-          VERSION=${GITHUB_REF_NAME#v}
+        echo "${{ secrets.SPARKLE_PRIVATE_KEY }}" > /tmp/sparkle_key.txt
+        RAW=$(./.build/artifacts/sparkle/Sparkle/bin/sign_update "$ZIP" --ed-key-file /tmp/sparkle_key.txt)
+        rm /tmp/sparkle_key.txt
 
-          # Get build number from Info.plist
-          BUILD_NUMBER=$(defaults read "$(pwd)/.build/release/${{ env.APP_NAME }}.app/Contents/Info.plist" CFBundleVersion)
+        # Extract just the base64 signature from: sparkle:edSignature="..." length="..."
+        SIGNATURE=$(echo "$RAW" | sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p')
 
-          # Get current date in RFC 2822 format
-          PUB_DATE=$(date -R)
+        LENGTH=$(stat -f%z "$ZIP")
+        BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" PathPane.app/Contents/Info.plist)
 
-          # Create new item entry
-          python3 << EOF
-          import xml.etree.ElementTree as ET
+        echo "signature=$SIGNATURE" >> "$GITHUB_OUTPUT"
+        echo "length=$LENGTH" >> "$GITHUB_OUTPUT"
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        echo "build=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
 
-          # Parse existing appcast
-          tree = ET.parse('docs/appcast.xml')
-          root = tree.getroot()
-          channel = root.find('channel')
+    - name: Upload app bundle
+      uses: actions/upload-artifact@v4
+      with:
+        name: PathPane-app
+        path: PathPane.app
 
-          # Create new item
-          item = ET.SubElement(channel, 'item')
-          title = ET.SubElement(item, 'title')
-          title.text = f'Version {VERSION}'
-          pubdate = ET.SubElement(item, 'pubDate')
-          pubdate.text = '{PUB_DATE}'
+    - name: Create Release
+      if: startsWith(github.ref, 'refs/tags/')
+      uses: softprops/action-gh-release@v2
+      with:
+        files: |
+          PathPane-*.zip
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-          # Sparkle namespace
-          ns = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
+    - name: Update appcast
+      if: startsWith(github.ref, 'refs/tags/')
+      run: |
+        VERSION="${{ steps.sign.outputs.version }}"
+        SIGNATURE="${{ steps.sign.outputs.signature }}"
+        LENGTH="${{ steps.sign.outputs.length }}"
+        BUILD="${{ steps.sign.outputs.build }}"
+        DATE=$(date -u +"%a, %d %b %Y %H:%M:%S +0000")
 
-          version = ET.SubElement(item, f'{ns}version')
-          version.text = '{BUILD_NUMBER}'
-          short_version = ET.SubElement(item, f'{ns}shortVersionString')
-          short_version.text = '{VERSION}'
-          min_sys = ET.SubElement(item, f'{ns}minimumSystemVersion')
-          min_sys.text = '14.0'
+        # Update appcast.xml using Python with proper formatting
+        python3 << 'PYEOF'
+        import re
+        from datetime import datetime
 
-          enclosure = ET.SubElement(item, 'enclosure')
-          enclosure.set('url', f'https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ env.APP_NAME }}-${{ github.ref_name }}.zip')
-          enclosure.set(f'{{{ns[1:-1]}}}edSignature', '${{ env.SPARKLE_SIGNATURE }}')
-          enclosure.set('length', '${{ env.FILE_SIZE }}')
-          enclosure.set('type', 'application/octet-stream')
+        version = "${{ steps.sign.outputs.version }}"
+        signature = "${{ steps.sign.outputs.signature }}"
+        length = "${{ steps.sign.outputs.length }}"
+        build = "${{ steps.sign.outputs.build }}"
+        date_str = datetime.utcnow().strftime("%a, %d %b %Y %H:%M:%S +0000")
 
-          # Write updated appcast
-          tree.write('docs/appcast.xml', encoding='utf-8', xml_declaration=True)
-          EOF
+        # Read existing file
+        with open("docs/appcast.xml") as f:
+            content = f.read()
 
-          # Commit and push
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/appcast.xml
-          git commit -m "Update appcast.xml for ${{ github.ref_name }}"
-          git push
+        # Find the first <item> to detect indentation
+        match = re.search(r'( *)<item>', content)
+        if match:
+            indent = match.group(1)  # e.g., 8 spaces
+            pos = match.start()
+            inner = "    " + indent  # inner indent = 12 spaces
+
+            # Build new item with detected indentation
+            lines = [
+                indent + "<item>",
+                inner + f"<title>Version {version}</title>",
+                inner + f"<pubDate>{date_str}</pubDate>",
+                inner + f"<sparkle:version>{build}</sparkle:version>",
+                inner + f"<sparkle:shortVersionString>{version}</sparkle:shortVersionString>",
+                inner + "<sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>",
+                inner + "<enclosure",
+                inner + '    url="https://github.com/J-Liu/PathPane/releases/download/v' + version + '/PathPane-' + version + '.zip"',
+                inner + '    sparkle:edSignature="' + signature + '"',
+                inner + '    length="' + length + '"',
+                inner + '    type="application/octet-stream"/>',
+                indent + "</item>",
+            ]
+            new_item = "\n".join(lines)
+
+            # Insert before first existing item
+            content = content[:pos] + new_item + "\n" + indent + "<item>" + content[match.end():]
+        else:
+            # No existing items, insert after <language>
+            indent = "        "
+            inner = "            "
+            lines = [
+                indent + "<item>",
+                inner + f"<title>Version {version}</title>",
+                inner + f"<pubDate>{date_str}</pubDate>",
+                inner + f"<sparkle:version>{build}</sparkle:version>",
+                inner + f"<sparkle:shortVersionString>{version}</sparkle:shortVersionString>",
+                inner + "<sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>",
+                inner + "<enclosure",
+                inner + '    url="https://github.com/J-Liu/PathPane/releases/download/v' + version + '/PathPane-' + version + '.zip"',
+                inner + '    sparkle:edSignature="' + signature + '"',
+                inner + '    length="' + length + '"',
+                inner + '    type="application/octet-stream"/>',
+                indent + "</item>",
+            ]
+            new_item = "\n".join(lines)
+            content = re.sub(
+                r'(<language>en</language>)',
+                r'\1\n' + new_item,
+                content,
+                count=1
+            )
+
+        with open("docs/appcast.xml", "w") as f:
+            f.write(content)
+        PYEOF
+
+        # Commit and push
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+        git add docs/appcast.xml
+        git commit -m "Update appcast for v${VERSION}"
+        git push origin HEAD:main

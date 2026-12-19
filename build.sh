@@ -1,120 +1,66 @@
 #!/bin/bash
+# build.sh
+# Builds the PathPane Swift package and packages it into a proper .app bundle.
+# Usage: ./build.sh
 
-# Build script for PathPane
-# Creates a properly signed .app bundle
-
-set -e
+set -euo pipefail
 
 APP_NAME="PathPane"
-BUILD_DIR=".build/release"
-APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
-CONTENTS="$APP_BUNDLE/Contents"
-MACOS="$CONTENTS/MacOS"
-RESOURCES="$CONTENTS/Resources"
-FRAMEWORKS="$CONTENTS/Frameworks"
+BUILD_CONFIG="release"
 
-# Get the version from git tag or use default
-if git describe --tags --exact-match 2>/dev/null; then
-    VERSION=$(git describe --tags --exact-match | sed 's/^v//')
-else
-    VERSION="0.1.0"
+# Resolve project root (script is in root)
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT_DIR"
+
+# 1. Build the binary
+echo "==> Building ${APP_NAME} (${BUILD_CONFIG})..."
+swift build -c "$BUILD_CONFIG"
+
+BINARY_PATH="$(swift build -c "$BUILD_CONFIG" --show-bin-path)/${APP_NAME}"
+if [ ! -f "$BINARY_PATH" ]; then
+    echo "Error: binary not found at ${BINARY_PATH}"
+    exit 1
 fi
 
-BUILD_NUMBER=$(git rev-list --count HEAD 2>/dev/null || echo "1")
+# 2. Assemble .app bundle structure (in root directory)
+APP_BUNDLE="${ROOT_DIR}/${APP_NAME}.app"
+echo "==> Assembling ${APP_BUNDLE}..."
 
-echo "Building $APP_NAME version $VERSION (build $BUILD_NUMBER)"
-
-# Build with Swift
-echo "Building release configuration..."
-swift build -c release
-
-# Create app bundle structure
-echo "Creating app bundle structure..."
-mkdir -p "$MACOS"
-mkdir -p "$RESOURCES"
-mkdir -p "$FRAMEWORKS"
+rm -rf "$APP_BUNDLE"
+mkdir -p "${APP_BUNDLE}/Contents/MacOS"
+mkdir -p "${APP_BUNDLE}/Contents/Resources"
 
 # Copy main executable
-echo "Copying executable..."
-cp "$BUILD_DIR/$APP_NAME" "$MACOS/"
+cp "$BINARY_PATH" "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
 
-# Copy Info.plist
-echo "Copying Info.plist..."
-if [ -f "Resources/Info.plist" ]; then
-    cp "Resources/Info.plist" "$CONTENTS/"
-else
-    # Create Info.plist if not exists
-    cat > "$CONTENTS/Info.plist" << EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleDevelopmentRegion</key>
-    <string>en</string>
-    <key>CFBundleExecutable</key>
-    <string>$APP_NAME</string>
-    <key>CFBundleIconFile</key>
-    <string>AppIcon</string>
-    <key>CFBundleIdentifier</key>
-    <string>com.jliu.PathPane</string>
-    <key>CFBundleInfoDictionaryVersion</key>
-    <string>6.0</string>
-    <key>CFBundleName</key>
-    <string>$APP_NAME</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>$VERSION</string>
-    <key>CFBundleVersion</key>
-    <string>$BUILD_NUMBER</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>14.0</string>
-    <key>NSHighResolutionCapable</key>
-    <true/>
-    <key>NSPrincipalClass</key>
-    <string>NSApplication</string>
-    <key>SUEnableInstallerLauncherService</key>
-    <true/>
-    <key>SUFeedURL</key>
-    <string>https://raw.githubusercontent.com/J-Liu/PathPane/main/docs/appcast.xml</string>
-    <key>SUPublicEDKey</key>
-    <string></string>
-</dict>
-</plist>
-EOF
+# Copy Info.plist from Resources/
+cp "${ROOT_DIR}/Resources/Info.plist" "${APP_BUNDLE}/Contents/Info.plist"
+
+# Copy pre-compiled icon assets (committed to git)
+ICON_DIR="${ROOT_DIR}/Resources/Compiled"
+if [ -f "${ICON_DIR}/Assets.car" ]; then
+    cp "${ICON_DIR}/Assets.car" "${APP_BUNDLE}/Contents/Resources/Assets.car"
+fi
+if [ -f "${ICON_DIR}/${APP_NAME}.icns" ]; then
+    cp "${ICON_DIR}/${APP_NAME}.icns" "${APP_BUNDLE}/Contents/Resources/${APP_NAME}.icns"
 fi
 
-# Update version in Info.plist
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$CONTENTS/Info.plist" 2>/dev/null || \
-    /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $VERSION" "$CONTENTS/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$CONTENTS/Info.plist" 2>/dev/null || \
-    /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $BUILD_NUMBER" "$CONTENTS/Info.plist"
-
-# Copy icon files
-echo "Copying resources..."
-if [ -f "Resources/Assets.car" ]; then
-    cp "Resources/Assets.car" "$RESOURCES/"
-fi
-if [ -f "Resources/AppIcon.icns" ]; then
-    cp "Resources/AppIcon.icns" "$RESOURCES/"
-fi
-
-# Copy Sparkle.framework if it exists
-if [ -d "Frameworks/Sparkle.framework" ]; then
-    echo "Copying Sparkle.framework..."
-    cp -R "Frameworks/Sparkle.framework" "$FRAMEWORKS/"
-
-    # Sign Sparkle framework
-    codesign --force --sign - "$FRAMEWORKS/Sparkle.framework/Versions/A"
+# Copy Sparkle.framework
+SPARKLE_FRAMEWORK="${ROOT_DIR}/.build/release/Sparkle.framework"
+if [ -d "$SPARKLE_FRAMEWORK" ]; then
+    echo "==> Copying Sparkle.framework..."
+    mkdir -p "${APP_BUNDLE}/Contents/Frameworks"
+    cp -a "$SPARKLE_FRAMEWORK" "${APP_BUNDLE}/Contents/Frameworks/"
 fi
 
 # Add rpath for frameworks
-echo "Adding rpath..."
-install_name_tool -add_rpath @executable_path/../Frameworks "$MACOS/$APP_NAME" 2>/dev/null || true
+install_name_tool -add_rpath "@executable_path/../Frameworks" "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}" 2>/dev/null || true
 
-# Sign the app
-echo "Signing application..."
-codesign --force --deep --sign - "$APP_BUNDLE"
-
-echo "Build complete: $APP_BUNDLE"
-echo "Version: $VERSION (build $BUILD_NUMBER)"
+# 3. Sign with local certificate (stable identity for TCC)
+echo "==> Signing..."
+codesign --force --deep --sign "Local Development Signing" \
+    --entitlements "${ROOT_DIR}/Resources/PathPane.entitlements" \
+    "$APP_BUNDLE"
+echo ""
+echo "==> Done: ${APP_BUNDLE}"
+echo "    Run:  open \"${APP_BUNDLE}\""

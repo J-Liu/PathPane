@@ -248,6 +248,16 @@ extension LocalizationManager {
                 .english: "Log file path",
                 .simplifiedChinese: "日志文件路径",
                 .traditionalChinese: "日誌檔案路徑"
+            ],
+            "settings.update.frequency": [
+                .english: "Check for updates",
+                .simplifiedChinese: "检查更新",
+                .traditionalChinese: "檢查更新"
+            ],
+            "settings.update.checkNow": [
+                .english: "Check Now",
+                .simplifiedChinese: "立即检查",
+                .traditionalChinese: "立即檢查"
             ]
         ]
 
