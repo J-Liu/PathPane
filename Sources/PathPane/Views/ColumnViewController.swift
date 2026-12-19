@@ -492,10 +492,15 @@ class ColumnViewController: NSViewController {
         browser.loadColumnZero()
 
         // Handle pending select and edit
+        // Only process if we have a pending URL and it exists in the items
         if let url = pendingSelectAndEditURL {
-            pendingSelectAndEditURL = nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-                self?.startRenamingFile(at: url)
+            if let index = rootItems.firstIndex(where: { $0.url == url }) {
+                pendingSelectAndEditURL = nil
+                browser.selectRowIndexes(IndexSet(integer: index), inColumn: 0)
+                browser.scrollRowToVisible(index, inColumn: 0)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    self?.startRenamingSelected()
+                }
             }
         }
     }

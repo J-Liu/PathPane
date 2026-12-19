@@ -176,12 +176,21 @@ class IconGridViewController: NSViewController {
         collectionView.reloadData()
 
         // Handle pending select and edit
+        // Only process if we have a pending URL and it exists in the items
         if let url = pendingSelectAndEditURL {
-            pendingSelectAndEditURL = nil
-            // Delay slightly to let the collection view settle
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-                self?.startRenamingFile(at: url)
+            // Check if the file exists in the current items
+            if let index = directoryState.filteredItems.firstIndex(where: { $0.url == url }) {
+                pendingSelectAndEditURL = nil
+                let indexPath = IndexPath(item: index, section: 0)
+                collectionView.selectItems(at: [indexPath], scrollPosition: .centeredVertically)
+                // Delay slightly to let the collection view settle
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    if let item = self?.collectionView.item(at: indexPath) as? IconGridItem {
+                        item.startEditing()
+                    }
+                }
             }
+            // If file not found yet, keep the pending URL for next reload
         }
     }
 

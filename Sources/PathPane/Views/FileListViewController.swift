@@ -248,10 +248,15 @@ class FileListViewController: NSViewController {
         updateEmptyState()
 
         // Handle pending select and edit
+        // Only process if we have a pending URL and it exists in the items
         if let url = pendingSelectAndEditURL {
-            pendingSelectAndEditURL = nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-                self?.startRenamingFile(at: url)
+            if let index = directoryState.filteredItems.firstIndex(where: { $0.url == url }) {
+                pendingSelectAndEditURL = nil
+                tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+                tableView.scrollRowToVisible(index)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    self?.tableView.editColumn(0, row: index, with: nil, select: true)
+                }
             }
         }
     }
