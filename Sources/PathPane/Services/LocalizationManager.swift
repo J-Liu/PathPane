@@ -786,6 +786,11 @@ enum LocalizationManager {
             .simplifiedChinese: "双栏模式",
             .traditionalChinese: "雙欄模式"
         ],
+        "menu.dualPane": [
+            .english: "Dual Pane",
+            .simplifiedChinese: "双栏",
+            .traditionalChinese: "雙欄"
+        ],
         "menu.viewAsIcons": [
             .english: "as Icons",
             .simplifiedChinese: "图标模式",

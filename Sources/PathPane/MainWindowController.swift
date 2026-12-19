@@ -25,6 +25,7 @@ class MainWindowController: NSWindowController {
     private var shareButton: NSButton?
     private var tagsButton: NSButton?
     private var actionsButton: NSButton?
+    private var dualPaneButton: NSButton?
     
     // Search
     private let fileSearcher = FileSearcher()
@@ -45,6 +46,7 @@ class MainWindowController: NSWindowController {
     var isDualPaneMode: Bool = false {
         didSet {
             dualPaneContainer?.isDualPaneMode = isDualPaneMode
+            updateDualPaneButtonState()
         }
     }
     private var leftContentViewController: ContentViewController?
@@ -320,6 +322,29 @@ class MainWindowController: NSWindowController {
 
         viewModeSegmentedControl = segmentedControl
         item.view = segmentedControl
+        return item
+    }
+
+    private func createDualPaneToolbarItem() -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("dualPane"))
+        item.label = L("menu.dualPane")
+        item.paletteLabel = L("menu.dualPane")
+        item.toolTip = L("menu.dualPane")
+
+        let button = NSButton()
+        button.image = NSImage(systemSymbolName: "rectangle.split.2x1", accessibilityDescription: L("menu.dualPane"))
+        button.bezelStyle = .inline
+        button.isBordered = false
+        button.target = self
+        button.action = #selector(toggleDualPaneMode)
+        
+        // Update button state when dual pane mode changes
+        if isDualPaneMode {
+            button.contentTintColor = .controlAccentColor
+        }
+
+        self.dualPaneButton = button
+        item.view = button
         return item
     }
 
@@ -936,6 +961,14 @@ class MainWindowController: NSWindowController {
         }
 
         dualPaneContainer?.isDualPaneMode = isDualPaneMode
+    }
+
+    private func updateDualPaneButtonState() {
+        if isDualPaneMode {
+            dualPaneButton?.contentTintColor = .controlAccentColor
+        } else {
+            dualPaneButton?.contentTintColor = .labelColor
+        }
     }
 
     // MARK: - Toolbar Actions
@@ -1811,9 +1844,9 @@ class MainWindowController: NSWindowController {
                 return nil
             }
 
-            // Cmd+D - Duplicate
+            // Cmd+D - Toggle dual pane mode
             if modifiers == .command && event.keyCode == 2 {
-                self.duplicateSelected(nil)
+                self.toggleDualPaneMode()
                 return nil
             }
 
@@ -2021,6 +2054,8 @@ extension MainWindowController: NSToolbarDelegate {
             return createNavigationToolbarItem()
         case "viewMode":
             return createViewModeToolbarItem()
+        case "dualPane":
+            return createDualPaneToolbarItem()
         case "sort":
             return createSortToolbarItem()
         case "share":
@@ -2043,6 +2078,8 @@ extension MainWindowController: NSToolbarDelegate {
             NSToolbarItem.Identifier("navigation"),
             .space,
             NSToolbarItem.Identifier("viewMode"),
+            .space,
+            NSToolbarItem.Identifier("dualPane"),
             .space,
             NSToolbarItem.Identifier("sort"),
             .space,

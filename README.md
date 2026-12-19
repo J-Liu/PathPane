@@ -92,7 +92,6 @@ swift run
 - No `.DS_Store` creation - respects user's file system
 - System icons only - uses `NSWorkspace.shared.icon(forFile:)`
 - Persistent settings via UserDefaults
-- Each tab maintains independent navigation history
 
 ## Roadmap
 

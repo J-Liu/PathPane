@@ -264,7 +264,7 @@ struct MenuBuilder {
             NSMenuItem(
                 title: L("menu.duplicate"),
                 action: #selector(MainWindowController.duplicateSelected),
-                keyEquivalent: "d"
+                keyEquivalent: ""
             )
         )
 
@@ -332,7 +332,6 @@ struct MenuBuilder {
             action: #selector(MainWindowController.toggleDualPaneMode),
             keyEquivalent: "d"
         )
-        dualPaneItem.keyEquivalentModifierMask = [.shift, .command]
         viewMenu.addItem(dualPaneItem)
 
         viewMenu.addItem(NSMenuItem.separator())
@@ -434,9 +433,8 @@ struct MenuBuilder {
         let desktopItem = NSMenuItem(
             title: L("menu.desktop"),
             action: #selector(MainWindowController.goToDesktop),
-            keyEquivalent: "d"
+            keyEquivalent: ""
         )
-        desktopItem.keyEquivalentModifierMask = [.shift, .command]
         goMenu.addItem(desktopItem)
         
         let homeItem = NSMenuItem(
