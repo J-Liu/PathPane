@@ -774,6 +774,20 @@ class MainWindowController: NSWindowController {
     
     // MARK: - Helper Methods
     
+    /// Returns a display-friendly name for a directory URL.
+    /// Special cases like .Trash are shown as "Trash".
+    static func displayName(for url: URL) -> String {
+        displayName(for: url.lastPathComponent)
+    }
+    
+    /// Returns a display-friendly name from a string.
+    static func displayName(for name: String) -> String {
+        if name == ".Trash" {
+            return "Trash"
+        }
+        return name
+    }
+    
     private func getSelectedItems() -> [FileItem] {
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         return contentVC?.getSelectedItems() ?? []
@@ -892,7 +906,7 @@ class MainWindowController: NSWindowController {
         pathBar.directoryState = activeTab.directoryState
 
         // Update window title with directory name
-        window?.title = activeTab.directoryState.currentURL.lastPathComponent
+        window?.title = Self.displayName(for: activeTab.directoryState.currentURL)
     }
 
     @objc func createNewTab() {
@@ -1599,7 +1613,7 @@ class MainWindowController: NSWindowController {
         guard let activeTab = tabManager.activeTab,
               let directoryState = notification.object as? DirectoryState,
               directoryState === activeTab.directoryState else { return }
-        window?.title = directoryState.currentURL.lastPathComponent
+        window?.title = Self.displayName(for: directoryState.currentURL)
         updateSidebarSelection()
     }
 
@@ -1631,17 +1645,17 @@ class MainWindowController: NSWindowController {
     @objc private func handleColumnViewSelectionChanged(_ notification: Notification) {
         // Handle directory name directly (from navigation)
         if let directoryName = notification.userInfo?["directoryName"] as? String {
-            window?.title = directoryName
+            window?.title = Self.displayName(for: directoryName)
             return
         }
 
         // Handle item selection
         guard let item = notification.userInfo?["item"] as? FileItem else { return }
         if item.isDirectory {
-            window?.title = item.name
+            window?.title = Self.displayName(for: item.name)
         } else {
             // For files, show parent directory name
-            window?.title = item.url.deletingLastPathComponent().lastPathComponent
+            window?.title = Self.displayName(for: item.url.deletingLastPathComponent())
         }
     }
 

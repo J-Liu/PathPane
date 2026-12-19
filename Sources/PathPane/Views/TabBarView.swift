@@ -252,7 +252,7 @@ class TabItemView: NSView {
 
     @objc private func urlDidChange() {
         if let state = directoryState {
-            updateTitle(state.currentURL.lastPathComponent)
+            updateTitle(MainWindowController.displayName(for: state.currentURL))
         }
     }
 

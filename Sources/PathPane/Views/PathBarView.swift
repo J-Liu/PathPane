@@ -406,7 +406,7 @@ class PathBarView: NSView {
         button.font = .systemFont(ofSize: 11)
         
         // Create attributed title with icon
-        let title = name
+        let title = MainWindowController.displayName(for: name)
         let color: NSColor = isLast ? .labelColor : .secondaryLabelColor
         
         // Add icon for root

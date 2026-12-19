@@ -58,9 +58,7 @@ install_name_tool -add_rpath "@executable_path/../Frameworks" "${APP_BUNDLE}/Con
 
 # 3. Sign with local certificate (stable identity for TCC)
 echo "==> Signing..."
-codesign --force --deep --sign "Local Development Signing" \
-    --entitlements "${ROOT_DIR}/Resources/PathPane.entitlements" \
-    "$APP_BUNDLE"
+codesign --force --deep --sign "Local Development Signing" "$APP_BUNDLE"
 echo ""
 echo "==> Done: ${APP_BUNDLE}"
 echo "    Run:  open \"${APP_BUNDLE}\""
