@@ -453,12 +453,14 @@ class IconGridViewController: NSViewController {
             counter += 1
         }
         let newFolderURL = currentURL.appendingPathComponent(name)
+        PPLog("[IconGridView] createNewFolder: \(newFolderURL.path)")
         do {
+            directoryState.pauseWatcher()
             try FileManager.default.createDirectory(at: newFolderURL, withIntermediateDirectories: false)
-            // Set pending URL to select and edit after reload
             pendingSelectAndEditURL = newFolderURL
             directoryState.reload()
         } catch {
+            directoryState.resumeWatcher()
             print("Failed to create folder: \(error)")
         }
     }
@@ -1544,8 +1546,9 @@ extension IconGridViewController: DropTargetViewDelegate {
             counter += 1
         }
 
+        PPLog("[IconGridView] createNewTextFile: \(fileURL.path)")
+        directoryState.pauseWatcher()
         FileManager.default.createFile(atPath: fileURL.path, contents: nil, attributes: nil)
-        // Set pending URL to select and edit after reload
         pendingSelectAndEditURL = fileURL
         directoryState.reload()
     }

@@ -558,12 +558,14 @@ class ThumbnailGridViewController: NSViewController {
             counter += 1
         }
         let newFolderURL = currentURL.appendingPathComponent(name)
+        PPLog("[ThumbnailGridView] createNewFolder: \(newFolderURL.path)")
         do {
+            directoryState.pauseWatcher()
             try FileManager.default.createDirectory(at: newFolderURL, withIntermediateDirectories: false)
-            // Set pending URL to select and edit after reload
             pendingSelectAndEditURL = newFolderURL
             directoryState.reload()
         } catch {
+            directoryState.resumeWatcher()
             print("Failed to create folder: \(error)")
         }
     }
