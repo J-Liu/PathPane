@@ -869,6 +869,7 @@ class MainWindowController: NSWindowController {
 
             // Create pane container for left pane
             let leftPane = PaneContainerView(contentViewController: leftVC)
+            leftPane.isActive = true  // Left pane is always active initially
             dualPane.setLeftPane(leftPane)
 
             // Create right content view controller for dual pane mode if needed
@@ -1882,6 +1883,16 @@ class MainWindowController: NSWindowController {
                 return nil
             }
 
+            // Tab - Switch between panes in dual-pane mode
+            if modifiers.isEmpty && event.keyCode == 48 {
+                if self.isDualPaneMode {
+                    self.switchActivePane()
+                    return nil
+                }
+                // In single pane mode, don't switch focus to sidebar/search
+                return nil
+            }
+
             // Space - Quick Look
             if modifiers.isEmpty && event.keyCode == 49 {
                 self.toggleQuickLook()
@@ -1908,6 +1919,17 @@ class MainWindowController: NSWindowController {
 
             return event
         }
+    }
+
+    private func switchActivePane() {
+        guard isDualPaneMode else { return }
+        
+        // Toggle active pane
+        activePane = (activePane == .left) ? .right : .left
+        
+        // Update pane active states
+        dualPaneContainer?.leftPaneContainer?.isActive = (activePane == .left)
+        dualPaneContainer?.rightPaneContainer?.isActive = (activePane == .right)
     }
 
     private func clearSelection() {

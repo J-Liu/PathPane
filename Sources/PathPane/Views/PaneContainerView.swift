@@ -141,11 +141,36 @@ class PaneContainerView: NSView {
     
     // MARK: - Active State
     
+    private var activeBorderView: NSView?
+    
     private func updateActiveState() {
-        // Visual feedback for active pane could be added here
-        // For now, just ensure proper focus handling
+        // Create border view if needed
+        if activeBorderView == nil {
+            let border = NSView()
+            border.translatesAutoresizingMaskIntoConstraints = false
+            border.wantsLayer = true
+            border.layer?.borderWidth = 2
+            border.layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.5).cgColor
+            border.layer?.cornerRadius = 4
+            border.isHidden = true
+            addSubview(border)
+            
+            NSLayoutConstraint.activate([
+                border.topAnchor.constraint(equalTo: topAnchor),
+                border.leadingAnchor.constraint(equalTo: leadingAnchor),
+                border.trailingAnchor.constraint(equalTo: trailingAnchor),
+                border.bottomAnchor.constraint(equalTo: bottomAnchor)
+            ])
+            
+            activeBorderView = border
+        }
+        
+        // Update border visibility
+        activeBorderView?.isHidden = !isActive
+        
+        // Update border color based on active state
         if isActive {
-            // Make first responder in content view if needed
+            activeBorderView?.layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.6).cgColor
         }
     }
     
