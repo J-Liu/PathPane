@@ -1386,37 +1386,17 @@ extension FileListViewController: DropTargetViewDelegate {
             return true
         }
 
-        var success = false
-        for sourceURL in urlsToMove {
-            var destinationURL = destinationDir.appendingPathComponent(sourceURL.lastPathComponent)
-
-            // Handle name conflicts
-            if FileManager.default.fileExists(atPath: destinationURL.path) {
-                destinationURL = uniqueURL(for: destinationURL)
+        // Perform transfer with conflict dialog
+        FileClipboard.shared.transfer(urlsToMove, to: destinationDir, move: !isCopy) { [weak self] _ in
+            guard let self else { return }
+            self.tableView.deselectAll(nil)
+            self.tableView.enumerateAvailableRowViews { rowView, _ in
+                rowView.isEmphasized = false
             }
-
-            do {
-                if isCopy {
-                    try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
-                } else {
-                    try FileManager.default.moveItem(at: sourceURL, to: destinationURL)
-                }
-                success = true
-            } catch {
-                print("Error pasting \(sourceURL): \(error)")
-            }
+            self.directoryState.reload()
+            self.tableView.reloadData()
         }
 
-        // Clear selection and highlight
-        tableView.deselectAll(nil)
-        tableView.enumerateAvailableRowViews { rowView, _ in
-            rowView.isEmphasized = false
-        }
-
-        if success {
-            directoryState.reload()
-            tableView.reloadData()
-        }
         return true
     }
 }

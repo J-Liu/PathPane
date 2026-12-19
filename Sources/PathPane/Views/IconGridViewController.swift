@@ -1277,35 +1277,15 @@ extension IconGridViewController: DropTargetViewDelegate {
             return true
         }
 
-        var success = false
-        for sourceURL in urlsToMove {
-            var destinationURL = destinationDir.appendingPathComponent(sourceURL.lastPathComponent)
-
-            // Handle name conflicts
-            if FileManager.default.fileExists(atPath: destinationURL.path) {
-                destinationURL = uniqueURL(for: destinationURL)
-            }
-
-            do {
-                if isCopy {
-                    try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
-                } else {
-                    try FileManager.default.moveItem(at: sourceURL, to: destinationURL)
-                }
-                success = true
-            } catch {
-                print("Error dragging \(sourceURL): \(error)")
-            }
+        // Perform transfer with conflict dialog
+        FileClipboard.shared.transfer(urlsToMove, to: destinationDir, move: !isCopy) { [weak self] _ in
+            guard let self else { return }
+            self.collectionView.deselectAll(nil)
+            self.clearDropHighlight()
+            self.directoryState.reload()
+            self.collectionView.reloadData()
         }
 
-        // Clear selection and drop highlight
-        collectionView.deselectAll(nil)
-        clearDropHighlight()
-
-        if success {
-            directoryState.reload()
-            collectionView.reloadData()
-        }
         return true
     }
     

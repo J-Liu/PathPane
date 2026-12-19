@@ -92,6 +92,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         windowController.showWindow()
         windowControllers.append(windowController)
         
+        // Offset new window from existing windows
+        if let existingWindow = NSApp.keyWindow {
+            let offset: CGFloat = 25
+            var newOrigin = existingWindow.frame.origin
+            newOrigin.x += offset
+            newOrigin.y -= offset
+            windowController.window?.setFrameOrigin(newOrigin)
+        }
+        
         // Activate the application
         NSApp.activate(ignoringOtherApps: true)
 
