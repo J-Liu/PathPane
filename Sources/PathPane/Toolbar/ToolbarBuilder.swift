@@ -39,8 +39,8 @@ struct ToolbarBuilder {
     
     static func createNavigationGroup(target: AnyObject, backAction: Selector, forwardAction: Selector) -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: ToolbarItemIdentifier.navigation.identifier)
-        item.label = "Navigation"
-        item.paletteLabel = "Navigation"
+        item.label = L("toolbar.navigation")
+        item.paletteLabel = L("toolbar.navigation")
         
         // Create a segmented control for back/forward
         let segmentedControl = NSSegmentedControl()
@@ -49,15 +49,15 @@ struct ToolbarBuilder {
         segmentedControl.segmentStyle = .rounded
         
         // Back button
-        let backImage = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "Back")
+        let backImage = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: L("menu.back"))
         segmentedControl.setImage(backImage, forSegment: 0)
-        segmentedControl.setToolTip("Back", forSegment: 0)
+        segmentedControl.setToolTip(L("menu.back"), forSegment: 0)
         segmentedControl.setWidth(28, forSegment: 0)
         
         // Forward button
-        let forwardImage = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Forward")
+        let forwardImage = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: L("menu.forward"))
         segmentedControl.setImage(forwardImage, forSegment: 1)
-        segmentedControl.setToolTip("Forward", forSegment: 1)
+        segmentedControl.setToolTip(L("menu.forward"), forSegment: 1)
         segmentedControl.setWidth(28, forSegment: 1)
         
         segmentedControl.target = target
@@ -79,8 +79,8 @@ struct ToolbarBuilder {
     
     static func createViewModePicker(target: AnyObject, action: Selector, currentMode: ViewMode) -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: ToolbarItemIdentifier.viewMode.identifier)
-        item.label = "View"
-        item.paletteLabel = "View Mode"
+        item.label = L("menu.view")
+        item.paletteLabel = L("toolbar.viewMode")
         
         let segmentedControl = NSSegmentedControl()
         segmentedControl.segmentCount = ViewMode.allCases.count
@@ -113,12 +113,12 @@ struct ToolbarBuilder {
     
     static func createSortMenuButton(target: AnyObject, sortAction: Selector) -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: ToolbarItemIdentifier.sort.identifier)
-        item.label = "Sort"
-        item.paletteLabel = "Sort"
-        item.toolTip = "Sort"
+        item.label = L("toolbar.sort")
+        item.paletteLabel = L("toolbar.sort")
+        item.toolTip = L("toolbar.sort")
         
         let menuButton = NSButton()
-        menuButton.image = NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: "Sort")
+        menuButton.image = NSImage(systemSymbolName: "arrow.up.arrow.down", accessibilityDescription: L("toolbar.sort"))
         menuButton.bezelStyle = .inline
         menuButton.isBordered = false
         menuButton.imagePosition = .imageOnly
@@ -126,18 +126,18 @@ struct ToolbarBuilder {
         let menu = NSMenu()
         
         // Sort by options
-        let sortByItem = NSMenuItem(title: "Sort By", action: nil, keyEquivalent: "")
-        let sortByRelevance = NSMenuItem(title: "Relevance", action: sortAction, keyEquivalent: "")
+        let sortByItem = NSMenuItem(title: L("menu.sortBy"), action: nil, keyEquivalent: "")
+        let sortByRelevance = NSMenuItem(title: L("menu.sortByRelevance"), action: sortAction, keyEquivalent: "")
         sortByRelevance.representedObject = "relevance"
-        let sortByName = NSMenuItem(title: "Name", action: sortAction, keyEquivalent: "")
+        let sortByName = NSMenuItem(title: L("menu.sortByName"), action: sortAction, keyEquivalent: "")
         sortByName.representedObject = "name"
-        let sortBySize = NSMenuItem(title: "Size", action: sortAction, keyEquivalent: "")
+        let sortBySize = NSMenuItem(title: L("menu.sortBySize"), action: sortAction, keyEquivalent: "")
         sortBySize.representedObject = "size"
-        let sortByDateModified = NSMenuItem(title: "Date Modified", action: sortAction, keyEquivalent: "")
+        let sortByDateModified = NSMenuItem(title: L("menu.sortByDate"), action: sortAction, keyEquivalent: "")
         sortByDateModified.representedObject = "dateModified"
-        let sortByDateCreated = NSMenuItem(title: "Date Created", action: sortAction, keyEquivalent: "")
+        let sortByDateCreated = NSMenuItem(title: L("menu.sortByDateCreated"), action: sortAction, keyEquivalent: "")
         sortByDateCreated.representedObject = "dateCreated"
-        let sortByKind = NSMenuItem(title: "Kind", action: sortAction, keyEquivalent: "")
+        let sortByKind = NSMenuItem(title: L("menu.sortByKind"), action: sortAction, keyEquivalent: "")
         sortByKind.representedObject = "kind"
         
         sortByItem.submenu = NSMenu()
@@ -153,18 +153,18 @@ struct ToolbarBuilder {
         menu.addItem(NSMenuItem.separator())
         
         // Ascending/Descending
-        let ascendingItem = NSMenuItem(title: "Ascending", action: sortAction, keyEquivalent: "")
+        let ascendingItem = NSMenuItem(title: L("menu.ascending"), action: sortAction, keyEquivalent: "")
         ascendingItem.representedObject = "ascending"
         menu.addItem(ascendingItem)
         
-        let descendingItem = NSMenuItem(title: "Descending", action: sortAction, keyEquivalent: "")
+        let descendingItem = NSMenuItem(title: L("menu.descending"), action: sortAction, keyEquivalent: "")
         descendingItem.representedObject = "descending"
         menu.addItem(descendingItem)
         
         menu.addItem(NSMenuItem.separator())
         
         // Show hidden files
-        let showHiddenItem = NSMenuItem(title: "Show Hidden Files", action: sortAction, keyEquivalent: "")
+        let showHiddenItem = NSMenuItem(title: L("menu.showHiddenFiles"), action: sortAction, keyEquivalent: "")
         showHiddenItem.representedObject = "hidden"
         menu.addItem(showHiddenItem)
         
@@ -180,12 +180,12 @@ struct ToolbarBuilder {
     
     static func createShareButton(target: AnyObject, action: Selector) -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: ToolbarItemIdentifier.share.identifier)
-        item.label = "Share"
-        item.paletteLabel = "Share"
-        item.toolTip = "Share"
+        item.label = L("toolbar.share")
+        item.paletteLabel = L("toolbar.share")
+        item.toolTip = L("toolbar.share")
         
         let button = NSButton()
-        button.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: "Share")
+        button.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: L("toolbar.share"))
         button.bezelStyle = .inline
         button.isBordered = false
         button.imagePosition = .imageOnly
@@ -202,12 +202,12 @@ struct ToolbarBuilder {
     
     static func createTagsButton(target: AnyObject, action: Selector) -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: ToolbarItemIdentifier.tags.identifier)
-        item.label = "Tags"
-        item.paletteLabel = "Tags"
-        item.toolTip = "Tags"
+        item.label = L("menu.tags")
+        item.paletteLabel = L("menu.tags")
+        item.toolTip = L("menu.tags")
         
         let menuButton = NSButton()
-        menuButton.image = NSImage(systemSymbolName: "tag", accessibilityDescription: "Tags")
+        menuButton.image = NSImage(systemSymbolName: "tag", accessibilityDescription: L("menu.tags"))
         menuButton.bezelStyle = .inline
         menuButton.isBordered = false
         menuButton.imagePosition = .imageOnly
@@ -219,9 +219,10 @@ struct ToolbarBuilder {
                       ("Gray", NSColor.systemGray)]
         
         for (name, color) in colors {
-            let menuItem = NSMenuItem(title: name, action: action, keyEquivalent: "")
+            let localizedKey = "tag.color.\(name.lowercased())"
+            let menuItem = NSMenuItem(title: L(localizedKey), action: action, keyEquivalent: "")
             menuItem.representedObject = name
-            menuItem.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: name)?
+            menuItem.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: L(localizedKey))?
                 .tinted(with: color)
             menu.addItem(menuItem)
         }
@@ -238,12 +239,12 @@ struct ToolbarBuilder {
     
     static func createActionsMenuButton(target: AnyObject, actions: [(String, Selector, Bool)]) -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: ToolbarItemIdentifier.actions.identifier)
-        item.label = "Actions"
-        item.paletteLabel = "Actions"
-        item.toolTip = "Actions"
+        item.label = L("toolbar.actions")
+        item.paletteLabel = L("toolbar.actions")
+        item.toolTip = L("toolbar.actions")
         
         let menuButton = NSButton()
-        menuButton.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "Actions")
+        menuButton.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: L("toolbar.actions"))
         menuButton.bezelStyle = .inline
         menuButton.isBordered = false
         menuButton.imagePosition = .imageOnly
@@ -269,12 +270,12 @@ struct ToolbarBuilder {
     
     static func createSearchField(target: AnyObject, action: Selector) -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: ToolbarItemIdentifier.search.identifier)
-        item.label = "Search"
-        item.paletteLabel = "Search"
-        item.toolTip = "Search"
+        item.label = L("toolbar.search")
+        item.paletteLabel = L("toolbar.search")
+        item.toolTip = L("toolbar.search")
         
         let searchField = NSSearchField()
-        searchField.placeholderString = "Search"
+        searchField.placeholderString = L("toolbar.search")
         searchField.target = target
         searchField.action = action
         searchField.bezelStyle = .roundedBezel

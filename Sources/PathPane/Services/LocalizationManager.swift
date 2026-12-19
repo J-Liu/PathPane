@@ -468,6 +468,11 @@ enum LocalizationManager {
             .simplifiedChinese: "标签",
             .traditionalChinese: "標籤"
         ],
+        "menu.clear": [
+            .english: "Clear",
+            .simplifiedChinese: "清除",
+            .traditionalChinese: "清除"
+        ],
         "menu.moveToTrash": [
             .english: "Move to Trash",
             .simplifiedChinese: "移至废纸篓",
@@ -488,15 +493,45 @@ enum LocalizationManager {
             .simplifiedChinese: "粘贴",
             .traditionalChinese: "貼上"
         ],
+        "menu.pasteItems": [
+            .english: "Paste Items",
+            .simplifiedChinese: "粘贴项目",
+            .traditionalChinese: "貼上項目"
+        ],
         "menu.moveHere": [
             .english: "Move Here",
             .simplifiedChinese: "移动到这里",
             .traditionalChinese: "移動到這裡"
         ],
+        "menu.moveItemsHere": [
+            .english: "Move Items Here",
+            .simplifiedChinese: "移动项目到这里",
+            .traditionalChinese: "移動項目到這裡"
+        ],
         "menu.addToSidebar": [
             .english: "Add to Sidebar",
             .simplifiedChinese: "添加到侧边栏",
             .traditionalChinese: "加入到側邊欄"
+        ],
+        "menu.addFolderToSidebar": [
+            .english: "Add Folder to Sidebar",
+            .simplifiedChinese: "将文件夹添加到侧边栏",
+            .traditionalChinese: "將檔案夾加入到側邊欄"
+        ],
+        "menu.noApplications": [
+            .english: "No Applications Available",
+            .simplifiedChinese: "没有可用的应用程序",
+            .traditionalChinese: "沒有可用的應用程式"
+        ],
+        "menu.other": [
+            .english: "Other...",
+            .simplifiedChinese: "其他...",
+            .traditionalChinese: "其他..."
+        ],
+        "menu.selectAppToOpen": [
+            .english: "Select an application to open \"%@\"",
+            .simplifiedChinese: "选择应用程序来打开 \"%@\"",
+            .traditionalChinese: "選擇應用程式來開啟 \"%@\""
         ],
         "menu.showHiddenFiles": [
             .english: "Show Hidden Files",
@@ -624,21 +659,6 @@ enum LocalizationManager {
             .simplifiedChinese: "关闭窗口",
             .traditionalChinese: "關閉視窗"
         ],
-        "menu.settings": [
-            .english: "Settings...",
-            .simplifiedChinese: "设置...",
-            .traditionalChinese: "設定..."
-        ],
-        "menu.about": [
-            .english: "About PathPane",
-            .simplifiedChinese: "关于 PathPane",
-            .traditionalChinese: "關於 PathPane"
-        ],
-        "menu.checkForUpdates": [
-            .english: "Check for Updates...",
-            .simplifiedChinese: "检查更新...",
-            .traditionalChinese: "檢查更新..."
-        ],
         
         // Sidebar
         "sidebar.favorites": [
@@ -662,6 +682,276 @@ enum LocalizationManager {
             .english: "New Tab",
             .simplifiedChinese: "新标签页",
             .traditionalChinese: "新分頁"
+        ],
+        
+        // Menu - App Menu
+        "menu.about": [
+            .english: "About PathPane",
+            .simplifiedChinese: "关于 PathPane",
+            .traditionalChinese: "關於 PathPane"
+        ],
+        "menu.checkForUpdates": [
+            .english: "Check for Updates...",
+            .simplifiedChinese: "检查更新...",
+            .traditionalChinese: "檢查更新..."
+        ],
+        "menu.settings": [
+            .english: "Settings...",
+            .simplifiedChinese: "设置...",
+            .traditionalChinese: "設定..."
+        ],
+        "menu.hide": [
+            .english: "Hide PathPane",
+            .simplifiedChinese: "隐藏 PathPane",
+            .traditionalChinese: "隱藏 PathPane"
+        ],
+        "menu.hideOthers": [
+            .english: "Hide Others",
+            .simplifiedChinese: "隐藏其他",
+            .traditionalChinese: "隱藏其他"
+        ],
+        "menu.showAll": [
+            .english: "Show All",
+            .simplifiedChinese: "显示全部",
+            .traditionalChinese: "顯示全部"
+        ],
+        "menu.quit": [
+            .english: "Quit PathPane",
+            .simplifiedChinese: "退出 PathPane",
+            .traditionalChinese: "結束 PathPane"
+        ],
+        
+        // Menu - File
+        "menu.openFile": [
+            .english: "Open...",
+            .simplifiedChinese: "打开...",
+            .traditionalChinese: "開啟..."
+        ],
+        "menu.connectToServer": [
+            .english: "Connect to Server...",
+            .simplifiedChinese: "连接服务器...",
+            .traditionalChinese: "連接伺服器..."
+        ],
+        
+        // Menu - Edit
+        "menu.undo": [
+            .english: "Undo",
+            .simplifiedChinese: "撤销",
+            .traditionalChinese: "還原"
+        ],
+        "menu.redo": [
+            .english: "Redo",
+            .simplifiedChinese: "重做",
+            .traditionalChinese: "重做"
+        ],
+        "menu.selectAll": [
+            .english: "Select All",
+            .simplifiedChinese: "全选",
+            .traditionalChinese: "全選"
+        ],
+        
+        // Menu - View
+        "menu.toggleSidebar": [
+            .english: "Toggle Sidebar",
+            .simplifiedChinese: "切换侧边栏",
+            .traditionalChinese: "切換側邊欄"
+        ],
+        "menu.nextTab": [
+            .english: "Show Next Tab",
+            .simplifiedChinese: "显示下一个标签页",
+            .traditionalChinese: "顯示下一個分頁"
+        ],
+        "menu.previousTab": [
+            .english: "Show Previous Tab",
+            .simplifiedChinese: "显示上一个标签页",
+            .traditionalChinese: "顯示上一個分頁"
+        ],
+        "menu.dualPaneMode": [
+            .english: "Dual Pane Mode",
+            .simplifiedChinese: "双栏模式",
+            .traditionalChinese: "雙欄模式"
+        ],
+        "menu.viewAsIcons": [
+            .english: "as Icons",
+            .simplifiedChinese: "图标模式",
+            .traditionalChinese: "圖示模式"
+        ],
+        "menu.viewAsList": [
+            .english: "as List",
+            .simplifiedChinese: "列表模式",
+            .traditionalChinese: "列表模式"
+        ],
+        "menu.viewAsColumns": [
+            .english: "as Columns",
+            .simplifiedChinese: "分栏模式",
+            .traditionalChinese: "分欄模式"
+        ],
+        "menu.viewAsGallery": [
+            .english: "as Gallery",
+            .simplifiedChinese: "画廊模式",
+            .traditionalChinese: "畫廊模式"
+        ],
+        
+        // Menu - Go
+        "menu.back": [
+            .english: "Back",
+            .simplifiedChinese: "后退",
+            .traditionalChinese: "上一頁"
+        ],
+        "menu.forward": [
+            .english: "Forward",
+            .simplifiedChinese: "前进",
+            .traditionalChinese: "下一頁"
+        ],
+        "menu.enclosingFolder": [
+            .english: "Enclosing Folder",
+            .simplifiedChinese: "上级文件夹",
+            .traditionalChinese: "上層檔案夾"
+        ],
+        "menu.goToFolder": [
+            .english: "Go to Folder...",
+            .simplifiedChinese: "前往文件夹...",
+            .traditionalChinese: "前往檔案夾..."
+        ],
+        "menu.desktop": [
+            .english: "Desktop",
+            .simplifiedChinese: "桌面",
+            .traditionalChinese: "桌面"
+        ],
+        "menu.home": [
+            .english: "Home",
+            .simplifiedChinese: "个人",
+            .traditionalChinese: "個人"
+        ],
+        "menu.documents": [
+            .english: "Documents",
+            .simplifiedChinese: "文稿",
+            .traditionalChinese: "文件"
+        ],
+        "menu.downloads": [
+            .english: "Downloads",
+            .simplifiedChinese: "下载",
+            .traditionalChinese: "下載"
+        ],
+        "menu.applications": [
+            .english: "Applications",
+            .simplifiedChinese: "应用程序",
+            .traditionalChinese: "應用程式"
+        ],
+        "menu.recentFolders": [
+            .english: "Recent Folders",
+            .simplifiedChinese: "最近使用的文件夹",
+            .traditionalChinese: "最近使用的檔案夾"
+        ],
+        
+        // Menu - Window
+        "menu.minimize": [
+            .english: "Minimize",
+            .simplifiedChinese: "最小化",
+            .traditionalChinese: "最小化"
+        ],
+        "menu.zoom": [
+            .english: "Zoom",
+            .simplifiedChinese: "缩放",
+            .traditionalChinese: "縮放"
+        ],
+        
+        // Menu - Help
+        "menu.pathpaneHelp": [
+            .english: "PathPane Help",
+            .simplifiedChinese: "PathPane 帮助",
+            .traditionalChinese: "PathPane 輔助說明"
+        ],
+        
+        // Sort Options
+        "menu.sortByRelevance": [
+            .english: "Relevance",
+            .simplifiedChinese: "相关性",
+            .traditionalChinese: "相關性"
+        ],
+        "menu.sortByDateCreated": [
+            .english: "Date Created",
+            .simplifiedChinese: "创建日期",
+            .traditionalChinese: "建立日期"
+        ],
+        "menu.ascending": [
+            .english: "Ascending",
+            .simplifiedChinese: "升序",
+            .traditionalChinese: "升序"
+        ],
+        "menu.descending": [
+            .english: "Descending",
+            .simplifiedChinese: "降序",
+            .traditionalChinese: "降序"
+        ],
+        
+        // Toolbar
+        "toolbar.navigation": [
+            .english: "Navigation",
+            .simplifiedChinese: "导航",
+            .traditionalChinese: "導航"
+        ],
+        "toolbar.viewMode": [
+            .english: "View Mode",
+            .simplifiedChinese: "显示模式",
+            .traditionalChinese: "顯示模式"
+        ],
+        "toolbar.sort": [
+            .english: "Sort",
+            .simplifiedChinese: "排序",
+            .traditionalChinese: "排序"
+        ],
+        "toolbar.share": [
+            .english: "Share",
+            .simplifiedChinese: "分享",
+            .traditionalChinese: "分享"
+        ],
+        "toolbar.actions": [
+            .english: "Actions",
+            .simplifiedChinese: "操作",
+            .traditionalChinese: "操作"
+        ],
+        "toolbar.search": [
+            .english: "Search",
+            .simplifiedChinese: "搜索",
+            .traditionalChinese: "搜尋"
+        ],
+        
+        // Tag Colors
+        "tag.color.red": [
+            .english: "Red",
+            .simplifiedChinese: "红色",
+            .traditionalChinese: "紅色"
+        ],
+        "tag.color.orange": [
+            .english: "Orange",
+            .simplifiedChinese: "橙色",
+            .traditionalChinese: "橙色"
+        ],
+        "tag.color.yellow": [
+            .english: "Yellow",
+            .simplifiedChinese: "黄色",
+            .traditionalChinese: "黃色"
+        ],
+        "tag.color.green": [
+            .english: "Green",
+            .simplifiedChinese: "绿色",
+            .traditionalChinese: "綠色"
+        ],
+        "tag.color.blue": [
+            .english: "Blue",
+            .simplifiedChinese: "蓝色",
+            .traditionalChinese: "藍色"
+        ],
+        "tag.color.purple": [
+            .english: "Purple",
+            .simplifiedChinese: "紫色",
+            .traditionalChinese: "紫色"
+        ],
+        "tag.color.gray": [
+            .english: "Gray",
+            .simplifiedChinese: "灰色",
+            .traditionalChinese: "灰色"
         ]
     ]
 }

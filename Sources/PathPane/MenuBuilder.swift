@@ -43,7 +43,7 @@ struct MenuBuilder {
         
         appMenu.addItem(
             NSMenuItem(
-                title: "About PathPane",
+                title: L("menu.about"),
                 action: #selector(AppDelegate.showAbout),
                 keyEquivalent: ""
             )
@@ -53,7 +53,7 @@ struct MenuBuilder {
         
         appMenu.addItem(
             NSMenuItem(
-                title: "Check for Updates...",
+                title: L("menu.checkForUpdates"),
                 action: #selector(UpdateManager.checkForUpdates),
                 keyEquivalent: ""
             )
@@ -61,7 +61,7 @@ struct MenuBuilder {
         
         appMenu.addItem(
             NSMenuItem(
-                title: "Settings...",
+                title: L("menu.settings"),
                 action: #selector(AppDelegate.showSettings),
                 keyEquivalent: ","
             )
@@ -71,14 +71,14 @@ struct MenuBuilder {
         
         appMenu.addItem(
             NSMenuItem(
-                title: "Hide PathPane",
+                title: L("menu.hide"),
                 action: #selector(NSApplication.hide(_:)),
                 keyEquivalent: "h"
             )
         )
         
         let hideOthersItem = NSMenuItem(
-            title: "Hide Others",
+            title: L("menu.hideOthers"),
             action: #selector(NSApplication.hideOtherApplications(_:)),
             keyEquivalent: "h"
         )
@@ -87,7 +87,7 @@ struct MenuBuilder {
         
         appMenu.addItem(
             NSMenuItem(
-                title: "Show All",
+                title: L("menu.showAll"),
                 action: #selector(NSApplication.unhideAllApplications(_:)),
                 keyEquivalent: ""
             )
@@ -97,7 +97,7 @@ struct MenuBuilder {
         
         appMenu.addItem(
             NSMenuItem(
-                title: "Quit PathPane",
+                title: L("menu.quit"),
                 action: #selector(NSApplication.terminate(_:)),
                 keyEquivalent: "q"
             )
@@ -111,11 +111,11 @@ struct MenuBuilder {
     // MARK: - File Menu
     
     private static func buildFileMenu() -> NSMenuItem {
-        let fileMenu = NSMenu(title: "File")
+        let fileMenu = NSMenu(title: L("menu.file"))
         
         fileMenu.addItem(
             NSMenuItem(
-                title: "New Window",
+                title: L("menu.newWindow"),
                 action: #selector(AppDelegate.createMainWindow),
                 keyEquivalent: "n"
             )
@@ -123,14 +123,14 @@ struct MenuBuilder {
         
         fileMenu.addItem(
             NSMenuItem(
-                title: "New Tab",
+                title: L("menu.newTab"),
                 action: #selector(MainWindowController.createNewTab),
                 keyEquivalent: "t"
             )
         )
         
         let newFolderItem = NSMenuItem(
-            title: "New Folder",
+            title: L("menu.newFolder"),
             action: #selector(MainWindowController.createNewFolder),
             keyEquivalent: "n"
         )
@@ -138,7 +138,7 @@ struct MenuBuilder {
         fileMenu.addItem(newFolderItem)
 
         let newTextFileItem = NSMenuItem(
-            title: "New Text File",
+            title: L("menu.newTextFile"),
             action: #selector(MainWindowController.createNewTextFile),
             keyEquivalent: ""
         )
@@ -148,16 +148,16 @@ struct MenuBuilder {
         
         fileMenu.addItem(
             NSMenuItem(
-                title: "Open...",
+                title: L("menu.openFile"),
                 action: #selector(MainWindowController.showOpenPanel),
                 keyEquivalent: "o"
             )
         )
-        fileMenu.item(withTitle: "Open...")?.keyEquivalentModifierMask = [.command, .option]
+        fileMenu.item(withTitle: L("menu.openFile"))?.keyEquivalentModifierMask = [.command, .option]
         
         fileMenu.addItem(
             NSMenuItem(
-                title: "Connect to Server...",
+                title: L("menu.connectToServer"),
                 action: #selector(MainWindowController.showConnectServerDialog),
                 keyEquivalent: "k"
             )
@@ -167,7 +167,7 @@ struct MenuBuilder {
         
         fileMenu.addItem(
             NSMenuItem(
-                title: "Close Tab",
+                title: L("menu.closeTab"),
                 action: #selector(MainWindowController.closeCurrentTab),
                 keyEquivalent: "w"
             )
@@ -175,14 +175,14 @@ struct MenuBuilder {
         
         fileMenu.addItem(
             NSMenuItem(
-                title: "Close Window",
+                title: L("menu.closeWindow"),
                 action: #selector(NSWindow.performClose(_:)),
                 keyEquivalent: "w"
             )
         )
-        fileMenu.item(withTitle: "Close Window")?.keyEquivalentModifierMask = [.shift, .command]
+        fileMenu.item(withTitle: L("menu.closeWindow"))?.keyEquivalentModifierMask = [.shift, .command]
         
-        let menuItem = NSMenuItem(title: "File", action: nil, keyEquivalent: "")
+        let menuItem = NSMenuItem(title: L("menu.file"), action: nil, keyEquivalent: "")
         menuItem.submenu = fileMenu
         return menuItem
     }
@@ -190,12 +190,12 @@ struct MenuBuilder {
     // MARK: - Edit Menu
 
     private static func buildEditMenu() -> NSMenuItem {
-        let editMenu = NSMenu(title: "Edit")
+        let editMenu = NSMenu(title: L("menu.edit"))
 
         // Undo
         editMenu.addItem(
             NSMenuItem(
-                title: "Undo",
+                title: L("menu.undo"),
                 action: #selector(MainWindowController.undo),
                 keyEquivalent: "z"
             )
@@ -203,7 +203,7 @@ struct MenuBuilder {
 
         // Redo
         let redoItem = NSMenuItem(
-            title: "Redo",
+            title: L("menu.redo"),
             action: #selector(MainWindowController.redo),
             keyEquivalent: "z"
         )
@@ -215,7 +215,7 @@ struct MenuBuilder {
         // Cut
         editMenu.addItem(
             NSMenuItem(
-                title: "Cut",
+                title: L("menu.cut"),
                 action: #selector(MainWindowController.cutSelectedItems(_:)),
                 keyEquivalent: "x"
             )
@@ -224,7 +224,7 @@ struct MenuBuilder {
         // Copy
         editMenu.addItem(
             NSMenuItem(
-                title: "Copy",
+                title: L("menu.copy"),
                 action: #selector(MainWindowController.copySelectedItems(_:)),
                 keyEquivalent: "c"
             )
@@ -233,7 +233,7 @@ struct MenuBuilder {
         // Paste
         editMenu.addItem(
             NSMenuItem(
-                title: "Paste",
+                title: L("menu.paste"),
                 action: #selector(MainWindowController.pasteItems(_:)),
                 keyEquivalent: "v"
             )
@@ -242,7 +242,7 @@ struct MenuBuilder {
         // Select All
         editMenu.addItem(
             NSMenuItem(
-                title: "Select All",
+                title: L("menu.selectAll"),
                 action: #selector(MainWindowController.selectAllItems),
                 keyEquivalent: "a"
             )
@@ -253,7 +253,7 @@ struct MenuBuilder {
         // Get Info
         editMenu.addItem(
             NSMenuItem(
-                title: "Get Info",
+                title: L("menu.getInfo"),
                 action: #selector(MainWindowController.getInfoSelected),
                 keyEquivalent: "i"
             )
@@ -262,13 +262,13 @@ struct MenuBuilder {
         // Duplicate
         editMenu.addItem(
             NSMenuItem(
-                title: "Duplicate",
+                title: L("menu.duplicate"),
                 action: #selector(MainWindowController.duplicateSelected),
                 keyEquivalent: "d"
             )
         )
 
-        let menuItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
+        let menuItem = NSMenuItem(title: L("menu.edit"), action: nil, keyEquivalent: "")
         menuItem.submenu = editMenu
         return menuItem
     }
@@ -276,11 +276,11 @@ struct MenuBuilder {
     // MARK: - View Menu
     
     private static func buildViewMenu() -> NSMenuItem {
-        let viewMenu = NSMenu(title: "View")
+        let viewMenu = NSMenu(title: L("menu.view"))
 
         // Toggle Sidebar
         let toggleSidebarItem = NSMenuItem(
-            title: "Toggle Sidebar",
+            title: L("menu.toggleSidebar"),
             action: #selector(MainWindowController.toggleSidebar),
             keyEquivalent: "s"
         )
@@ -290,7 +290,7 @@ struct MenuBuilder {
         viewMenu.addItem(NSMenuItem.separator())
 
         let showHiddenItem = NSMenuItem(
-            title: "Show Hidden Files",
+            title: L("menu.showHiddenFiles"),
             action: #selector(MainWindowController.toggleHiddenFiles),
             keyEquivalent: "."
         )
@@ -299,7 +299,7 @@ struct MenuBuilder {
         
         // Refresh
         let refreshItem = NSMenuItem(
-            title: "Refresh",
+            title: L("menu.refresh"),
             action: #selector(MainWindowController.refresh),
             keyEquivalent: "r"
         )
@@ -309,7 +309,7 @@ struct MenuBuilder {
 
         // Tab navigation
         let nextTabItem = NSMenuItem(
-            title: "Show Next Tab",
+            title: L("menu.nextTab"),
             action: #selector(MainWindowController.selectNextTab),
             keyEquivalent: "\t"
         )
@@ -317,7 +317,7 @@ struct MenuBuilder {
         viewMenu.addItem(nextTabItem)
 
         let prevTabItem = NSMenuItem(
-            title: "Show Previous Tab",
+            title: L("menu.previousTab"),
             action: #selector(MainWindowController.selectPreviousTab),
             keyEquivalent: "\t"
         )
@@ -328,7 +328,7 @@ struct MenuBuilder {
 
         // Dual pane mode
         let dualPaneItem = NSMenuItem(
-            title: "Dual Pane Mode",
+            title: L("menu.dualPaneMode"),
             action: #selector(MainWindowController.toggleDualPaneMode),
             keyEquivalent: "d"
         )
@@ -339,7 +339,7 @@ struct MenuBuilder {
 
         viewMenu.addItem(
             NSMenuItem(
-                title: "Go to Folder...",
+                title: L("menu.goToFolder"),
                 action: #selector(MainWindowController.goToFolder),
                 keyEquivalent: "l"
             )
@@ -349,7 +349,7 @@ struct MenuBuilder {
 
         viewMenu.addItem(
             NSMenuItem(
-                title: "as Icons",
+                title: L("menu.viewAsIcons"),
                 action: #selector(MainWindowController.switchToIconView),
                 keyEquivalent: "1"
             )
@@ -357,7 +357,7 @@ struct MenuBuilder {
 
         viewMenu.addItem(
             NSMenuItem(
-                title: "as List",
+                title: L("menu.viewAsList"),
                 action: #selector(MainWindowController.switchToListView),
                 keyEquivalent: "2"
             )
@@ -365,7 +365,7 @@ struct MenuBuilder {
 
         viewMenu.addItem(
             NSMenuItem(
-                title: "as Columns",
+                title: L("menu.viewAsColumns"),
                 action: #selector(MainWindowController.switchToColumnView),
                 keyEquivalent: "3"
             )
@@ -373,13 +373,13 @@ struct MenuBuilder {
 
         viewMenu.addItem(
             NSMenuItem(
-                title: "as Gallery",
+                title: L("menu.viewAsGallery"),
                 action: #selector(MainWindowController.switchToGalleryView),
                 keyEquivalent: "4"
             )
         )
 
-        let menuItem = NSMenuItem(title: "View", action: nil, keyEquivalent: "")
+        let menuItem = NSMenuItem(title: L("menu.view"), action: nil, keyEquivalent: "")
         menuItem.submenu = viewMenu
         return menuItem
     }
@@ -387,12 +387,12 @@ struct MenuBuilder {
     // MARK: - Go Menu
     
     private static func buildGoMenu() -> NSMenuItem {
-        let goMenu = NSMenu(title: "Go")
+        let goMenu = NSMenu(title: L("menu.go"))
         
         // Back
         goMenu.addItem(
             NSMenuItem(
-                title: "Back",
+                title: L("menu.back"),
                 action: #selector(MainWindowController.goBack),
                 keyEquivalent: "["
             )
@@ -401,7 +401,7 @@ struct MenuBuilder {
         // Forward
         goMenu.addItem(
             NSMenuItem(
-                title: "Forward",
+                title: L("menu.forward"),
                 action: #selector(MainWindowController.goForward),
                 keyEquivalent: "]"
             )
@@ -409,12 +409,11 @@ struct MenuBuilder {
         
         // Enclosing Folder
         let enclosingItem = NSMenuItem(
-            title: "Enclosing Folder",
+            title: L("menu.enclosingFolder"),
             action: #selector(MainWindowController.goUp),
             keyEquivalent: ""
         )
         enclosingItem.keyEquivalentModifierMask = [.command]
-        // Use up arrow as key equivalent
         goMenu.addItem(enclosingItem)
         
         goMenu.addItem(NSMenuItem.separator())
@@ -422,18 +421,18 @@ struct MenuBuilder {
         // Go to Folder
         goMenu.addItem(
             NSMenuItem(
-                title: "Go to Folder...",
+                title: L("menu.goToFolder"),
                 action: #selector(MainWindowController.goToFolder),
                 keyEquivalent: "g"
             )
         )
-        goMenu.item(withTitle: "Go to Folder...")?.keyEquivalentModifierMask = [.shift, .command]
+        goMenu.item(withTitle: L("menu.goToFolder"))?.keyEquivalentModifierMask = [.shift, .command]
         
         goMenu.addItem(NSMenuItem.separator())
         
         // Quick Links
         let desktopItem = NSMenuItem(
-            title: "Desktop",
+            title: L("menu.desktop"),
             action: #selector(MainWindowController.goToDesktop),
             keyEquivalent: "d"
         )
@@ -441,7 +440,7 @@ struct MenuBuilder {
         goMenu.addItem(desktopItem)
         
         let homeItem = NSMenuItem(
-            title: "Home",
+            title: L("menu.home"),
             action: #selector(MainWindowController.goToHome),
             keyEquivalent: "h"
         )
@@ -449,21 +448,21 @@ struct MenuBuilder {
         goMenu.addItem(homeItem)
         
         let documentsItem = NSMenuItem(
-            title: "Documents",
+            title: L("menu.documents"),
             action: #selector(MainWindowController.goToDocuments),
             keyEquivalent: ""
         )
         goMenu.addItem(documentsItem)
         
         let downloadsItem = NSMenuItem(
-            title: "Downloads",
+            title: L("menu.downloads"),
             action: #selector(MainWindowController.goToDownloads),
             keyEquivalent: ""
         )
         goMenu.addItem(downloadsItem)
         
         let applicationsItem = NSMenuItem(
-            title: "Applications",
+            title: L("menu.applications"),
             action: #selector(MainWindowController.goToApplications),
             keyEquivalent: "a"
         )
@@ -474,14 +473,14 @@ struct MenuBuilder {
         
         // Recent Folders
         let recentItem = NSMenuItem(
-            title: "Recent Folders",
+            title: L("menu.recentFolders"),
             action: nil,
             keyEquivalent: ""
         )
         recentItem.submenu = buildRecentFoldersMenu()
         goMenu.addItem(recentItem)
         
-        let menuItem = NSMenuItem(title: "Go", action: nil, keyEquivalent: "")
+        let menuItem = NSMenuItem(title: L("menu.go"), action: nil, keyEquivalent: "")
         menuItem.submenu = goMenu
         return menuItem
     }
@@ -490,7 +489,6 @@ struct MenuBuilder {
         let menu = NSMenu()
         
         // Add placeholder items for recent folders
-        // In a real implementation, these would be populated from a recent folders list
         let home = FileManager.default.homeDirectoryForCurrentUser
         let recentPaths = [
             home.appendingPathComponent("Desktop"),
@@ -514,11 +512,11 @@ struct MenuBuilder {
     // MARK: - Window Menu
     
     private static func buildWindowMenu() -> NSMenuItem {
-        let windowMenu = NSMenu(title: "Window")
+        let windowMenu = NSMenu(title: L("menu.window"))
         
         windowMenu.addItem(
             NSMenuItem(
-                title: "Minimize",
+                title: L("menu.minimize"),
                 action: #selector(NSWindow.performMiniaturize(_:)),
                 keyEquivalent: "m"
             )
@@ -526,13 +524,13 @@ struct MenuBuilder {
         
         windowMenu.addItem(
             NSMenuItem(
-                title: "Zoom",
+                title: L("menu.zoom"),
                 action: #selector(NSWindow.performZoom(_:)),
                 keyEquivalent: ""
             )
         )
         
-        let menuItem = NSMenuItem(title: "Window", action: nil, keyEquivalent: "")
+        let menuItem = NSMenuItem(title: L("menu.window"), action: nil, keyEquivalent: "")
         menuItem.submenu = windowMenu
         return menuItem
     }
@@ -540,17 +538,17 @@ struct MenuBuilder {
     // MARK: - Help Menu
     
     private static func buildHelpMenu() -> NSMenuItem {
-        let helpMenu = NSMenu(title: "Help")
+        let helpMenu = NSMenu(title: L("menu.help"))
         
         helpMenu.addItem(
             NSMenuItem(
-                title: "PathPane Help",
+                title: L("menu.pathpaneHelp"),
                 action: nil,
                 keyEquivalent: ""
             )
         )
         
-        let menuItem = NSMenuItem(title: "Help", action: nil, keyEquivalent: "")
+        let menuItem = NSMenuItem(title: L("menu.help"), action: nil, keyEquivalent: "")
         menuItem.submenu = helpMenu
         return menuItem
     }

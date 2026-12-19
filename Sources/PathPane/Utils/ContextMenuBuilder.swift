@@ -49,7 +49,7 @@ enum ContextMenuBuilder {
         let hasZip = selectedItems.contains { $0.fileExtension.lowercased() == "zip" }
         
         // Open
-        let openItem = NSMenuItem(title: "Open", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let openItem = NSMenuItem(title: L("menu.open"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         openItem.target = handler
         openItem.representedObject = { openAction(selectedItems) }
         openItem.isEnabled = hasSelection
@@ -57,13 +57,13 @@ enum ContextMenuBuilder {
         
         // Open With
         if hasSingleSelection && !hasFolder, let item = selectedItem {
-            let openWithItem = NSMenuItem(title: "Open With", action: nil, keyEquivalent: "")
+            let openWithItem = NSMenuItem(title: L("menu.openWith"), action: nil, keyEquivalent: "")
             openWithItem.submenu = buildOpenWithMenu(for: item, openWithAction: openWithAction)
             menu.addItem(openWithItem)
         }
         
         // Open in New Tab - only enabled for directories
-        let openInNewTabItem = NSMenuItem(title: "Open in New Tab", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let openInNewTabItem = NSMenuItem(title: L("menu.openInNewTab"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         openInNewTabItem.target = handler
         openInNewTabItem.isEnabled = false  // 默认禁用
         // Only set action and enable if it's a single directory
@@ -74,7 +74,7 @@ enum ContextMenuBuilder {
         menu.addItem(openInNewTabItem)
         
         // Quick Look
-        let quickLookItem = NSMenuItem(title: "Quick Look", action: #selector(handler.performAction(_:)), keyEquivalent: " ")
+        let quickLookItem = NSMenuItem(title: L("menu.quickLook"), action: #selector(handler.performAction(_:)), keyEquivalent: " ")
         quickLookItem.target = handler
         quickLookItem.representedObject = { quickLookAction(selectedItems.map { $0.url }) }
         quickLookItem.isEnabled = hasSelection
@@ -83,7 +83,7 @@ enum ContextMenuBuilder {
         menu.addItem(NSMenuItem.separator())
         
         // Get Info
-        let getInfoItem = NSMenuItem(title: "Get Info", action: #selector(handler.performAction(_:)), keyEquivalent: "i")
+        let getInfoItem = NSMenuItem(title: L("menu.getInfo"), action: #selector(handler.performAction(_:)), keyEquivalent: "i")
         getInfoItem.keyEquivalentModifierMask = .command
         getInfoItem.target = handler
         if let item = selectedItem {
@@ -93,21 +93,21 @@ enum ContextMenuBuilder {
         menu.addItem(getInfoItem)
         
         // Rename
-        let renameItem = NSMenuItem(title: "Rename…", action: #selector(handler.performAction(_:)), keyEquivalent: "\r")
+        let renameItem = NSMenuItem(title: L("menu.rename"), action: #selector(handler.performAction(_:)), keyEquivalent: "\r")
         renameItem.target = handler
         renameItem.representedObject = renameAction
         renameItem.isEnabled = hasSelection
         menu.addItem(renameItem)
         
         // Compress
-        let compressItem = NSMenuItem(title: "Compress", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let compressItem = NSMenuItem(title: L("menu.compress"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         compressItem.target = handler
         compressItem.representedObject = { compressAction(selectedItems) }
         compressItem.isEnabled = hasSelection
         menu.addItem(compressItem)
         
         // Extract ZIP
-        let extractItem = NSMenuItem(title: "Extract ZIP", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let extractItem = NSMenuItem(title: L("menu.extractZip"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         extractItem.target = handler
         if let zipItem = selectedItems.first(where: { $0.fileExtension.lowercased() == "zip" }) {
             extractItem.representedObject = { extractAction(zipItem) }
@@ -116,7 +116,7 @@ enum ContextMenuBuilder {
         menu.addItem(extractItem)
         
         // Duplicate
-        let duplicateItem = NSMenuItem(title: "Duplicate", action: #selector(handler.performAction(_:)), keyEquivalent: "d")
+        let duplicateItem = NSMenuItem(title: L("menu.duplicate"), action: #selector(handler.performAction(_:)), keyEquivalent: "d")
         duplicateItem.keyEquivalentModifierMask = .command
         duplicateItem.target = handler
         duplicateItem.representedObject = { duplicateAction(selectedItems) }
@@ -124,7 +124,7 @@ enum ContextMenuBuilder {
         menu.addItem(duplicateItem)
         
         // Copy
-        let copyItem = NSMenuItem(title: "Copy", action: #selector(handler.performAction(_:)), keyEquivalent: "c")
+        let copyItem = NSMenuItem(title: L("menu.copy"), action: #selector(handler.performAction(_:)), keyEquivalent: "c")
         copyItem.keyEquivalentModifierMask = .command
         copyItem.target = handler
         copyItem.representedObject = { copyAction(selectedItems) }
@@ -132,7 +132,7 @@ enum ContextMenuBuilder {
         menu.addItem(copyItem)
         
         // Copy Path
-        let copyPathItem = NSMenuItem(title: "Copy Path", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let copyPathItem = NSMenuItem(title: L("menu.copyPath"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         copyPathItem.target = handler
         if let item = selectedItem {
             copyPathItem.representedObject = { copyPathAction(item) }
@@ -141,7 +141,7 @@ enum ContextMenuBuilder {
         menu.addItem(copyPathItem)
         
         // Tags
-        let tagsItem = NSMenuItem(title: "Tags", action: nil, keyEquivalent: "")
+        let tagsItem = NSMenuItem(title: L("menu.tags"), action: nil, keyEquivalent: "")
         tagsItem.submenu = buildTagsMenu(tagAction: tagAction, clearTagsAction: clearTagsAction)
         tagsItem.isEnabled = hasSelection
         menu.addItem(tagsItem)
@@ -149,7 +149,7 @@ enum ContextMenuBuilder {
         menu.addItem(NSMenuItem.separator())
         
         // Move to Trash
-        let trashItem = NSMenuItem(title: "Move to Trash", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let trashItem = NSMenuItem(title: L("menu.moveToTrash"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         trashItem.target = handler
         trashItem.representedObject = { trashAction(selectedItems) }
         trashItem.isEnabled = hasSelection
@@ -180,19 +180,19 @@ enum ContextMenuBuilder {
         let handler = ContextMenuHandler.shared
         
         // New Folder
-        let newFolderItem = NSMenuItem(title: "New Folder", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let newFolderItem = NSMenuItem(title: L("menu.newFolder"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         newFolderItem.target = handler
         newFolderItem.representedObject = newFolderAction
         menu.addItem(newFolderItem)
         
         // New Text File
-        let newTextFileItem = NSMenuItem(title: "New Text File", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let newTextFileItem = NSMenuItem(title: L("menu.newTextFile"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         newTextFileItem.target = handler
         newTextFileItem.representedObject = newTextFileAction
         menu.addItem(newTextFileItem)
         
         // Paste Items
-        let pasteItem = NSMenuItem(title: "Paste Items", action: #selector(handler.performAction(_:)), keyEquivalent: "v")
+        let pasteItem = NSMenuItem(title: L("menu.pasteItems"), action: #selector(handler.performAction(_:)), keyEquivalent: "v")
         pasteItem.keyEquivalentModifierMask = .command
         pasteItem.target = handler
         pasteItem.representedObject = pasteAction
@@ -200,7 +200,7 @@ enum ContextMenuBuilder {
         menu.addItem(pasteItem)
         
         // Move Items Here
-        let moveHereItem = NSMenuItem(title: "Move Items Here", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let moveHereItem = NSMenuItem(title: L("menu.moveItemsHere"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         moveHereItem.target = handler
         moveHereItem.representedObject = moveHereAction
         moveHereItem.isEnabled = canMoveHere
@@ -209,13 +209,13 @@ enum ContextMenuBuilder {
         menu.addItem(NSMenuItem.separator())
         
         // Open in New Tab
-        let openInNewTabItem = NSMenuItem(title: "Open in New Tab", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let openInNewTabItem = NSMenuItem(title: L("menu.openInNewTab"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         openInNewTabItem.target = handler
         openInNewTabItem.representedObject = openInNewTabAction
         menu.addItem(openInNewTabItem)
         
         // Add Folder to Sidebar
-        let addToSidebarItem = NSMenuItem(title: "Add Folder to Sidebar", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let addToSidebarItem = NSMenuItem(title: L("menu.addFolderToSidebar"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         addToSidebarItem.target = handler
         addToSidebarItem.representedObject = addToSidebarAction
         menu.addItem(addToSidebarItem)
@@ -223,12 +223,12 @@ enum ContextMenuBuilder {
         menu.addItem(NSMenuItem.separator())
         
         // View submenu
-        let viewItem = NSMenuItem(title: "View", action: nil, keyEquivalent: "")
+        let viewItem = NSMenuItem(title: L("menu.view"), action: nil, keyEquivalent: "")
         viewItem.submenu = buildViewMenu(currentViewMode: currentViewMode, viewModeAction: viewModeAction)
         menu.addItem(viewItem)
         
         // Show Hidden Files
-        let hiddenItem = NSMenuItem(title: "Show Hidden Files", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let hiddenItem = NSMenuItem(title: L("menu.showHiddenFiles"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         hiddenItem.target = handler
         hiddenItem.representedObject = toggleHiddenAction
         if showHidden {
@@ -237,7 +237,7 @@ enum ContextMenuBuilder {
         menu.addItem(hiddenItem)
         
         // Refresh
-        let refreshItem = NSMenuItem(title: "Refresh", action: #selector(handler.performAction(_:)), keyEquivalent: "r")
+        let refreshItem = NSMenuItem(title: L("menu.refresh"), action: #selector(handler.performAction(_:)), keyEquivalent: "r")
         refreshItem.keyEquivalentModifierMask = .command
         refreshItem.target = handler
         refreshItem.representedObject = refreshAction
@@ -256,7 +256,7 @@ enum ContextMenuBuilder {
         let appURLs = NSWorkspace.shared.urlsForApplications(toOpen: item.url)
 
         if appURLs.isEmpty {
-            let menuItem = NSMenuItem(title: "No Applications Available", action: nil, keyEquivalent: "")
+            let menuItem = NSMenuItem(title: L("menu.noApplications"), action: nil, keyEquivalent: "")
             menuItem.isEnabled = false
             menu.addItem(menuItem)
         } else {
@@ -286,7 +286,7 @@ enum ContextMenuBuilder {
 
         // Add "Other..." option
         menu.addItem(NSMenuItem.separator())
-        let otherItem = NSMenuItem(title: "Other...", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let otherItem = NSMenuItem(title: L("menu.other"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         otherItem.target = handler
         let itemURL = item.url
         let itemName = item.name
@@ -297,7 +297,7 @@ enum ContextMenuBuilder {
                 panel.canChooseDirectories = false
                 panel.directoryURL = URL(fileURLWithPath: "/Applications")
                 panel.allowedContentTypes = [.application]
-                panel.message = "Select an application to open \"\(itemName)\""
+                panel.message = String(format: L("menu.selectAppToOpen"), itemName)
 
                 if panel.runModal() == .OK, let selectedURL = panel.url {
                     NSWorkspace.shared.open([itemURL], withApplicationAt: selectedURL, configuration: NSWorkspace.OpenConfiguration())
@@ -322,7 +322,7 @@ enum ContextMenuBuilder {
         
         // Add Clear option
         menu.addItem(NSMenuItem.separator())
-        let clearItem = NSMenuItem(title: "Clear", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let clearItem = NSMenuItem(title: L("menu.clear"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         clearItem.target = handler
         clearItem.representedObject = clearTagsAction
         menu.addItem(clearItem)
