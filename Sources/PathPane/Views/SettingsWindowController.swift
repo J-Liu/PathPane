@@ -270,7 +270,7 @@ class SettingsWindowController: NSWindowController {
         logPathField.isEditable = false
         logPathField.isBezeled = true
         logPathField.bezelStyle = .roundedBezel
-        logPathField.widthAnchor.constraint(equalToConstant: 300).isActive = true
+        logPathField.widthAnchor.constraint(equalToConstant: 400).isActive = true
         stack.addArrangedSubview(makeRow(label: L("settings.log.path"), control: logPathField))
 
         return wrapInTopAlignedContainer(stack)

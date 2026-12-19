@@ -90,7 +90,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func createMainWindow() {
         let windowController = MainWindowController()
         
-        // Offset new window from existing windows
+        windowController.showWindow()
+        
+        // Offset new window from existing windows (must be after showWindow)
         if let existingWindow = windowControllers.last?.window ?? NSApp.keyWindow {
             let offset: CGFloat = 50
             let existingTopLeft = NSPoint(x: existingWindow.frame.origin.x, 
@@ -100,7 +102,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             windowController.window?.setFrameTopLeftPoint(newTopLeft)
         }
         
-        windowController.showWindow()
         windowControllers.append(windowController)
         
         // Activate the application
