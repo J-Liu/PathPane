@@ -61,7 +61,7 @@ class InfoWindowController: NSWindowController {
         self.fileItem = fileItem
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 350),
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 320),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -69,16 +69,32 @@ class InfoWindowController: NSWindowController {
 
         window.title = "Info"
         window.isReleasedWhenClosed = false
+        window.delegate = nil
 
         super.init(window: window)
 
         setupUI()
-        setupKeyHandlers()
         loadFileInfo()
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    // MARK: - Show
+
+    func showInfoWindow() {
+        guard let window = window else { return }
+        
+        // Center on key window or main screen
+        if let keyWindow = NSApp.keyWindow {
+            window.centerOn(window: keyWindow)
+        } else {
+            window.center()
+        }
+        
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     // MARK: - UI Setup
@@ -181,7 +197,7 @@ class InfoWindowController: NSWindowController {
             representationTypes: .thumbnail
         )
 
-        QLThumbnailGenerator.shared.generateRepresentations(for: request) { [weak self] thumbnail, _, error in
+        QLThumbnailGenerator.shared.generateRepresentations(for: request) { [weak self] thumbnail, _, _ in
             DispatchQueue.main.async {
                 if let thumbnail = thumbnail {
                     self?.iconView.image = thumbnail.nsImage
@@ -203,7 +219,6 @@ class InfoWindowController: NSWindowController {
                 if type == .typeDirectory {
                     kindLabel.stringValue = L("info.kind.folder")
                 } else {
-                    // Get UTI and localized description
                     if let uti = try? URL(fileURLWithPath: fileItem.url.path).resourceValues(forKeys: [.contentTypeKey]).contentType {
                         kindLabel.stringValue = uti.localizedDescription ?? L("info.kind.file")
                     } else {
@@ -241,25 +256,18 @@ class InfoWindowController: NSWindowController {
         // Location
         locationLabel.stringValue = fileItem.url.deletingLastPathComponent().path
     }
-    
-    // MARK: - Key Handlers
-    
-    private func setupKeyHandlers() {
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self = self, self.window?.isVisible == true else { return event }
-            
-            // Only handle if this window is key
-            guard self.window?.isKeyWindow == true else { return event }
-            
-            if event.keyCode == 53 { // Esc
-                self.window?.close()
-                return nil
-            }
-            if event.modifierFlags.contains(.command) && event.keyCode == 13 { // Cmd+W
-                self.window?.close()
-                return nil
-            }
-            return event
-        }
+}
+
+// MARK: - NSWindow Extension for Centering
+
+private extension NSWindow {
+    func centerOn(window parentWindow: NSWindow) {
+        let parentFrame = parentWindow.frame
+        let mySize = frame.size
+        
+        let newX = parentFrame.origin.x + (parentFrame.width - mySize.width) / 2
+        let newY = parentFrame.origin.y + (parentFrame.height - mySize.height) / 2
+        
+        setFrameOrigin(NSPoint(x: newX, y: newY))
     }
 }

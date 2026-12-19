@@ -853,8 +853,7 @@ class FileListViewController: NSViewController {
 
         let item = directoryState.filteredItems[selectedRow]
         let infoWindow = InfoWindowController(fileItem: item)
-        infoWindow.showWindow(nil)
-        infoWindow.window?.center()
+        infoWindow.showInfoWindow()
     }
 
     @objc private func createNewFolder() {

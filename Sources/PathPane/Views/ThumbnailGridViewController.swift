@@ -762,8 +762,7 @@ class ThumbnailGridViewController: NSViewController {
 
         let item = directoryState.filteredItems[indexPath.item]
         let infoWindow = InfoWindowController(fileItem: item)
-        infoWindow.showWindow(nil)
-        infoWindow.window?.center()
+        infoWindow.showInfoWindow()
     }
 
     // MARK: - Thumbnail Generation

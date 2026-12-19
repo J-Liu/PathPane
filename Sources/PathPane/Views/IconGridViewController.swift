@@ -684,8 +684,7 @@ class IconGridViewController: NSViewController {
 
         let item = directoryState.filteredItems[indexPath.item]
         let infoWindow = InfoWindowController(fileItem: item)
-        infoWindow.showWindow(nil)
-        infoWindow.window?.center()
+        infoWindow.showInfoWindow()
     }
 }
 
@@ -1453,7 +1452,7 @@ extension IconGridViewController: DropTargetViewDelegate {
     
     private func showInfo(for item: FileItem) {
         let infoController = InfoWindowController(fileItem: item)
-        infoController.showWindow(nil)
+        infoController.showInfoWindow()
     }
     
     private func compressItems(_ items: [FileItem]) {

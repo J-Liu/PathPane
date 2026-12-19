@@ -375,7 +375,7 @@ class ContentViewController: NSViewController {
     func showInfo() {
         guard let item = getSelectedItems().first else { return }
         let infoController = InfoWindowController(fileItem: item)
-        infoController.showWindow(nil)
+        infoController.showInfoWindow()
     }
     
     func createNewFolder() {
