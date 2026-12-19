@@ -8,7 +8,7 @@ import PackageDescription
 let package = Package(
     name: "PathPane",
     platforms: [
-        .macOS(.v14)
+        .macOS(.v13)
     ],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.0")
