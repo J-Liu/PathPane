@@ -374,7 +374,7 @@ class DirectoryState {
     
     private func sortItems() {
         items = items.sorted { item1, item2 in
-            // Folders always first (except in relevance mode where this is the main logic)
+            // Folders always first (like Finder)
             if item1.isDirectory != item2.isDirectory {
                 return item1.isDirectory
             }
@@ -382,11 +382,12 @@ class DirectoryState {
             let result: Bool
             switch sortBy {
             case .relevance:
-                // Relevance: folders first, then by name (default behavior)
-                // This is essentially the same as the folder-first rule above
-                result = item1.name.compare(item2.name) == .orderedAscending
+                // Default: folders first, then by name (localized, like Finder)
+                result = item1.name.localizedStandardCompare(item2.name) == .orderedAscending
             case .name:
-                result = item1.name.compare(item2.name) == .orderedAscending
+                // Use localizedStandardCompare to match Finder's sorting
+                // This handles numbers correctly (file2 < file10) and is case-insensitive
+                result = item1.name.localizedStandardCompare(item2.name) == .orderedAscending
             case .size:
                 result = item1.size < item2.size
             case .dateModified:
@@ -394,7 +395,7 @@ class DirectoryState {
             case .dateCreated:
                 result = item1.createdDate < item2.createdDate
             case .kind:
-                result = item1.kind.compare(item2.kind) == .orderedAscending
+                result = item1.kind.localizedStandardCompare(item2.kind) == .orderedAscending
             }
             
             return sortAscending ? result : !result
