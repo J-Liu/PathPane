@@ -1153,7 +1153,7 @@ class MainWindowController: NSWindowController {
 
         let destinationURL = contentVC.directoryState.currentURL
 
-        _ = clipboard.transfer(clipboard.urls, to: destinationURL, move: clipboard.isCut) { _ in
+        clipboard.transfer(clipboard.urls, to: destinationURL, move: clipboard.isCut) { _ in
             clipboard.finish(true, changeCount: clipboard.pasteboard.changeCount)
             contentVC.directoryState.reload()
         }

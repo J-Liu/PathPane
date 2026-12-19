@@ -114,24 +114,54 @@ final class FileClipboard {
 
 extension FileClipboard {
     
-    /// Transfer files to destination
+    /// Transfer files to destination with conflict handling
     /// - Parameters:
     ///   - sourceURLs: Source URLs
     ///   - destination: Destination URL
     ///   - move: Whether to move (true) or copy (false)
     ///   - completion: Completion handler with successful transfers
-    @discardableResult
-    func transfer(_ sourceURLs: [URL], to destination: URL, move: Bool, completion: (([URL]) -> Void)? = nil) -> Bool {
-        guard !sourceURLs.isEmpty else {
-            completion?([])
-            return false
+    func transfer(_ sourceURLs: [URL], to destination: URL, move: Bool, completion: (([URL]) -> Void)? = nil) {
+        Task {
+            let result = await transferAsync(sourceURLs, to: destination, move: move)
+            completion?(result)
         }
+    }
+    
+    /// Async transfer with conflict dialog support
+    func transferAsync(_ sourceURLs: [URL], to destination: URL, move: Bool) async -> [URL] {
+        guard !sourceURLs.isEmpty else { return [] }
         
         var successful: [URL] = []
         
         for sourceURL in sourceURLs {
             let destURL = destination.appendingPathComponent(sourceURL.lastPathComponent)
-            let finalDestURL = uniqueURL(for: destURL)
+            
+            // Check for conflict
+            let finalDestURL: URL
+            if FileManager.default.fileExists(atPath: destURL.path) {
+                // Show conflict dialog
+                let result = await FileConflictDialog.show(sourceURL: sourceURL, destinationURL: destURL)
+                
+                switch result {
+                case .replace:
+                    // Delete destination first
+                    do {
+                        try FileManager.default.removeItem(at: destURL)
+                        finalDestURL = destURL
+                    } catch {
+                        print("Error removing destination: \(error)")
+                        continue
+                    }
+                case .keepBoth:
+                    finalDestURL = uniqueURL(for: destURL)
+                case .skip:
+                    continue
+                case .cancel:
+                    return successful // Cancel entire operation
+                }
+            } else {
+                finalDestURL = destURL
+            }
             
             do {
                 if move {
@@ -145,11 +175,10 @@ extension FileClipboard {
             }
         }
         
-        completion?(successful)
-        return !successful.isEmpty
+        return successful
     }
     
-    /// Generate unique URL for a file
+    /// Generate unique URL for a file (for "Keep Both" option)
     private func uniqueURL(for url: URL) -> URL {
         let directory = url.deletingLastPathComponent()
         let fileName = url.deletingPathExtension().lastPathComponent
@@ -198,7 +227,7 @@ enum FileDragOperations {
         let isCopy = NSEvent.modifierFlags.contains(.option)
         
         // Perform transfer
-        _ = FileClipboard.shared.transfer(urls, to: folder, move: !isCopy) { _ in
+        FileClipboard.shared.transfer(urls, to: folder, move: !isCopy) { _ in
             directoryState.reload()
         }
         

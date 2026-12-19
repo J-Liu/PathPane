@@ -258,6 +258,46 @@ extension LocalizationManager {
                 .english: "Check Now",
                 .simplifiedChinese: "立即检查",
                 .traditionalChinese: "立即檢查"
+            ],
+            "conflict.title": [
+                .english: "File Conflict",
+                .simplifiedChinese: "文件冲突",
+                .traditionalChinese: "檔案衝突"
+            ],
+            "conflict.message": [
+                .english: "A file with the same name already exists. Do you want to replace it?",
+                .simplifiedChinese: "已存在同名文件。您想要替换它吗？",
+                .traditionalChinese: "已存在同名檔案。您想要取代它嗎？"
+            ],
+            "conflict.source": [
+                .english: "Source",
+                .simplifiedChinese: "源文件",
+                .traditionalChinese: "來源檔案"
+            ],
+            "conflict.destination": [
+                .english: "Destination",
+                .simplifiedChinese: "目标文件",
+                .traditionalChinese: "目標檔案"
+            ],
+            "conflict.replace": [
+                .english: "Replace",
+                .simplifiedChinese: "替换",
+                .traditionalChinese: "取代"
+            ],
+            "conflict.keepBoth": [
+                .english: "Keep Both",
+                .simplifiedChinese: "保留两者",
+                .traditionalChinese: "保留兩者"
+            ],
+            "conflict.skip": [
+                .english: "Skip",
+                .simplifiedChinese: "跳过",
+                .traditionalChinese: "跳過"
+            ],
+            "conflict.cancel": [
+                .english: "Cancel",
+                .simplifiedChinese: "取消",
+                .traditionalChinese: "取消"
             ]
         ]
 
