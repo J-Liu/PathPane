@@ -337,6 +337,7 @@ class GalleryViewController: NSViewController {
 
     func selectItemAtIndex(_ index: Int) {
         guard index >= 0 && index < directoryState.filteredItems.count else { return }
+        thumbnailCollectionView.deselectAll(nil)
         let indexPath = Set([IndexPath(item: index, section: 0)])
         thumbnailCollectionView.selectItems(at: indexPath, scrollPosition: .centeredHorizontally)
         // Also update the main preview
