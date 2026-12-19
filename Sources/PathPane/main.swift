@@ -23,6 +23,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindowController: SettingsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Apply saved theme
+        applySavedTheme()
+        
         // Start update manager
         UpdateManager.shared.startUpdater()
         
@@ -34,6 +37,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         // Check for updates on launch
         UpdateManager.shared.checkForUpdatesOnLaunch()
+    }
+    
+    private func applySavedTheme() {
+        let savedTheme = UserDefaults.standard.integer(forKey: "settings.theme")
+        switch savedTheme {
+        case 1:
+            NSApp.appearance = NSAppearance(named: .aqua)
+        case 2:
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        default:
+            NSApp.appearance = nil
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

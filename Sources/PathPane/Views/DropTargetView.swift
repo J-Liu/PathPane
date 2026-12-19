@@ -37,25 +37,13 @@ class DropTargetView: NSView {
     
     // Highlight color
     var highlightColor: NSColor = .controlAccentColor
-    
-    // Background color when not targeted
-    var normalBackgroundColor: NSColor? = NSColor.textBackgroundColor
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        setupView()
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
-        setupView()
-    }
-    
-    private func setupView() {
-        wantsLayer = true
-        if let bgColor = normalBackgroundColor {
-            layer?.backgroundColor = bgColor.cgColor
-        }
     }
 
     override var acceptsFirstResponder: Bool {
@@ -106,9 +94,7 @@ class DropTargetView: NSView {
             // Remove highlight
             layer?.borderWidth = 0
             layer?.borderColor = nil
-            if let bgColor = normalBackgroundColor {
-                layer?.backgroundColor = bgColor.cgColor
-            }
+            layer?.backgroundColor = nil
         }
     }
 }
@@ -212,6 +198,7 @@ class FolderDropTargetView: NSView {
     
     private func updateAppearance() {
         if isTargeted {
+            wantsLayer = true
             layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
             layer?.borderWidth = 2
             layer?.borderColor = NSColor.controlAccentColor.cgColor
@@ -221,6 +208,12 @@ class FolderDropTargetView: NSView {
             layer?.borderWidth = 0
             layer?.cornerRadius = 0
         }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        // Re-apply background color when appearance changes (dark/light mode)
+        updateAppearance()
     }
     
     // MARK: - Helpers

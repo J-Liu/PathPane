@@ -70,8 +70,6 @@ class GalleryViewController: NSViewController {
     
     override func loadView() {
         let containerView = GalleryContainerView()
-        containerView.wantsLayer = true
-        containerView.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         containerView.onKeyDown = { [weak self] event in
             self?.handleKeyDown(event)
         }
@@ -113,8 +111,6 @@ class GalleryViewController: NSViewController {
     private func setupSubviews() {
         // Preview container (top area)
         previewContainer = NSView()
-        previewContainer.wantsLayer = true
-        previewContainer.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
         previewContainer.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(previewContainer)
         
@@ -164,8 +160,6 @@ class GalleryViewController: NSViewController {
         
         // Info bar (name --- kind)
         infoBar = NSView()
-        infoBar.wantsLayer = true
-        infoBar.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
         infoBar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(infoBar)
         
@@ -186,6 +180,7 @@ class GalleryViewController: NSViewController {
         thumbnailScrollView.hasVerticalScroller = false
         thumbnailScrollView.hasHorizontalScroller = true
         thumbnailScrollView.autohidesScrollers = true
+        thumbnailScrollView.drawsBackground = false
         thumbnailScrollView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(thumbnailScrollView)
         
@@ -691,7 +686,6 @@ class GalleryThumbnailItem: NSCollectionViewItem {
         imageView.layer?.cornerRadius = 6
         imageView.layer?.borderWidth = 1
         imageView.layer?.borderColor = NSColor.separatorColor.cgColor
-        imageView.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
         imageView.translatesAutoresizingMaskIntoConstraints = false
         return imageView
     }()

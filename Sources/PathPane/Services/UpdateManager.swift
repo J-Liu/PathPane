@@ -21,11 +21,11 @@ final class UpdateManager {
 
         var displayName: String {
             switch self {
-            case .everyLaunch: return "Every Launch"
-            case .daily: return "Daily"
-            case .weekly: return "Weekly"
-            case .monthly: return "Monthly"
-            case .never: return "Never"
+            case .everyLaunch: return L("update.frequency.everyLaunch")
+            case .daily: return L("update.frequency.daily")
+            case .weekly: return L("update.frequency.weekly")
+            case .monthly: return L("update.frequency.monthly")
+            case .never: return L("update.frequency.never")
             }
         }
     }

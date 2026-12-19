@@ -120,9 +120,6 @@ class PathBarView: NSView {
     // MARK: - Setup
 
     private func setupSubviews() {
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        
         // Add top border
         let topBorder = NSView()
         topBorder.translatesAutoresizingMaskIntoConstraints = false

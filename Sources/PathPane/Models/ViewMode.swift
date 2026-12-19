@@ -14,13 +14,13 @@ enum ViewMode: String, CaseIterable {
     var displayName: String {
         switch self {
         case .icon:
-            return "Icons"
+            return L("viewmode.icon")
         case .list:
-            return "List"
+            return L("viewmode.list")
         case .columns:
-            return "Columns"
+            return L("viewmode.columns")
         case .gallery:
-            return "Gallery"
+            return L("viewmode.gallery")
         }
     }
     

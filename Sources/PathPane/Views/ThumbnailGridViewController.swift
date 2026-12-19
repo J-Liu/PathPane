@@ -40,6 +40,7 @@ class ThumbnailGridViewController: NSViewController {
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = false
         return scrollView
     }()
     
@@ -919,6 +920,7 @@ class ThumbnailGridItem: NSCollectionViewItem {
         label.lineBreakMode = .byTruncatingMiddle
         label.maximumNumberOfLines = 2
         label.cell?.wraps = true
+        label.textColor = .labelColor
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
     }()

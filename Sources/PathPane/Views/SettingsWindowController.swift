@@ -175,7 +175,7 @@ class SettingsWindowController: NSWindowController {
             languagePopup.addItem(withTitle: language.displayName)
             languagePopup.lastItem?.representedObject = language
         }
-        let current = LocalizationManager.shared.currentLanguage
+        let current = LocalizationManager.currentLanguage
         if let index = AppLanguage.allCases.firstIndex(of: current) {
             languagePopup.selectItem(at: index)
         }
@@ -239,6 +239,7 @@ class SettingsWindowController: NSWindowController {
         let updateFrequencyPopup = NSPopUpButton()
         for frequency in UpdateManager.CheckFrequency.allCases {
             updateFrequencyPopup.addItem(withTitle: frequency.displayName)
+            updateFrequencyPopup.lastItem?.representedObject = frequency
         }
         updateFrequencyPopup.selectItem(withTitle: UpdateManager.shared.checkFrequency.displayName)
         updateFrequencyPopup.target = self
@@ -297,7 +298,7 @@ class SettingsWindowController: NSWindowController {
 
     @objc private func languageChanged(_ sender: NSPopUpButton) {
         guard let selected = sender.selectedItem?.representedObject as? AppLanguage else { return }
-        LocalizationManager.shared.setLanguage(selected)
+        LocalizationManager.setLanguage(selected)
     }
 
     @objc private func viewModeChanged(_ sender: NSPopUpButton) {
@@ -396,7 +397,7 @@ class SettingsWindowController: NSWindowController {
         container.addSubview(githubButton)
 
         // Check for Updates button
-        let checkUpdateButton = NSButton(title: "Check for Updates...", target: self, action: #selector(checkForUpdates))
+        let checkUpdateButton = NSButton(title: L("settings.update.checkForUpdates"), target: self, action: #selector(checkForUpdates))
         checkUpdateButton.bezelStyle = .rounded
         checkUpdateButton.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(checkUpdateButton)
@@ -466,6 +467,8 @@ class SettingsWindowController: NSWindowController {
         textView.isEditable = false
         textView.isSelectable = true
         textView.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        textView.textColor = .labelColor
+        textView.backgroundColor = .textBackgroundColor
 
         let licenseText = """
         GNU AFFERO GENERAL PUBLIC LICENSE
@@ -489,7 +492,8 @@ class SettingsWindowController: NSWindowController {
         """
 
         let attributedString = NSMutableAttributedString(string: licenseText, attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
+            .foregroundColor: NSColor.labelColor
         ])
 
         let urlRange = (licenseText as NSString).range(of: "https://github.com/J-Liu/PathPane/blob/main/LICENSE")
@@ -527,6 +531,8 @@ class SettingsWindowController: NSWindowController {
         textView.isEditable = false
         textView.isSelectable = true
         textView.font = .systemFont(ofSize: 13, weight: .regular)
+        textView.textColor = .labelColor
+        textView.backgroundColor = .textBackgroundColor
         textView.string = notice
         textView.textContainerInset = NSSize(width: 8, height: 8)
 

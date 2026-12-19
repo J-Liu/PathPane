@@ -19,9 +19,9 @@ enum OpenBehavior: String, CaseIterable {
     var displayName: String {
         switch self {
         case .doubleClick:
-            return "Double Click"
+            return L("openbehavior.doubleClick")
         case .singleClick:
-            return "Single Click"
+            return L("openbehavior.singleClick")
         }
     }
 }
@@ -38,15 +38,15 @@ enum DefaultNewTabLocation: String, CaseIterable {
     var displayName: String {
         switch self {
         case .desktop:
-            return "Desktop"
+            return L("newtab.desktop")
         case .downloads:
-            return "Downloads"
+            return L("newtab.downloads")
         case .documents:
-            return "Documents"
+            return L("newtab.documents")
         case .home:
-            return "User Home"
+            return L("newtab.home")
         case .custom:
-            return "Other..."
+            return L("newtab.other")
         }
     }
 

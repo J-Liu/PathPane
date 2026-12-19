@@ -280,7 +280,7 @@ class FileBrowserCell: NSBrowserCell {
 
     // Override draw to provide custom selection background
     override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
-        // Draw light blue selection background over entire row if highlighted
+        // Draw selection background over entire row if highlighted
         if isHighlighted {
             let fullRowRect = NSRect(
                 x: 0,
@@ -289,7 +289,7 @@ class FileBrowserCell: NSBrowserCell {
                 height: cellFrame.height
             )
             let path = NSBezierPath(roundedRect: fullRowRect.insetBy(dx: 1, dy: 0), xRadius: 6, yRadius: 6)
-            NSColor(red: 0.85, green: 0.92, blue: 1.0, alpha: 1.0).setFill()
+            NSColor.controlAccentColor.withAlphaComponent(0.22).setFill()
             path.fill()
         }
 

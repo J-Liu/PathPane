@@ -50,6 +50,7 @@ class FileListViewController: NSViewController {
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = false
         return scrollView
     }()
     
@@ -63,12 +64,6 @@ class FileListViewController: NSViewController {
         tableView.allowsMultipleSelection = true
         tableView.allowsEmptySelection = true
         return tableView
-    }()
-    
-    private let statusLabel: NSTextField = {
-        let label = NSTextField(labelWithString: "")
-        label.translatesAutoresizingMaskIntoConstraints = false
-        return label
     }()
     
     private lazy var emptyStateView: NSView = {
@@ -152,6 +147,9 @@ class FileListViewController: NSViewController {
     // MARK: - Setup
     
     private func setupSubviews() {
+        // Hide table header - we use breadcrumb navigation instead
+        tableView.headerView = nil
+        
         // Name column
         nameColumn.title = "Name"
         nameColumn.width = 300
@@ -194,23 +192,6 @@ class FileListViewController: NSViewController {
         view.addSubview(scrollView)
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
-        // Add status bar
-        let statusBar = NSView()
-        statusBar.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(statusBar)
-        statusBar.addSubview(statusLabel)
-
-        NSLayoutConstraint.activate([
-            statusBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            statusBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            statusBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            statusBar.heightAnchor.constraint(equalToConstant: 24),
-
-            statusLabel.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: 8),
-            statusLabel.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor, constant: -8),
-            statusLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor)
-        ])
-
         // Register for drag and drop on the view
         view.registerForDraggedTypes([.fileURL])
         
@@ -223,7 +204,7 @@ class FileListViewController: NSViewController {
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: statusLabel.superview!.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             
             emptyStateView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             emptyStateView.centerYAnchor.constraint(equalTo: view.centerYAnchor)
@@ -242,7 +223,6 @@ class FileListViewController: NSViewController {
 
     func reloadData() {
         tableView.reloadData()
-        updateStatusBar()
         updateEmptyState()
 
         // Handle pending select and edit
@@ -324,17 +304,6 @@ class FileListViewController: NSViewController {
                 }
                 return
             }
-        }
-    }
-
-    private func updateStatusBar() {
-        let totalCount = directoryState.filteredItems.count
-        let selectedCount = tableView.selectedRowIndexes.count
-
-        if selectedCount == 0 {
-            statusLabel.stringValue = "\(totalCount) items"
-        } else {
-            statusLabel.stringValue = "\(selectedCount) of \(totalCount) selected"
         }
     }
     
@@ -1016,8 +985,6 @@ extension FileListViewController: NSTableViewDelegate {
             // Handle single click in click mode
             // For now, selection is handled automatically
         }
-
-        updateStatusBar()
         
         // Notify MainWindowController to update status bar
         NotificationCenter.default.post(name: .selectionDidChange, object: self, userInfo: ["count": tableView.selectedRowIndexes.count])

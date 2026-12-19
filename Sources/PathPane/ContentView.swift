@@ -36,8 +36,6 @@ class ContentViewController: NSViewController {
         let view = NSView()
         view.translatesAutoresizingMaskIntoConstraints = false
         view.isHidden = true
-        view.wantsLayer = true
-        view.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
         return view
     }()
     
@@ -66,9 +64,6 @@ class ContentViewController: NSViewController {
     
     override func loadView() {
         view = NSView()
-        view.wantsLayer = true
-        view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-
         setupSubviews()
         setupConstraints()
 
@@ -237,6 +232,13 @@ class ContentViewController: NSViewController {
             galleryVC.view.autoresizingMask = [.width, .height]
             self.galleryViewController = galleryVC
         }
+
+        // Reset selection count in status bar after switching view mode
+        NotificationCenter.default.post(
+            name: .selectionDidChange,
+            object: nil,
+            userInfo: ["count": 0]
+        )
     }
     
     // MARK: - Public Methods

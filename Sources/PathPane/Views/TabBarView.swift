@@ -56,9 +56,6 @@ class TabBarView: NSView {
     // MARK: - Setup
 
     private func setupView() {
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-
         addSubview(stackView)
         addSubview(newTabButton)
 
@@ -123,6 +120,8 @@ class TabItemView: NSView {
             updateAppearance()
         }
     }
+
+    private var isHovered: Bool = false
 
     var directoryState: DirectoryState? {
         didSet {
@@ -225,14 +224,24 @@ class TabItemView: NSView {
 
     private func updateAppearance() {
         if isActive {
-            layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+            // Use rounded selection style like Finder tabs
+            wantsLayer = true
+            layer?.backgroundColor = NSColor.selectedContentBackgroundColor.cgColor
+            layer?.cornerRadius = 6
             titleLabel.font = .systemFont(ofSize: 10, weight: .medium)
             closeButton.isHidden = false
         } else {
-            layer?.backgroundColor = NSColor.clear.cgColor
+            layer?.backgroundColor = nil
+            layer?.cornerRadius = 0
             titleLabel.font = .systemFont(ofSize: 10)
             closeButton.isHidden = true
         }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        // Re-apply background color when appearance changes (dark/light mode)
+        updateAppearance()
     }
 
     func updateTitle(_ newTitle: String) {
@@ -265,15 +274,18 @@ class TabItemView: NSView {
     // MARK: - Mouse Events
 
     override func mouseEntered(with event: NSEvent) {
+        isHovered = true
         if !isActive {
-            layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.5).cgColor
+            wantsLayer = true
+            layer?.backgroundColor = NSColor.underPageBackgroundColor.cgColor
             closeButton.isHidden = false
         }
     }
 
     override func mouseExited(with event: NSEvent) {
+        isHovered = false
         if !isActive {
-            layer?.backgroundColor = NSColor.clear.cgColor
+            layer?.backgroundColor = nil
             closeButton.isHidden = true
         }
     }
