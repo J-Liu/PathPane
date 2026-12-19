@@ -5,6 +5,7 @@ import AppKit
 
 /// NSTextField subclass for inline file renaming.
 /// Handles Enter to commit, Escape to cancel, and proper focus management.
+/// Supports multi-line display with auto-sizing height.
 @MainActor final class RenameTextField: NSTextField, NSTextFieldDelegate {
     private(set) var editingPath: String?
     private var commit: ((String) -> Bool)?
@@ -40,6 +41,10 @@ import AppKit
         backgroundColor = .textBackgroundColor
         textColor = .textColor
         delegate = self
+        // Enable multi-line wrapping
+        cell?.wraps = true
+        cell?.isScrollable = false
+        maximumNumberOfLines = 0  // No limit
         setAccessibilityLabel("Rename \(name)")
         requestFocus()
     }
@@ -87,6 +92,10 @@ import AppKit
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+            // Shift+Enter allows newline, plain Enter commits
+            if NSEvent.modifierFlags.contains(.shift) {
+                return false  // Allow newline
+            }
             if commit?(textView.string) == true { end() }
             return true
         }
@@ -99,5 +108,22 @@ import AppKit
 
     func controlTextDidEndEditing(_ notification: Notification) {
         if !finishing { cancelEditing(resign: false) }
+    }
+    
+    override var intrinsicContentSize: NSSize {
+        let size = super.intrinsicContentSize
+        if editingPath != nil {
+            // Calculate height based on content
+            let text = stringValue as NSString
+            let attrs: [NSAttributedString.Key: Any] = [.font: font ?? NSFont.systemFont(ofSize: 12)]
+            let textSize = text.size(withAttributes: attrs)
+            let width = bounds.width > 0 ? bounds.width : 100
+            // Calculate wrapped height
+            let wrappedSize = text.boundingRect(with: NSSize(width: width - 8, height: .greatestFiniteMagnitude),
+                                                 options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                 attributes: attrs).size
+            return NSSize(width: size.width, height: ceil(wrappedSize.height) + 8)
+        }
+        return size
     }
 }

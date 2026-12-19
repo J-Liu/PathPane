@@ -165,19 +165,31 @@ class FolderDropTargetView: NSView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         isTargeted = false
         guard let folderURL = folderURL else { return false }
-        
+
         let pasteboard = sender.draggingPasteboard
         guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
             return false
         }
-        
+
+        // Filter out items that are already in the destination directory
+        let urlsToMove = urls.filter { sourceURL in
+            let sourceDir = sourceURL.deletingLastPathComponent()
+            // Skip if source is already in the destination directory (no-op drag)
+            return sourceDir != folderURL
+        }
+
+        guard !urlsToMove.isEmpty else {
+            // No files to move - this was a no-op drag
+            return true
+        }
+
         let isCopy = NSEvent.modifierFlags.contains(.option)
-        
+
         var success = false
-        for sourceURL in urls {
+        for sourceURL in urlsToMove {
             let destURL = folderURL.appendingPathComponent(sourceURL.lastPathComponent)
             let finalDestURL = uniqueURL(for: destURL)
-            
+
             do {
                 if isCopy {
                     try FileManager.default.copyItem(at: sourceURL, to: finalDestURL)
@@ -189,8 +201,10 @@ class FolderDropTargetView: NSView {
                 print("Error dragging file: \(error)")
             }
         }
-        
-        directoryState?.reload()
+
+        if success {
+            directoryState?.reload()
+        }
         return success
     }
     
@@ -220,7 +234,7 @@ class FolderDropTargetView: NSView {
         var counter = 1
         
         while FileManager.default.fileExists(atPath: newURL.path) {
-            let newFileName = counter == 1 ? "\(fileName) copy" : "\(fileName) copy \(counter)"
+            let newFileName = counter == 1 ? "\(fileName)_copy" : "\(fileName)_copy\(counter)"
             newURL = directory.appendingPathComponent(newFileName).appendingPathExtension(fileExtension)
             counter += 1
         }
@@ -260,19 +274,31 @@ class BackgroundDropHandler {
     func handlePerformDrag(_ sender: NSDraggingInfo) -> Bool {
         guard let directoryState = directoryState else { return false }
         let destination = directoryState.currentURL
-        
+
         let pasteboard = sender.draggingPasteboard
         guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
             return false
         }
-        
+
+        // Filter out items that are already in the destination directory
+        let urlsToMove = urls.filter { sourceURL in
+            let sourceDir = sourceURL.deletingLastPathComponent()
+            // Skip if source is already in the destination directory (no-op drag)
+            return sourceDir != destination
+        }
+
+        guard !urlsToMove.isEmpty else {
+            // No files to move - this was a no-op drag
+            return true
+        }
+
         let isCopy = NSEvent.modifierFlags.contains(.option)
-        
+
         var success = false
-        for sourceURL in urls {
+        for sourceURL in urlsToMove {
             let destURL = destination.appendingPathComponent(sourceURL.lastPathComponent)
             let finalDestURL = uniqueURL(for: destURL)
-            
+
             do {
                 if isCopy {
                     try FileManager.default.copyItem(at: sourceURL, to: finalDestURL)
@@ -284,8 +310,10 @@ class BackgroundDropHandler {
                 print("Error dragging file to background: \(error)")
             }
         }
-        
-        directoryState.reload()
+
+        if success {
+            directoryState.reload()
+        }
         return success
     }
     
@@ -298,7 +326,7 @@ class BackgroundDropHandler {
         var counter = 1
         
         while FileManager.default.fileExists(atPath: newURL.path) {
-            let newFileName = counter == 1 ? "\(fileName) copy" : "\(fileName) copy \(counter)"
+            let newFileName = counter == 1 ? "\(fileName)_copy" : "\(fileName)_copy\(counter)"
             newURL = directory.appendingPathComponent(newFileName).appendingPathExtension(fileExtension)
             counter += 1
         }

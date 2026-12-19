@@ -176,58 +176,23 @@ class IconGridViewController: NSViewController {
         collectionView.reloadData()
 
         // Handle pending select and edit
-        // Only process if we have a pending URL and it exists in the items
         if let url = pendingSelectAndEditURL {
-            PPLog("[IconGridView] reloadData: checking pending URL \(url.path)")
-            // Check if the file exists in the current items
             if let index = directoryState.filteredItems.firstIndex(where: { $0.url == url }) {
-                PPLog("[IconGridView] reloadData: found at index \(index), starting edit")
                 pendingSelectAndEditURL = nil
+                // Don't resume watcher yet - wait for rename to complete
                 let indexPath = IndexPath(item: index, section: 0)
                 collectionView.selectItems(at: [indexPath], scrollPosition: .centeredVertically)
-                // Delay slightly to let the collection view settle
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
                     if let item = self?.collectionView.item(at: indexPath) as? IconGridItem {
                         item.startEditing()
                     }
                 }
-            } else if FileManager.default.fileExists(atPath: url.path) {
-                // File exists on disk but not in filteredItems yet - retry after short delay
-                PPLog("[IconGridView] reloadData: file exists on disk, retry in 0.1s")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                    self?.retryPendingSelectAndEdit(url: url)
-                }
             } else {
-                PPLog("[IconGridView] reloadData: file not found on disk, giving up")
+                // File not in list yet - shouldn't happen with optimistic UI
+                // Just give up
                 pendingSelectAndEditURL = nil
                 directoryState.resumeWatcher()
             }
-        }
-    }
-
-    private func retryPendingSelectAndEdit(url: URL) {
-        guard pendingSelectAndEditURL == url else { return }
-
-        if let index = directoryState.filteredItems.firstIndex(where: { $0.url == url }) {
-            PPLog("[IconGridView] retry: found at index \(index)")
-            pendingSelectAndEditURL = nil
-            let indexPath = IndexPath(item: index, section: 0)
-            collectionView.selectItems(at: [indexPath], scrollPosition: .centeredVertically)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-                if let item = self?.collectionView.item(at: indexPath) as? IconGridItem {
-                    item.startEditing()
-                }
-            }
-        } else if FileManager.default.fileExists(atPath: url.path) {
-            // Still exists, retry again
-            PPLog("[IconGridView] retry: still not in list, retry again")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                self?.retryPendingSelectAndEdit(url: url)
-            }
-        } else {
-            PPLog("[IconGridView] retry: file gone, giving up")
-            pendingSelectAndEditURL = nil
-            directoryState.resumeWatcher()
         }
     }
 
@@ -486,12 +451,17 @@ class IconGridViewController: NSViewController {
             counter += 1
         }
         let newFolderURL = currentURL.appendingPathComponent(name)
-        PPLog("[IconGridView] createNewFolder: \(newFolderURL.path)")
         do {
             directoryState.pauseWatcher()
             try FileManager.default.createDirectory(at: newFolderURL, withIntermediateDirectories: false)
             pendingSelectAndEditURL = newFolderURL
-            directoryState.reload()
+            // Optimistically add the new folder to the list
+            if let newFolderItem = FileItem(url: newFolderURL) {
+                directoryState.addItemOptimistically(newFolderItem)
+            } else {
+                // Fallback to reload if FileItem creation fails
+                directoryState.reload()
+            }
         } catch {
             directoryState.resumeWatcher()
             print("Failed to create folder: \(error)")
@@ -829,6 +799,8 @@ class IconGridItem: NSCollectionViewItem {
         field.alignment = .center
         field.translatesAutoresizingMaskIntoConstraints = false
         field.isHidden = true
+        field.cell?.wraps = true
+        field.maximumNumberOfLines = 0
         return field
     }()
 
@@ -893,10 +865,10 @@ class IconGridItem: NSCollectionViewItem {
             nameLabel.bottomAnchor.constraint(lessThanOrEqualTo: containerView.bottomAnchor, constant: -6),
             nameLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 28),
 
-            editField.topAnchor.constraint(equalTo: nameLabel.topAnchor),
-            editField.leadingAnchor.constraint(equalTo: nameLabel.leadingAnchor, constant: -4),
-            editField.trailingAnchor.constraint(equalTo: nameLabel.trailingAnchor, constant: 4),
-            editField.heightAnchor.constraint(equalToConstant: 22)
+            editField.topAnchor.constraint(equalTo: nameLabel.topAnchor, constant: -2),
+            editField.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 2),
+            editField.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -2),
+            editField.heightAnchor.constraint(greaterThanOrEqualToConstant: 24)
         ])
 
         view = containerView
@@ -1113,7 +1085,6 @@ class IconGridItem: NSCollectionViewItem {
 
     func startEditing() {
         guard let url = currentURL else { return }
-        PPLog("[IconGridItem] startEditing: \(url.path)")
         nameLabel.isHidden = true
         editField.isHidden = false
 
@@ -1123,7 +1094,6 @@ class IconGridItem: NSCollectionViewItem {
             isDirectory: isDirectory,
             commit: { [weak self] newName in
                 guard let self, let oldURL = self.currentURL else { return false }
-                PPLog("[IconGridItem] commit rename: \(oldURL.path) -> \(newName)")
                 let newURL = oldURL.deletingLastPathComponent().appendingPathComponent(newName)
                 guard newURL != oldURL else {
                     self.directoryState?.resumeWatcher()
@@ -1142,7 +1112,6 @@ class IconGridItem: NSCollectionViewItem {
                 }
             },
             cancel: { [weak self] in
-                PPLog("[IconGridItem] cancel rename")
                 self?.stopEditing()
                 self?.directoryState?.resumeWatcher()
             }
@@ -1579,11 +1548,16 @@ extension IconGridViewController: DropTargetViewDelegate {
             counter += 1
         }
 
-        PPLog("[IconGridView] createNewTextFile: \(fileURL.path)")
         directoryState.pauseWatcher()
         FileManager.default.createFile(atPath: fileURL.path, contents: nil, attributes: nil)
         pendingSelectAndEditURL = fileURL
-        directoryState.reload()
+        // Optimistically add the new file to the list
+        if let newFileItem = FileItem(url: fileURL) {
+            directoryState.addItemOptimistically(newFileItem)
+        } else {
+            // Fallback to reload if FileItem creation fails
+            directoryState.reload()
+        }
     }
     
     private func moveItemsHere() {

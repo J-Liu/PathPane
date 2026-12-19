@@ -160,10 +160,9 @@ class ThumbnailGridViewController: NSViewController {
 
         // Handle pending select and edit
         if let url = pendingSelectAndEditURL {
-            PPLog("[ThumbnailGridView] reloadData: checking pending URL \(url.path)")
             if let index = directoryState.filteredItems.firstIndex(where: { $0.url == url }) {
-                PPLog("[ThumbnailGridView] reloadData: found at index \(index), starting edit")
                 pendingSelectAndEditURL = nil
+                // Don't resume watcher yet - wait for rename to complete
                 let indexPath = IndexPath(item: index, section: 0)
                 collectionView.selectItems(at: [indexPath], scrollPosition: .centeredVertically)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
@@ -171,41 +170,10 @@ class ThumbnailGridViewController: NSViewController {
                         item.startEditing()
                     }
                 }
-            } else if FileManager.default.fileExists(atPath: url.path) {
-                PPLog("[ThumbnailGridView] reloadData: file exists on disk, retry in 0.1s")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                    self?.retryPendingSelectAndEdit(url: url)
-                }
             } else {
-                PPLog("[ThumbnailGridView] reloadData: file not found on disk, giving up")
                 pendingSelectAndEditURL = nil
                 directoryState.resumeWatcher()
             }
-        }
-    }
-
-    private func retryPendingSelectAndEdit(url: URL) {
-        guard pendingSelectAndEditURL == url else { return }
-
-        if let index = directoryState.filteredItems.firstIndex(where: { $0.url == url }) {
-            PPLog("[ThumbnailGridView] retry: found at index \(index)")
-            pendingSelectAndEditURL = nil
-            let indexPath = IndexPath(item: index, section: 0)
-            collectionView.selectItems(at: [indexPath], scrollPosition: .centeredVertically)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-                if let item = self?.collectionView.item(at: indexPath) as? ThumbnailGridItem {
-                    item.startEditing()
-                }
-            }
-        } else if FileManager.default.fileExists(atPath: url.path) {
-            PPLog("[ThumbnailGridView] retry: still not in list, retry again")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                self?.retryPendingSelectAndEdit(url: url)
-            }
-        } else {
-            PPLog("[ThumbnailGridView] retry: file gone, giving up")
-            pendingSelectAndEditURL = nil
-            directoryState.resumeWatcher()
         }
     }
     
@@ -593,12 +561,16 @@ class ThumbnailGridViewController: NSViewController {
             counter += 1
         }
         let newFolderURL = currentURL.appendingPathComponent(name)
-        PPLog("[ThumbnailGridView] createNewFolder: \(newFolderURL.path)")
         do {
             directoryState.pauseWatcher()
             try FileManager.default.createDirectory(at: newFolderURL, withIntermediateDirectories: false)
             pendingSelectAndEditURL = newFolderURL
-            directoryState.reload()
+            // Optimistically add the new folder to the list
+            if let newFolderItem = FileItem(url: newFolderURL) {
+                directoryState.addItemOptimistically(newFolderItem)
+            } else {
+                directoryState.reload()
+            }
         } catch {
             directoryState.resumeWatcher()
             print("Failed to create folder: \(error)")

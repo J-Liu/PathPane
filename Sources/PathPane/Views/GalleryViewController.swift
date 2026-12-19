@@ -284,10 +284,9 @@ class GalleryViewController: NSViewController {
 
         // Handle pending select and edit
         if let url = pendingSelectAndEditURL {
-            PPLog("[GalleryView] reloadData: checking pending URL \(url.path)")
             if let index = items.firstIndex(where: { $0.url == url }) {
-                PPLog("[GalleryView] reloadData: found at index \(index), starting edit")
                 pendingSelectAndEditURL = nil
+                // Don't resume watcher yet - wait for rename to complete
                 currentIndex = index
                 thumbnailCollectionView.selectItems(at: [IndexPath(item: index, section: 0)], scrollPosition: .centeredHorizontally)
                 updatePreview(for: items[index])
@@ -296,42 +295,10 @@ class GalleryViewController: NSViewController {
                         item.startEditing()
                     }
                 }
-            } else if FileManager.default.fileExists(atPath: url.path) {
-                PPLog("[GalleryView] reloadData: file exists on disk, retry in 0.1s")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                    self?.retryPendingSelectAndEdit(url: url)
-                }
             } else {
-                PPLog("[GalleryView] reloadData: file not found on disk, giving up")
                 pendingSelectAndEditURL = nil
                 directoryState.resumeWatcher()
             }
-        }
-    }
-
-    private func retryPendingSelectAndEdit(url: URL) {
-        guard pendingSelectAndEditURL == url else { return }
-
-        if let index = items.firstIndex(where: { $0.url == url }) {
-            PPLog("[GalleryView] retry: found at index \(index)")
-            pendingSelectAndEditURL = nil
-            currentIndex = index
-            thumbnailCollectionView.selectItems(at: [IndexPath(item: index, section: 0)], scrollPosition: .centeredHorizontally)
-            updatePreview(for: items[index])
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-                if let item = self?.thumbnailCollectionView.item(at: IndexPath(item: index, section: 0)) as? GalleryThumbnailItem {
-                    item.startEditing()
-                }
-            }
-        } else if FileManager.default.fileExists(atPath: url.path) {
-            PPLog("[GalleryView] retry: still not in list, retry again")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                self?.retryPendingSelectAndEdit(url: url)
-            }
-        } else {
-            PPLog("[GalleryView] retry: file gone, giving up")
-            pendingSelectAndEditURL = nil
-            directoryState.resumeWatcher()
         }
     }
 

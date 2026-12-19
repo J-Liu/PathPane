@@ -230,10 +230,8 @@ class DirectoryState {
             Task { @MainActor in
                 guard let self = self else { return }
                 if self.watcherPaused {
-                    PPLog("[DirectoryState] watcher triggered but paused, skipping reload")
                     return
                 }
-                PPLog("[DirectoryState] watcher triggered, calling reload")
                 self.reload()
             }
         }
@@ -241,18 +239,17 @@ class DirectoryState {
 
     /// Pause file system watcher temporarily (for file creation with rename)
     func pauseWatcher() {
-        PPLog("[DirectoryState] pauseWatcher")
         watcherPaused = true
     }
 
     /// Resume file system watcher
     func resumeWatcher() {
-        PPLog("[DirectoryState] resumeWatcher")
         watcherPaused = false
     }
 
     /// Reload current directory
     func reload() {
+        
         // If in virtual mode, reload virtual content
         switch virtualMode {
         case .recents:
@@ -277,7 +274,6 @@ class DirectoryState {
                 }
             } catch {
                 await MainActor.run {
-                    PPLog("[DirectoryState] reload: error=\(error)")
                     self.items = []
                     self.filteredItems = []
                     self.loadCompletion?(.failure(error))
@@ -401,6 +397,19 @@ class DirectoryState {
         filterItems()
     }
     
+    // MARK: - Optimistic UI
+    
+    /// Add a new item optimistically (before file system sees it)
+    func addItemOptimistically(_ item: FileItem) {
+        // Check if already exists
+        if items.contains(where: { $0.url == item.url }) { return }
+        
+        items.append(item)
+        sortItems()
+        filterItems()
+        NotificationCenter.default.post(name: .directoryStateItemsDidChange, object: self)
+    }
+
     // MARK: - Filtering
     
     private func filterItems() {

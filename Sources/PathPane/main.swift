@@ -42,6 +42,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        let settingsWC = SettingsWindowController.shared
+        
+        // If settings window is visible but no main windows
+        if settingsWC.window?.isVisible == true && windowControllers.isEmpty {
+            // If settings is key, create main window
+            if settingsWC.window?.isKeyWindow == true {
+                createMainWindow()
+            } else {
+                // Settings visible but not key, make it key
+                settingsWC.window?.makeKeyAndOrderFront(nil)
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            return true
+        }
+        
         // If there are no visible windows, show the main window
         if !flag {
             createMainWindow()
@@ -102,8 +117,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showSettings() {
         let settingsWC = SettingsWindowController.shared
 
-        // If window is open and showing About tab, switch to General tab
+        // If window is visible, bring it to front
         if settingsWC.window?.isVisible == true {
+            settingsWC.window?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            // If showing About tab, switch to General tab
             if let tabView = (settingsWC.window?.contentView as? NSView)?.subviews.first as? NSTabView,
                let selectedTab = tabView.selectedTabViewItem,
                selectedTab.identifier as? String == "about" {
@@ -113,25 +131,23 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             // Open window with General tab
             settingsWC.selectTab(withIdentifier: "general")
             settingsWC.showWindow(nil)
+            NSApp.activate(ignoringOtherApps: true)
         }
-
-        // Bring window to front
-        NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc func showAbout() {
         let settingsWC = SettingsWindowController.shared
 
-        // If window is open, switch to About tab
+        // If window is visible, bring it to front
         if settingsWC.window?.isVisible == true {
+            settingsWC.window?.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
             settingsWC.selectTab(withIdentifier: "about")
         } else {
             // Open window with About tab
             settingsWC.selectTab(withIdentifier: "about")
             settingsWC.showWindow(nil)
+            NSApp.activate(ignoringOtherApps: true)
         }
-
-        // Bring window to front
-        NSApp.activate(ignoringOtherApps: true)
     }
 }

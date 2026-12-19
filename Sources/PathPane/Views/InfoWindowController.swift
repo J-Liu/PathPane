@@ -73,6 +73,7 @@ class InfoWindowController: NSWindowController {
         super.init(window: window)
 
         setupUI()
+        setupKeyHandlers()
         loadFileInfo()
     }
 
@@ -239,5 +240,26 @@ class InfoWindowController: NSWindowController {
 
         // Location
         locationLabel.stringValue = fileItem.url.deletingLastPathComponent().path
+    }
+    
+    // MARK: - Key Handlers
+    
+    private func setupKeyHandlers() {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self = self, self.window?.isVisible == true else { return event }
+            
+            // Only handle if this window is key
+            guard self.window?.isKeyWindow == true else { return event }
+            
+            if event.keyCode == 53 { // Esc
+                self.window?.close()
+                return nil
+            }
+            if event.modifierFlags.contains(.command) && event.keyCode == 13 { // Cmd+W
+                self.window?.close()
+                return nil
+            }
+            return event
+        }
     }
 }

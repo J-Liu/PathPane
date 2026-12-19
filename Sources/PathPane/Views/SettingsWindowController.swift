@@ -235,6 +235,25 @@ class SettingsWindowController: NSWindowController {
         locationPopup.widthAnchor.constraint(equalToConstant: controlWidth).isActive = true
         stack.addArrangedSubview(makeRow(label: L("settings.newtab.location"), control: locationPopup))
 
+        // Row: Update
+        let updateFrequencyPopup = NSPopUpButton()
+        for frequency in UpdateManager.CheckFrequency.allCases {
+            updateFrequencyPopup.addItem(withTitle: frequency.displayName)
+        }
+        updateFrequencyPopup.selectItem(withTitle: UpdateManager.shared.checkFrequency.displayName)
+        updateFrequencyPopup.target = self
+        updateFrequencyPopup.action = #selector(updateFrequencyChanged(_:))
+        updateFrequencyPopup.widthAnchor.constraint(equalToConstant: 150).isActive = true
+
+        let checkNowButton = NSButton(title: L("settings.update.checkNow"), target: self, action: #selector(checkForUpdates))
+        checkNowButton.bezelStyle = .rounded
+
+        let updateRow = NSStackView(views: [updateFrequencyPopup, checkNowButton])
+        updateRow.orientation = .horizontal
+        updateRow.spacing = 12
+        updateRow.alignment = .centerY
+        stack.addArrangedSubview(makeRow(label: L("settings.update.frequency"), control: updateRow))
+
         // Section: Log
         let logLabel = NSTextField(labelWithString: L("settings.log"))
         logLabel.font = .systemFont(ofSize: 13, weight: .semibold)
@@ -371,42 +390,16 @@ class SettingsWindowController: NSWindowController {
         copyrightLabel.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(copyrightLabel)
 
+        let githubButton = NSButton(title: "github.com/J-Liu/PathPane", target: self, action: #selector(openGitHub))
+        githubButton.bezelStyle = .rounded
+        githubButton.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(githubButton)
+
         // Check for Updates button
         let checkUpdateButton = NSButton(title: "Check for Updates...", target: self, action: #selector(checkForUpdates))
         checkUpdateButton.bezelStyle = .rounded
         checkUpdateButton.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(checkUpdateButton)
-
-        // Update frequency popup
-        let frequencyLabel = NSTextField(labelWithString: "Check for updates:")
-        frequencyLabel.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(frequencyLabel)
-
-        let frequencyPopup = NSPopUpButton()
-        for frequency in UpdateManager.CheckFrequency.allCases {
-            frequencyPopup.addItem(withTitle: frequency.displayName)
-            frequencyPopup.lastItem?.representedObject = frequency
-        }
-        let currentFrequency = UpdateManager.shared.checkFrequency
-        if let index = UpdateManager.CheckFrequency.allCases.firstIndex(of: currentFrequency) {
-            frequencyPopup.selectItem(at: index)
-        }
-        frequencyPopup.target = self
-        frequencyPopup.action = #selector(updateFrequencyChanged(_:))
-        frequencyPopup.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(frequencyPopup)
-
-        let updateRow = NSStackView(views: [frequencyLabel, frequencyPopup])
-        updateRow.orientation = .horizontal
-        updateRow.spacing = 8
-        updateRow.alignment = .centerY
-        updateRow.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(updateRow)
-
-        let githubButton = NSButton(title: "github.com/J-Liu/PathPane", target: self, action: #selector(openGitHub))
-        githubButton.bezelStyle = .rounded
-        githubButton.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(githubButton)
 
         let licenseButton = NSButton(title: L("settings.about.license"), target: self, action: #selector(showLicense))
         licenseButton.bezelStyle = .rounded
@@ -435,16 +428,13 @@ class SettingsWindowController: NSWindowController {
             copyrightLabel.topAnchor.constraint(equalTo: versionLabel.bottomAnchor, constant: 4),
             copyrightLabel.centerXAnchor.constraint(equalTo: container.centerXAnchor),
 
-            checkUpdateButton.topAnchor.constraint(equalTo: copyrightLabel.bottomAnchor, constant: 16),
-            checkUpdateButton.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-
-            updateRow.topAnchor.constraint(equalTo: checkUpdateButton.bottomAnchor, constant: 12),
-            updateRow.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-
-            githubButton.topAnchor.constraint(equalTo: updateRow.bottomAnchor, constant: 16),
+            githubButton.topAnchor.constraint(equalTo: copyrightLabel.bottomAnchor, constant: 16),
             githubButton.centerXAnchor.constraint(equalTo: container.centerXAnchor),
 
-            buttonRow.topAnchor.constraint(equalTo: githubButton.bottomAnchor, constant: 12),
+            checkUpdateButton.topAnchor.constraint(equalTo: githubButton.bottomAnchor, constant: 12),
+            checkUpdateButton.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+
+            buttonRow.topAnchor.constraint(equalTo: checkUpdateButton.bottomAnchor, constant: 12),
             buttonRow.centerXAnchor.constraint(equalTo: container.centerXAnchor),
             buttonRow.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -20)
         ])
@@ -557,11 +547,25 @@ class SettingsWindowController: NSWindowController {
     private func setupKeyHandlers() {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self, self.window?.isVisible == true else { return event }
+            
+            // Only handle if settings window is key window
+            guard self.window?.isKeyWindow == true else { return event }
+            
             if event.keyCode == 53 { // Esc
                 self.window?.close()
                 return nil
             }
             if event.modifierFlags.contains(.command) && event.keyCode == 13 { // Cmd+W
+                // Check if any main window is in front of settings window
+                if let settingsWindow = self.window {
+                    let settingsLevel = settingsWindow.level
+                    for window in NSApp.windows {
+                        if window !== settingsWindow && window.isVisible && window.level >= settingsLevel {
+                            // Another window is at or above settings window level, don't close settings
+                            return event
+                        }
+                    }
+                }
                 self.window?.close()
                 return nil
             }
