@@ -89,17 +89,29 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func createMainWindow() {
         let windowController = MainWindowController()
+        
+        // Offset new window from existing key window
+        if let existingWindow = NSApp.keyWindow {
+            let offset: CGFloat = 40
+            let existingFrame = existingWindow.frame
+            var newFrame = windowController.window?.frame ?? .zero
+            newFrame.origin.x = existingFrame.origin.x + offset
+            newFrame.origin.y = existingFrame.origin.y - offset
+            // Make sure window stays on screen
+            if let screen = existingWindow.screen {
+                let screenFrame = screen.visibleFrame
+                if newFrame.origin.x + newFrame.width > screenFrame.maxX {
+                    newFrame.origin.x = screenFrame.minX
+                }
+                if newFrame.origin.y < screenFrame.minY {
+                    newFrame.origin.y = screenFrame.maxY - newFrame.height
+                }
+            }
+            windowController.window?.setFrame(newFrame, display: false)
+        }
+        
         windowController.showWindow()
         windowControllers.append(windowController)
-        
-        // Offset new window from existing windows
-        if let existingWindow = NSApp.keyWindow {
-            let offset: CGFloat = 25
-            var newOrigin = existingWindow.frame.origin
-            newOrigin.x += offset
-            newOrigin.y -= offset
-            windowController.window?.setFrameOrigin(newOrigin)
-        }
         
         // Activate the application
         NSApp.activate(ignoringOtherApps: true)

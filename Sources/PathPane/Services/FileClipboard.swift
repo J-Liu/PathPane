@@ -154,8 +154,6 @@ extension FileClipboard {
                     }
                 case .keepBoth:
                     finalDestURL = uniqueURL(for: destURL)
-                case .skip:
-                    continue
                 case .cancel:
                     return successful // Cancel entire operation
                 }

@@ -289,11 +289,6 @@ extension LocalizationManager {
                 .simplifiedChinese: "保留两者",
                 .traditionalChinese: "保留兩者"
             ],
-            "conflict.skip": [
-                .english: "Skip",
-                .simplifiedChinese: "跳过",
-                .traditionalChinese: "跳過"
-            ],
             "conflict.cancel": [
                 .english: "Cancel",
                 .simplifiedChinese: "取消",
