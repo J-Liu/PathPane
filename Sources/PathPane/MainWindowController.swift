@@ -397,32 +397,32 @@ class MainWindowController: NSWindowController {
 
         let sortByRelevance = NSMenuItem(title: L("menu.sortByRelevance"), action: #selector(sortByRelevance(_:)), keyEquivalent: "")
         sortByRelevance.target = self
-        sortByRelevance.tag = SortBy.relevance.hashValue
+        sortByRelevance.representedObject = "relevance"
         sortByMenu.addItem(sortByRelevance)
 
         let sortByName = NSMenuItem(title: L("menu.sortByName"), action: #selector(sortByName(_:)), keyEquivalent: "")
         sortByName.target = self
-        sortByName.tag = SortBy.name.hashValue
+        sortByName.representedObject = "name"
         sortByMenu.addItem(sortByName)
 
         let sortBySize = NSMenuItem(title: L("menu.sortBySize"), action: #selector(sortBySize(_:)), keyEquivalent: "")
         sortBySize.target = self
-        sortBySize.tag = SortBy.size.hashValue
+        sortBySize.representedObject = "size"
         sortByMenu.addItem(sortBySize)
 
         let sortByDateModified = NSMenuItem(title: L("menu.sortByDate"), action: #selector(sortByDate(_:)), keyEquivalent: "")
         sortByDateModified.target = self
-        sortByDateModified.tag = SortBy.dateModified.hashValue
+        sortByDateModified.representedObject = "dateModified"
         sortByMenu.addItem(sortByDateModified)
 
         let sortByDateCreated = NSMenuItem(title: L("menu.sortByDateCreated"), action: #selector(sortByDateCreated(_:)), keyEquivalent: "")
         sortByDateCreated.target = self
-        sortByDateCreated.tag = SortBy.dateCreated.hashValue
+        sortByDateCreated.representedObject = "dateCreated"
         sortByMenu.addItem(sortByDateCreated)
 
         let sortByKind = NSMenuItem(title: L("menu.sortByKind"), action: #selector(sortByKind(_:)), keyEquivalent: "")
         sortByKind.target = self
-        sortByKind.tag = SortBy.kind.hashValue
+        sortByKind.representedObject = "kind"
         sortByMenu.addItem(sortByKind)
 
         let sortByItem = NSMenuItem(title: L("menu.sortBy"), action: nil, keyEquivalent: "")
@@ -434,10 +434,12 @@ class MainWindowController: NSWindowController {
         // Ascending/Descending
         let ascendingItem = NSMenuItem(title: L("menu.ascending"), action: #selector(setSortAscending(_:)), keyEquivalent: "")
         ascendingItem.target = self
+        ascendingItem.representedObject = "ascending"
         menu.addItem(ascendingItem)
 
         let descendingItem = NSMenuItem(title: L("menu.descending"), action: #selector(setSortDescending(_:)), keyEquivalent: "")
         descendingItem.target = self
+        descendingItem.representedObject = "descending"
         menu.addItem(descendingItem)
 
         menu.addItem(NSMenuItem.separator())
@@ -445,6 +447,7 @@ class MainWindowController: NSWindowController {
         // Show hidden files
         let showHiddenItem = NSMenuItem(title: L("menu.showHiddenFiles"), action: #selector(toggleHiddenFiles(_:)), keyEquivalent: "")
         showHiddenItem.target = self
+        showHiddenItem.representedObject = "hidden"
         menu.addItem(showHiddenItem)
 
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height), in: sender)
@@ -486,28 +489,36 @@ class MainWindowController: NSWindowController {
         let showHidden = directoryState?.showHiddenFiles ?? false
 
         for item in menu.items {
-            switch item.title {
-            case "Ascending":
-                item.state = isAscending ? .on : .off
-            case "Descending":
-                item.state = !isAscending ? .on : .off
-            case "Show Hidden Files":
-                item.state = showHidden ? .on : .off
-            default:
-                if let submenu = item.submenu {
-                    for subItem in submenu.items {
-                        switch subItem.title {
-                        case "Relevance":
+            // Use representedObject for language-independent identification
+            if let representedObject = item.representedObject as? String {
+                switch representedObject {
+                case "ascending":
+                    item.state = isAscending ? .on : .off
+                case "descending":
+                    item.state = !isAscending ? .on : .off
+                case "hidden":
+                    item.state = showHidden ? .on : .off
+                default:
+                    break
+                }
+            }
+            
+            // Check submenu items for sort by options
+            if let submenu = item.submenu {
+                for subItem in submenu.items {
+                    if let representedObject = subItem.representedObject as? String {
+                        switch representedObject {
+                        case "relevance":
                             subItem.state = currentSortBy == .relevance ? .on : .off
-                        case "Name":
+                        case "name":
                             subItem.state = currentSortBy == .name ? .on : .off
-                        case "Size":
+                        case "size":
                             subItem.state = currentSortBy == .size ? .on : .off
-                        case "Date Modified":
+                        case "dateModified":
                             subItem.state = currentSortBy == .dateModified ? .on : .off
-                        case "Date Created":
+                        case "dateCreated":
                             subItem.state = currentSortBy == .dateCreated ? .on : .off
-                        case "Kind":
+                        case "kind":
                             subItem.state = currentSortBy == .kind ? .on : .off
                         default:
                             break
