@@ -345,6 +345,20 @@ class GalleryViewController: NSViewController {
         let item = directoryState.filteredItems[index]
         updatePreview(for: item)
     }
+    
+    /// Get target index for arrow key navigation (horizontal layout)
+    func navigationIndex(forKeyCode keyCode: UInt16, currentIndex: Int, totalItems: Int) -> Int? {
+        switch keyCode {
+        case 123: // Left
+            return max(0, currentIndex - 1)
+        case 124: // Right
+            return min(totalItems - 1, currentIndex + 1)
+        case 126, 125: // Up/Down - not used in horizontal gallery
+            return nil
+        default:
+            return nil
+        }
+    }
 
     func startRenamingSelected() {
         // Start renaming the current selected item in thumbnail strip

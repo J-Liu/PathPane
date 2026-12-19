@@ -261,6 +261,36 @@ class IconGridViewController: NSViewController {
         let indexPath = Set([IndexPath(item: index, section: 0)])
         collectionView.selectItems(at: indexPath, scrollPosition: .centeredVertically)
     }
+    
+    /// Get the number of items per row in the grid
+    func itemsPerRow() -> Int {
+        let layout = collectionView.collectionViewLayout as? NSCollectionViewFlowLayout
+        let itemSize = layout?.itemSize.width ?? 100
+        let spacing = layout?.minimumInteritemSpacing ?? 0
+        let insetLeft = layout?.sectionInset.left ?? 0
+        let insetRight = layout?.sectionInset.right ?? 0
+        let availableWidth = collectionView.bounds.width - insetLeft - insetRight
+        return max(1, Int(availableWidth / (itemSize + spacing)))
+    }
+    
+    /// Get target index for arrow key navigation
+    func navigationIndex(forKeyCode keyCode: UInt16, currentIndex: Int, totalItems: Int) -> Int? {
+        let columns = itemsPerRow()
+        switch keyCode {
+        case 123: // Left
+            return max(0, currentIndex - 1)
+        case 124: // Right
+            return min(totalItems - 1, currentIndex + 1)
+        case 126: // Up
+            let newIndex = currentIndex - columns
+            return newIndex >= 0 ? newIndex : nil
+        case 125: // Down
+            let newIndex = currentIndex + columns
+            return newIndex < totalItems ? newIndex : nil
+        default:
+            return nil
+        }
+    }
 
     func startRenamingFile(at url: URL) {
         // Find the index for this URL

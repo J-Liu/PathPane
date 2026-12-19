@@ -2075,28 +2075,19 @@ extension MainWindowController: QLPreviewPanelDelegate {
                 panel.close()
                 return true
             }
-            // Handle arrow keys - select next/previous item
+            // Handle arrow keys - navigate based on view layout
             if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 { // Left, Right, Down, Up
                 guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
                     return false
                 }
-                let items = contentVC.getAllItems()
-                guard !items.isEmpty else { return false }
-
-                // Get current selected index
-                let currentIndex = contentVC.getSelectedIndex() ?? -1
-                var newIndex: Int
-
-                switch keyCode {
-                case 123, 126: // Left or Up - previous item
-                    newIndex = max(0, currentIndex - 1)
-                case 124, 125: // Right or Down - next item
-                    newIndex = min(items.count - 1, currentIndex + 1)
-                default:
-                    newIndex = currentIndex
+                
+                // Get navigation target based on view layout
+                guard let newIndex = contentVC.getNavigationIndex(forKeyCode: keyCode) else {
+                    return false
                 }
-
-                if newIndex != currentIndex && newIndex >= 0 {
+                
+                let currentIndex = contentVC.getSelectedIndex() ?? -1
+                if newIndex != currentIndex {
                     // Select the new item
                     contentVC.selectItemAtIndex(newIndex)
                     // Update the preview panel's data source and refresh

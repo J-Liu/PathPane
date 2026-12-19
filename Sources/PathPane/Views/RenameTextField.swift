@@ -116,7 +116,6 @@ import AppKit
             // Calculate height based on content
             let text = stringValue as NSString
             let attrs: [NSAttributedString.Key: Any] = [.font: font ?? NSFont.systemFont(ofSize: 12)]
-            let textSize = text.size(withAttributes: attrs)
             let width = bounds.width > 0 ? bounds.width : 100
             // Calculate wrapped height
             let wrappedSize = text.boundingRect(with: NSSize(width: width - 8, height: .greatestFiniteMagnitude),

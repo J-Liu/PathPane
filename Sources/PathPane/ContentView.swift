@@ -565,6 +565,35 @@ class ContentViewController: NSViewController {
         return items.firstIndex { $0.url == firstSelected.url }
     }
 
+    /// Get the target index for arrow key navigation
+    /// - Parameters:
+    ///   - keyCode: The arrow key code (123=Left, 124=Right, 125=Down, 126=Up)
+    /// - Returns: The target index, or nil if no navigation possible
+    func getNavigationIndex(forKeyCode keyCode: UInt16) -> Int? {
+        let items = directoryState.filteredItems
+        guard !items.isEmpty else { return nil }
+        let currentIndex = getSelectedIndex() ?? 0
+        
+        switch currentViewMode {
+        case .list, .columns:
+            // List and column view: Up/Down navigate, Left/Right not used
+            switch keyCode {
+            case 126: // Up
+                return max(0, currentIndex - 1)
+            case 125: // Down
+                return min(items.count - 1, currentIndex + 1)
+            default:
+                return nil
+            }
+            
+        case .icon:
+            return iconGridViewController?.navigationIndex(forKeyCode: keyCode, currentIndex: currentIndex, totalItems: items.count)
+            
+        case .gallery:
+            return galleryViewController?.navigationIndex(forKeyCode: keyCode, currentIndex: currentIndex, totalItems: items.count)
+        }
+    }
+
     /// Select item at specific index and scroll to make it visible
     func selectItemAtIndex(_ index: Int) {
         let items = directoryState.filteredItems
