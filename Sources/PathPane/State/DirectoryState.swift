@@ -9,6 +9,7 @@ extension Notification.Name {
     static let directoryStateItemsDidChange = Notification.Name("DirectoryStateItemsDidChange")
     static let directoryStateURLDidChange = Notification.Name("DirectoryStateURLDidChange")
     static let globalViewModeDidChange = Notification.Name("GlobalViewModeDidChange")
+    static let openInNewTab = Notification.Name("PathPaneOpenInNewTab")
     static let selectionDidChange = Notification.Name("SelectionDidChange")
     static let searchScopeDidChange = Notification.Name("SearchScopeDidChange")
 }
@@ -255,6 +256,7 @@ class DirectoryState {
                 }
             } catch {
                 await MainActor.run {
+                    PPLog("[DirectoryState] reload: error=\(error)")
                     self.items = []
                     self.filteredItems = []
                     self.loadCompletion?(.failure(error))
@@ -359,9 +361,9 @@ class DirectoryState {
             case .relevance:
                 // Relevance: folders first, then by name (default behavior)
                 // This is essentially the same as the folder-first rule above
-                result = item1.name.localizedCaseInsensitiveCompare(item2.name) == .orderedAscending
+                result = item1.name.compare(item2.name) == .orderedAscending
             case .name:
-                result = item1.name.localizedCaseInsensitiveCompare(item2.name) == .orderedAscending
+                result = item1.name.compare(item2.name) == .orderedAscending
             case .size:
                 result = item1.size < item2.size
             case .dateModified:
@@ -369,7 +371,7 @@ class DirectoryState {
             case .dateCreated:
                 result = item1.createdDate < item2.createdDate
             case .kind:
-                result = item1.kind.localizedCaseInsensitiveCompare(item2.kind) == .orderedAscending
+                result = item1.kind.compare(item2.kind) == .orderedAscending
             }
             
             return sortAscending ? result : !result

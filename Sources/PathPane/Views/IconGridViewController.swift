@@ -526,7 +526,7 @@ class IconGridViewController: NSViewController {
         var counter = 1
 
         while FileManager.default.fileExists(atPath: newURL.path) {
-            let newFileName = counter == 1 ? "\(fileName) copy" : "\(fileName) copy \(counter)"
+            let newFileName = counter == 1 ? "\(fileName)_copy" : "\(fileName)_copy\(counter)"
             newURL = directory.appendingPathComponent(newFileName).appendingPathExtension(fileExtension)
             counter += 1
         }
@@ -639,10 +639,13 @@ extension IconGridViewController: NSCollectionViewDataSource {
             return NSCollectionViewItem()
         }
 
-        if indexPath.item < directoryState.filteredItems.count {
-            let fileItem = directoryState.filteredItems[indexPath.item]
-            item.configure(with: fileItem, directoryState: directoryState)
+        guard indexPath.item < directoryState.filteredItems.count else {
+            item.clearConfiguration()
+            return item
         }
+
+        let fileItem = directoryState.filteredItems[indexPath.item]
+        item.configure(with: fileItem, directoryState: directoryState)
 
         return item
     }
@@ -980,10 +983,11 @@ class IconGridItem: NSCollectionViewItem {
         iconView.image = rendered
         
         // Generate thumbnail asynchronously
+        let currentItemURL = item.url
         thumbnailTask = Task { @MainActor in
             let pixels = size * 2 // 2x for retina
             let request = QLThumbnailGenerator.Request(
-                fileAt: item.url,
+                fileAt: currentItemURL,
                 size: CGSize(width: pixels, height: pixels),
                 scale: 1,
                 representationTypes: [.thumbnail, .lowQualityThumbnail]
@@ -1009,14 +1013,35 @@ class IconGridItem: NSCollectionViewItem {
                 }
             }
             
-            guard !Task.isCancelled, let thumbnail = thumbnail else { return }
-            ThumbnailCache.shared.store(thumbnail, for: item.url, size: size)
+            // Only update if cell still represents the same item
+            guard !Task.isCancelled,
+                  let thumbnail = thumbnail,
+                  self.currentURL == currentItemURL else { return }
+            ThumbnailCache.shared.store(thumbnail, for: currentItemURL, size: size)
             iconView.image = thumbnail
         }
         
         updateCutAppearance()
     }
-    
+
+    /// Clear configuration when cell is reused without valid data
+    func clearConfiguration() {
+        nameLabel.stringValue = ""
+        nameLabel.isHidden = false
+        editField.isHidden = true
+        editField.end()
+        iconView.image = nil
+        currentURL = nil
+        isDirectory = false
+        directoryState = nil
+        tagIndicator.isHidden = true
+        thumbnailTask?.cancel()
+        thumbnailTask = nil
+        dropHighlightView?.removeFromSuperview()
+        dropHighlightView = nil
+        isDropTarget = false
+    }
+
     private var thumbnailTask: Task<Void, Never>?
     
     func updateIconSize(_ size: Double) {
@@ -1038,6 +1063,8 @@ class IconGridItem: NSCollectionViewItem {
                 let newURL = oldURL.deletingLastPathComponent().appendingPathComponent(newName)
                 guard newURL != oldURL else { return true }
                 guard !FileManager.default.fileExists(atPath: newURL.path) else { return false }
+                // Stop editing BEFORE reload to ensure cell state is clean
+                self.stopEditing()
                 do {
                     try FileManager.default.moveItem(at: oldURL, to: newURL)
                     self.directoryState?.reload()
@@ -1156,9 +1183,9 @@ extension IconGridViewController: DropTargetViewDelegate {
         let location = sender.draggingLocation
         let localLocation = collectionView.convert(location, from: nil)
         let indexPath = collectionView.indexPathForItem(at: localLocation)
-        
+
         var destinationDir = directoryState.currentURL
-        
+
         // If hovering over a directory, use that as destination
         if let indexPath = indexPath, indexPath.item < directoryState.filteredItems.count {
             let item = directoryState.filteredItems[indexPath.item]
@@ -1167,7 +1194,21 @@ extension IconGridViewController: DropTargetViewDelegate {
             }
         }
 
-        for sourceURL in urls {
+        // Filter out items that are already in the destination directory
+        let urlsToMove = urls.filter { sourceURL in
+            let sourceDir = sourceURL.deletingLastPathComponent()
+            // Skip if source is already in the destination directory (no-op drag)
+            return sourceDir != destinationDir
+        }
+
+        guard !urlsToMove.isEmpty else {
+            // No files to move - this was a no-op drag in the same directory
+            clearDropHighlight()
+            return true
+        }
+
+        var success = false
+        for sourceURL in urlsToMove {
             var destinationURL = destinationDir.appendingPathComponent(sourceURL.lastPathComponent)
 
             // Handle name conflicts
@@ -1181,6 +1222,7 @@ extension IconGridViewController: DropTargetViewDelegate {
                 } else {
                     try FileManager.default.moveItem(at: sourceURL, to: destinationURL)
                 }
+                success = true
             } catch {
                 print("Error dragging \(sourceURL): \(error)")
             }
@@ -1189,9 +1231,11 @@ extension IconGridViewController: DropTargetViewDelegate {
         // Clear selection and drop highlight
         collectionView.deselectAll(nil)
         clearDropHighlight()
-        
-        directoryState.reload()
-        collectionView.reloadData()
+
+        if success {
+            directoryState.reload()
+            collectionView.reloadData()
+        }
         return true
     }
     
@@ -1223,25 +1267,23 @@ extension IconGridViewController: DropTargetViewDelegate {
     // MARK: - Item Context Menu
     
     private func buildItemContextMenu(for item: FileItem) -> NSMenu {
-        let items = selectedItems ?? []
+        // Use current selection, but ensure clicked item is included
+        var items = selectedItems ?? []
+        if !items.contains(where: { $0.url == item.url }) {
+            items = [item]
+        }
         
         return ContextMenuBuilder.buildItemContextMenu(
             selectedItems: items,
-            directoryState: directoryState,
             openAction: { [weak self] items in
                 self?.openItems(items)
             },
             openWithAction: { [weak self] item, appURL in
                 self?.openWithApplication(item: item, appURL: appURL)
             },
-            openInNewTabAction: { [weak self] url in
-                Task { @MainActor in
-                    self?.directoryState.load(url: url) { _ in
-                        DispatchQueue.main.async {
-                            self?.collectionView.reloadData()
-                        }
-                    }
-                }
+            openInNewTabAction: { url in
+                // Open directory in new tab and switch to it
+                NotificationCenter.default.post(name: .openInNewTab, object: nil, userInfo: ["url": url, "activate": true])
             },
             quickLookAction: { [weak self] urls in
                 self?.showQuickLook(urls: urls)
@@ -1270,11 +1312,11 @@ extension IconGridViewController: DropTargetViewDelegate {
             tagAction: { [weak self] tag in
                 self?.applyTag(tag)
             },
+            clearTagsAction: { [weak self] in
+                self?.clearTags()
+            },
             trashAction: { [weak self] items in
                 self?.trashItems(items)
-            },
-            revealAction: { [weak self] url in
-                NSWorkspace.shared.activateFileViewerSelecting([url])
             }
         )
     }
@@ -1301,7 +1343,9 @@ extension IconGridViewController: DropTargetViewDelegate {
                 self?.moveItemsHere()
             },
             openInNewTabAction: { [weak self] in
-                // Open current directory in new tab
+                guard let self = self else { return }
+                let url = self.directoryState.currentURL
+                NotificationCenter.default.post(name: .openInNewTab, object: nil, userInfo: ["url": url])
             },
             addToSidebarAction: { [weak self] in
                 self?.addCurrentFolderToSidebar()
@@ -1430,6 +1474,14 @@ extension IconGridViewController: DropTargetViewDelegate {
         let items = selectedItems ?? []
         for item in items {
             _ = TagManager.shared.applyTag(tag, to: item.url)
+        }
+        directoryState.reload()
+    }
+    
+    private func clearTags() {
+        let items = selectedItems ?? []
+        for item in items {
+            _ = TagManager.shared.removeTags(from: item.url)
         }
         directoryState.reload()
     }

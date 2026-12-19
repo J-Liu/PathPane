@@ -638,7 +638,7 @@ class ThumbnailGridViewController: NSViewController {
         var counter = 1
 
         while FileManager.default.fileExists(atPath: newURL.path) {
-            let newFileName = counter == 1 ? "\(fileName) copy" : "\(fileName) copy \(counter)"
+            let newFileName = counter == 1 ? "\(fileName)_copy" : "\(fileName)_copy\(counter)"
             newURL = directory.appendingPathComponent(newFileName).appendingPathExtension(fileExtension)
             counter += 1
         }
@@ -783,10 +783,14 @@ extension ThumbnailGridViewController: NSCollectionViewDataSource {
             return NSCollectionViewItem()
         }
 
-        if indexPath.item < directoryState.filteredItems.count {
-            let fileItem = directoryState.filteredItems[indexPath.item]
-            item.configure(with: fileItem, thumbnailProvider: self, directoryState: directoryState)
+        guard indexPath.item < directoryState.filteredItems.count else {
+            // Clear stale data from reused cell
+            item.clearConfiguration()
+            return item
         }
+
+        let fileItem = directoryState.filteredItems[indexPath.item]
+        item.configure(with: fileItem, thumbnailProvider: self, directoryState: directoryState)
 
         return item
     }
@@ -1013,17 +1017,32 @@ class ThumbnailGridItem: NSCollectionViewItem {
         thumbnailView.image = IconRenderer.bitmap(placeholderIcon, pixels: 128) // 2x for retina
 
         // Generate thumbnail for images, videos, PDFs
+        let currentItemURL = item.url
         if isThumbnailable(item) {
             thumbnailProvider?.generateThumbnail(for: item) { [weak self] image in
-                if let image = image {
-                    self?.thumbnailView.image = image
-                }
+                guard let self = self, let image = image else { return }
+                // Only update if cell still represents the same item
+                guard self.currentURL == currentItemURL else { return }
+                self.thumbnailView.image = image
             }
         }
         
         updateCutAppearance()
     }
-    
+
+    /// Clear configuration when cell is reused without valid data
+    func clearConfiguration() {
+        nameLabel.stringValue = ""
+        nameLabel.isHidden = false
+        editField.stringValue = ""
+        editField.isHidden = true
+        editField.end()
+        thumbnailView.image = nil
+        currentURL = nil
+        isDirectory = false
+        directoryState = nil
+    }
+
     func updateThumbnailSize(_ size: Double) {
         thumbnailWidthConstraint?.constant = size
         thumbnailHeightConstraint?.constant = size
@@ -1053,6 +1072,8 @@ class ThumbnailGridItem: NSCollectionViewItem {
                       !newName.contains("/"),
                       !FileManager.default.fileExists(atPath: newURL.path)
                 else { return false }
+                // Stop editing BEFORE reload to ensure cell state is clean
+                self.stopEditing()
                 do {
                     try FileManager.default.moveItem(at: oldURL, to: newURL)
                     self.directoryState?.reload()
@@ -1210,7 +1231,20 @@ extension ThumbnailGridViewController: DropTargetViewDelegate {
 
         let destinationDir = directoryState.currentURL
 
-        for sourceURL in urls {
+        // Filter out items that are already in the destination directory
+        let urlsToMove = urls.filter { sourceURL in
+            let sourceDir = sourceURL.deletingLastPathComponent()
+            // Skip if source is already in the destination directory (no-op drag)
+            return sourceDir != destinationDir
+        }
+
+        guard !urlsToMove.isEmpty else {
+            // No files to move - this was a no-op drag in the same directory
+            return true
+        }
+
+        var success = false
+        for sourceURL in urlsToMove {
             var destinationURL = destinationDir.appendingPathComponent(sourceURL.lastPathComponent)
 
             // Handle name conflicts
@@ -1224,13 +1258,16 @@ extension ThumbnailGridViewController: DropTargetViewDelegate {
                 } else {
                     try FileManager.default.moveItem(at: sourceURL, to: destinationURL)
                 }
+                success = true
             } catch {
                 print("Error dragging \(sourceURL): \(error)")
             }
         }
 
-        directoryState.reload()
-        collectionView.reloadData()
+        if success {
+            directoryState.reload()
+            collectionView.reloadData()
+        }
         return true
     }
 }

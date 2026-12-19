@@ -708,9 +708,6 @@ class MainWindowController: NSWindowController {
         let url = selectedItem.url
         let appURLs = NSWorkspace.shared.urlsForApplications(toOpen: url)
 
-        // Get the default application for this file type
-        let defaultAppURL = NSWorkspace.shared.urlForApplication(toOpen: url)
-
         if appURLs.isEmpty {
             let defaultItem = NSMenuItem(title: "No Applications Available", action: nil, keyEquivalent: "")
             defaultItem.isEnabled = false
@@ -735,11 +732,6 @@ class MainWindowController: NSWindowController {
                 let icon = NSWorkspace.shared.icon(forFile: appURL.path)
                 icon.size = NSSize(width: 16, height: 16)
                 item.image = icon
-
-                // Mark default application
-                if let defaultURL = defaultAppURL, appURL == defaultURL {
-                    item.state = .on
-                }
 
                 menu.addItem(item)
             }
@@ -884,6 +876,8 @@ class MainWindowController: NSWindowController {
         guard let statusBar = statusBarView,
               let activeTab = tabManager.activeTab else { return }
         statusBar.itemCount = activeTab.directoryState.items.count
+        // Reset selected count when items change (refresh/navigation)
+        statusBar.selectedCount = 0
     }
 
     private func updatePathBar() {
@@ -956,7 +950,8 @@ class MainWindowController: NSWindowController {
 
     @objc func refresh(_ sender: Any?) {
         tabManager.activeTab?.directoryState.reload()
-        reloadCurrentView()
+        // reloadCurrentView() is triggered by directoryStateItemsDidChange notification
+        // Calling it here causes UI update with stale data before reload completes
     }
 
     @objc private func handleNavigationSegment(_ sender: NSSegmentedControl) {
@@ -1095,6 +1090,13 @@ class MainWindowController: NSWindowController {
     // MARK: - Clipboard Actions
 
     @objc func copySelectedItems(_ sender: Any?) {
+        // Check if a text field is first responder
+        if let firstResponder = window?.firstResponder as? NSText,
+           firstResponder.isEditable {
+            firstResponder.copy(sender)
+            return
+        }
+        
         let items = getSelectedItems()
         guard !items.isEmpty else { return }
         
@@ -1103,6 +1105,13 @@ class MainWindowController: NSWindowController {
     }
 
     @objc func cutSelectedItems(_ sender: Any?) {
+        // Check if a text field is first responder
+        if let firstResponder = window?.firstResponder as? NSText,
+           firstResponder.isEditable {
+            firstResponder.cut(sender)
+            return
+        }
+        
         let items = getSelectedItems()
         guard !items.isEmpty else { return }
         
@@ -1111,6 +1120,13 @@ class MainWindowController: NSWindowController {
     }
 
     @objc func pasteItems(_ sender: Any?) {
+        // Check if a text field is first responder
+        if let firstResponder = window?.firstResponder as? NSText,
+           firstResponder.isEditable {
+            firstResponder.paste(sender)
+            return
+        }
+        
         guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else { return }
 
         let clipboard = FileClipboard.shared
@@ -1127,21 +1143,40 @@ class MainWindowController: NSWindowController {
     // MARK: - Edit Actions
 
     @objc func undo() {
-        // Standard undo - uses NSResponder chain
-        // This will be handled by the undo manager if available
-        if let window = window {
-            window.firstResponder?.tryToPerform(#selector(UndoManager.undo), with: nil)
+        // Check if a text field is first responder - let it handle undo
+        if let firstResponder = window?.firstResponder as? NSText,
+           firstResponder.isEditable {
+            firstResponder.undoManager?.undo()
+            return
         }
+        
+        // Otherwise use window's undo manager
+        guard let undoManager = window?.undoManager, undoManager.canUndo else { return }
+        undoManager.undo()
     }
 
     @objc func redo() {
-        // Standard redo - uses NSResponder chain
-        if let window = window {
-            window.firstResponder?.tryToPerform(#selector(UndoManager.redo), with: nil)
+        // Check if a text field is first responder - let it handle redo
+        if let firstResponder = window?.firstResponder as? NSText,
+           firstResponder.isEditable {
+            firstResponder.undoManager?.redo()
+            return
         }
+        
+        // Otherwise use window's undo manager
+        guard let undoManager = window?.undoManager, undoManager.canRedo else { return }
+        undoManager.redo()
     }
 
     @objc func selectAllItems() {
+        // Check if a text field is first responder (e.g., path field, search field)
+        if let firstResponder = window?.firstResponder as? NSText,
+           firstResponder.isEditable {
+            // Let the text field handle select all
+            firstResponder.selectAll(nil)
+            return
+        }
+        
         guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else { return }
         contentVC.selectAll()
     }
@@ -1527,10 +1562,26 @@ class MainWindowController: NSWindowController {
             name: .searchScopeDidChange,
             object: nil
         )
+        
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleOpenInNewTab),
+            name: .openInNewTab,
+            object: nil
+        )
     }
 
     @objc private func handleToggleSidebar() {
         toggleSidebar(nil)
+    }
+    
+    @objc private func handleOpenInNewTab(_ notification: Notification) {
+        if let url = notification.userInfo?["url"] as? URL {
+            tabManager.createNewTab(url: url)
+            // The new tab becomes active automatically in createNewTab
+            updateActiveTab()
+            updateTabBar()
+        }
     }
 
     @objc private func handleURLDidChange(_ notification: Notification) {
