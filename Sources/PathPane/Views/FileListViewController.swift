@@ -9,12 +9,13 @@ import UniformTypeIdentifiers
 
 class QuickLookAwareTableView: NSTableView {
     override func keyDown(with event: NSEvent) {
-        // If Quick Look panel is visible, let it handle arrow keys
+        // If Quick Look panel is visible, forward arrow keys to the panel
         if QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible {
             let keyCode = event.keyCode
             // 123=Left, 124=Right, 125=Down, 126=Up
             if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
-                // Don't call super - let the panel handle it
+                // Send event to app level so QLPreviewPanel can handle it
+                NSApp.sendEvent(event)
                 return
             }
         }
@@ -267,7 +268,36 @@ class FileListViewController: NSViewController {
     func selectItemAtIndex(_ index: Int) {
         guard index >= 0 && index < directoryState.filteredItems.count else { return }
         tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-        tableView.scrollRowToVisible(index)
+
+        // If Quick Look panel is visible, scroll to center the row
+        // This helps ensure the selection is visible even if the panel covers part of the view
+        if QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible {
+            scrollToRowCentered(index)
+        } else {
+            tableView.scrollRowToVisible(index)
+        }
+    }
+
+    /// Scroll to make the specified row centered in the visible area
+    private func scrollToRowCentered(_ row: Int) {
+        guard let scrollView = tableView.enclosingScrollView else {
+            tableView.scrollRowToVisible(row)
+            return
+        }
+
+        let rowHeight = tableView.rowHeight
+        let visibleHeight = scrollView.contentView.bounds.height
+        let rowY = CGFloat(row) * rowHeight
+
+        // Calculate the offset to center the row
+        let centeredY = rowY - (visibleHeight - rowHeight) / 2
+
+        // Clamp to valid range
+        let maxScroll = max(0, tableView.bounds.height - visibleHeight)
+        let clampedY = max(0, min(centeredY, maxScroll))
+
+        scrollView.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: clampedY))
+        tableView.needsDisplay = true
     }
 
     /// Immediately update tag indicator for items at given URLs
@@ -667,6 +697,8 @@ class FileListViewController: NSViewController {
             if item.isApplication {
                 NSWorkspace.shared.open(item.url)
             } else if item.isDirectory {
+                // Save the item being opened so we can restore position when returning
+                directoryState.saveSelection(for: directoryState.currentURL, itemName: item.name)
                 directoryState.load(url: item.url) { [weak self] result in
                     DispatchQueue.main.async {
                         self?.tableView.reloadData()
@@ -860,6 +892,8 @@ class FileListViewController: NSViewController {
         if item.isApplication {
             NSWorkspace.shared.open(item.url)
         } else if item.isDirectory {
+            // Save the item being opened so we can restore position when returning
+            directoryState.saveSelection(for: directoryState.currentURL, itemName: item.name)
             // Navigate into directory
             directoryState.load(url: item.url) { [weak self] result in
                 DispatchQueue.main.async {

@@ -10,8 +10,19 @@ import UniformTypeIdentifiers
 
 class KeyHandlingBrowser: NSBrowser {
     var onKeyDown: ((NSEvent) -> Void)?
-    
+
     override func keyDown(with event: NSEvent) {
+        // If Quick Look panel is visible, forward arrow keys to the panel
+        if QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible {
+            let keyCode = event.keyCode
+            // 123=Left, 124=Right, 125=Down, 126=Up
+            if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
+                // Send event to app level so QLPreviewPanel can handle it
+                NSApp.sendEvent(event)
+                return
+            }
+        }
+
         super.keyDown(with: event)
         onKeyDown?(event)
     }

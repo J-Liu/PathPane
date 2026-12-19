@@ -962,18 +962,30 @@ class MainWindowController: NSWindowController {
     // MARK: - Toolbar Actions
 
     @objc func goBack(_ sender: Any?) {
-        tabManager.activeTab?.directoryState.goBack()
-        reloadCurrentView()
+        let activeDirState = tabManager.activeTab?.directoryState
+        guard let dirState = activeDirState else { return }
+
+        // Get current selection to save for when we return
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        let currentSelection = contentVC?.getSelectedItems().first?.name
+
+        dirState.goBack(currentSelection: currentSelection)
     }
 
     @objc func goForward(_ sender: Any?) {
-        tabManager.activeTab?.directoryState.goForward()
-        reloadCurrentView()
+        let activeDirState = tabManager.activeTab?.directoryState
+        guard let dirState = activeDirState else { return }
+
+        // Get current selection to save for when we return
+        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+        let currentSelection = contentVC?.getSelectedItems().first?.name
+
+        dirState.goForward(currentSelection: currentSelection)
     }
 
     @objc func goUp(_ sender: Any?) {
+        // goUp already saves the current directory name in DirectoryState
         tabManager.activeTab?.directoryState.goUp()
-        reloadCurrentView()
     }
 
     @objc func refresh(_ sender: Any?) {
@@ -2108,12 +2120,13 @@ extension MainWindowController: QLPreviewPanelDelegate {
                 guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
                     return false
                 }
-                
+
+
                 // Get navigation target based on view layout
                 guard let newIndex = contentVC.getNavigationIndex(forKeyCode: keyCode) else {
                     return false
                 }
-                
+
                 let currentIndex = contentVC.getSelectedIndex() ?? -1
                 if newIndex != currentIndex {
                     // Select the new item

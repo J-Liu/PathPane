@@ -72,6 +72,9 @@ class DirectoryState {
     private(set) var history: [URL] = []
     private(set) var historyIndex: Int = -1
 
+    // Saved scroll positions for navigation (URL path -> item name to select)
+    private var savedSelections: [String: String] = [:]
+
     // Watcher pause for file creation
     private var watcherPaused: Bool = false
 
@@ -166,6 +169,9 @@ class DirectoryState {
     ///   - completion: Completion handler called after loading
     ///   - addToHistory: Whether to add to navigation history (default: true)
     func load(url: URL, completion: LoadCompletion? = nil, addToHistory: Bool = true) {
+        // Debug: print call stack to find who is calling load with addToHistory=true
+        if addToHistory {
+        }
         self.loadCompletion = completion
 
         // Exit virtual mode when loading a directory
@@ -424,17 +430,51 @@ class DirectoryState {
 
     // MARK: - Navigation
 
+    /// Save the item to select when returning to a URL
+    func saveSelection(for url: URL, itemName: String?) {
+        let key = url.path
+        if let name = itemName {
+            savedSelections[key] = name
+        } else {
+            savedSelections.removeValue(forKey: key)
+        }
+    }
+
+    /// Get the saved item name to select for a URL
+    func getSavedSelection(for url: URL) -> String? {
+        let result = savedSelections[url.path]
+        return result
+    }
+
     /// Go back in history
-    func goBack() {
-        guard canGoBack else { return }
+    /// - Parameter currentSelection: The currently selected item name (to save for when we return)
+    func goBack(currentSelection: String? = nil) {
+        guard canGoBack else {
+            return
+        }
+
+        // Save current selection for when we come back forward
+        if let selection = currentSelection {
+            saveSelection(for: currentURL, itemName: selection)
+        }
+
         historyIndex -= 1
         let url = history[historyIndex]
         load(url: url, addToHistory: false)
     }
 
     /// Go forward in history
-    func goForward() {
-        guard canGoForward else { return }
+    /// - Parameter currentSelection: The currently selected item name (to save for when we return)
+    func goForward(currentSelection: String? = nil) {
+        guard canGoForward else {
+            return
+        }
+
+        // Save current selection for when we come back
+        if let selection = currentSelection {
+            saveSelection(for: currentURL, itemName: selection)
+        }
+
         historyIndex += 1
         let url = history[historyIndex]
         load(url: url, addToHistory: false)
@@ -444,6 +484,18 @@ class DirectoryState {
     func goUp() {
         guard canGoUp else { return }
         let parentURL = currentURL.deletingLastPathComponent()
-        load(url: parentURL)
+
+        // Save current directory name so we can select it in parent
+        saveSelection(for: parentURL, itemName: currentURL.lastPathComponent)
+
+        // Check if parent URL is already in history (going back to a previous location)
+        if let existingIndex = history.firstIndex(of: parentURL), existingIndex < historyIndex {
+            // Navigate back to existing entry instead of adding new history
+            historyIndex = existingIndex
+            load(url: parentURL, addToHistory: false)
+        } else {
+            // New navigation, add to history
+            load(url: parentURL)
+        }
     }
 }

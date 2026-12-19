@@ -12,6 +12,17 @@ class KeyHandlingCollectionView: NSCollectionView {
     var onReturnKey: (() -> Void)?
 
     override func keyDown(with event: NSEvent) {
+        // If Quick Look panel is visible, forward arrow keys to the panel
+        if QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible {
+            let keyCode = event.keyCode
+            // 123=Left, 124=Right, 125=Down, 126=Up
+            if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
+                // Send event to app level so QLPreviewPanel can handle it
+                NSApp.sendEvent(event)
+                return
+            }
+        }
+
         if event.keyCode == 36 { // Return key
             onReturnKey?()
         } else {
@@ -274,21 +285,44 @@ class IconGridViewController: NSViewController {
     
     /// Get target index for arrow key navigation
     func navigationIndex(forKeyCode keyCode: UInt16, currentIndex: Int, totalItems: Int) -> Int? {
+        guard totalItems > 0 else { return nil }
+
         let columns = itemsPerRow()
+        let currentRow = currentIndex / columns
+        let currentCol = currentIndex % columns
+
+        var result: Int? = nil
+
         switch keyCode {
-        case 123: // Left
-            return max(0, currentIndex - 1)
-        case 124: // Right
-            return min(totalItems - 1, currentIndex + 1)
-        case 126: // Up
+        case 123: // Left - stay in same row
+            if currentCol == 0 {
+                result = nil // Already at start of row
+            } else {
+                result = currentIndex - 1
+            }
+
+        case 124: // Right - stay in same row
+            let nextIndex = currentIndex + 1
+            // Check if next index would be in next row (or beyond total)
+            if nextIndex >= totalItems || nextIndex / columns > currentRow {
+                result = nil // Already at end of row
+            } else {
+                result = nextIndex
+            }
+
+        case 126: // Up - stay in same column
             let newIndex = currentIndex - columns
-            return newIndex >= 0 ? newIndex : nil
-        case 125: // Down
+            result = newIndex >= 0 ? newIndex : nil
+
+        case 125: // Down - stay in same column
             let newIndex = currentIndex + columns
-            return newIndex < totalItems ? newIndex : nil
+            result = newIndex < totalItems ? newIndex : nil
+
         default:
-            return nil
+            result = nil
         }
+
+        return result
     }
 
     func startRenamingFile(at url: URL) {
@@ -534,6 +568,8 @@ class IconGridViewController: NSViewController {
         if item.isApplication {
             NSWorkspace.shared.open(item.url)
         } else if item.isDirectory {
+            // Save the item being opened so we can restore position when returning
+            directoryState.saveSelection(for: directoryState.currentURL, itemName: item.name)
             directoryState.load(url: item.url) { [weak self] result in
                 DispatchQueue.main.async {
                     self?.collectionView.reloadData()

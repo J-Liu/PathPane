@@ -94,6 +94,9 @@ class SidebarView: NSView {
     var itemRowHeight: CGFloat = 35 { didSet { tableView.rowHeight = itemRowHeight } }
     var headerRowHeight: CGFloat = 20
 
+    // Flag to prevent recursive selection callbacks
+    private var isProgrammaticSelection = false
+
     // MARK: - Initialization
 
     override init(frame frameRect: NSRect) {
@@ -580,7 +583,9 @@ class SidebarView: NSView {
         let path = url.path
         for (index, item) in items.enumerated() {
             if item.path == path {
+                isProgrammaticSelection = true
                 tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+                isProgrammaticSelection = false
                 return
             }
         }
@@ -781,6 +786,9 @@ extension SidebarView: NSTableViewDelegate {
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
+        // Ignore if this is a programmatic selection (not user interaction)
+        guard !isProgrammaticSelection else { return }
+
         let selectedRow = tableView.selectedRow
         guard selectedRow >= 0 && selectedRow < items.count else { return }
 

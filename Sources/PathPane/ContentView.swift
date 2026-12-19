@@ -563,8 +563,11 @@ class ContentViewController: NSViewController {
     func getSelectedIndex() -> Int? {
         let items = directoryState.filteredItems
         let selected = getSelectedItems()
-        guard let firstSelected = selected.first else { return nil }
-        return items.firstIndex { $0.url == firstSelected.url }
+        guard let firstSelected = selected.first else {
+            return nil
+        }
+        let index = items.firstIndex { $0.url == firstSelected.url }
+        return index
     }
 
     /// Get the target index for arrow key navigation
@@ -656,8 +659,9 @@ class ContentViewController: NSViewController {
 
     @objc private func directoryItemsDidChange() {
         reloadCurrentView()
+        restoreSavedSelection()
     }
-    
+
     func reloadCurrentView() {
         switch currentViewMode {
         case .icon:
@@ -668,6 +672,36 @@ class ContentViewController: NSViewController {
             columnViewController?.reloadData()
         case .gallery:
             galleryViewController?.reloadData()
+        }
+    }
+
+    /// Restore saved selection after navigation
+    private func restoreSavedSelection() {
+        let currentURL = directoryState.currentURL
+        guard let itemName = directoryState.getSavedSelection(for: currentURL) else {
+            return
+        }
+        // Clear the saved selection after using it
+        directoryState.saveSelection(for: currentURL, itemName: nil)
+
+        // Find the item index
+        let items = directoryState.filteredItems
+        guard let index = items.firstIndex(where: { $0.name == itemName }) else {
+            return
+        }
+
+        // Select and scroll to the item
+        selectItemAtIndex(index)
+    }
+
+    /// Save current selection for the current URL (call before navigating away)
+    func saveCurrentSelection() {
+        let currentURL = directoryState.currentURL
+        if let selectedItem = getSelectedItems().first {
+            directoryState.saveSelection(for: currentURL, itemName: selectedItem.name)
+        } else {
+            // No selection, clear any saved selection for this URL
+            directoryState.saveSelection(for: currentURL, itemName: nil)
         }
     }
 }
