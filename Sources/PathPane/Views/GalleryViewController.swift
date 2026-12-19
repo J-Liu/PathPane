@@ -23,14 +23,17 @@ class GalleryContainerView: NSView {
 // MARK: - Gallery View Controller
 
 class GalleryViewController: NSViewController {
-    
+
     // MARK: - Properties
-    
+
     let directoryState: DirectoryState
     private var items: [FileItem] = []
     private var currentIndex: Int = 0
     private var thumbnailRequests: [URL: QLThumbnailGenerator.Request] = [:]
-    
+
+    // Pending selection and edit after reload
+    var pendingSelectAndEditURL: URL?
+
     var selectedItems: [FileItem] {
         guard currentIndex >= 0 && currentIndex < items.count else { return [] }
         return [items[currentIndex]]
@@ -277,6 +280,14 @@ class GalleryViewController: NSViewController {
             thumbnailCollectionView.selectItems(at: [IndexPath(item: currentIndex, section: 0)], scrollPosition: .centeredHorizontally)
         } else {
             clearPreview()
+        }
+
+        // Handle pending select and edit
+        if let url = pendingSelectAndEditURL {
+            pendingSelectAndEditURL = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                self?.startRenamingFile(at: url)
+            }
         }
     }
 

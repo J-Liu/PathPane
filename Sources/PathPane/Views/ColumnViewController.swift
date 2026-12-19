@@ -346,14 +346,17 @@ class FileBrowserCell: NSBrowserCell {
 // MARK: - Column View Controller
 
 class ColumnViewController: NSViewController {
-    
+
     let directoryState: DirectoryState
-    
+
     private var browser: NSBrowser!
     private var rootItems: [FileItem] = []
     private var selectedItem: FileItem?
     private var previewPanelView: ColumnPreviewView?
-    
+
+    // Pending selection and edit after reload
+    var pendingSelectAndEditURL: URL?
+
     var selectedItems: [FileItem] {
         guard let item = selectedItem else { return [] }
         return [item]
@@ -487,6 +490,14 @@ class ColumnViewController: NSViewController {
     func reloadData() {
         rootItems = directoryState.filteredItems
         browser.loadColumnZero()
+
+        // Handle pending select and edit
+        if let url = pendingSelectAndEditURL {
+            pendingSelectAndEditURL = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                self?.startRenamingFile(at: url)
+            }
+        }
     }
 
     /// Immediately update tag indicator for items at given URLs

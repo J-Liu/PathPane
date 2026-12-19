@@ -383,64 +383,58 @@ class ContentViewController: NSViewController {
         var folderName = "New Folder"
         var folderURL = baseURL.appendingPathComponent(folderName)
         var counter = 1
-        
+
         while FileManager.default.fileExists(atPath: folderURL.path) {
             folderName = "New Folder \(counter)"
             folderURL = baseURL.appendingPathComponent(folderName)
             counter += 1
         }
-        
+
         do {
             try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
+            // Set pending URL in the current view controller
+            setPendingSelectAndEdit(url: folderURL)
             directoryState.reload()
-            
-            // Select and start editing based on current view mode
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                self.selectAndEditItem(at: folderURL)
-            }
         } catch {
             print("Error creating folder: \(error)")
         }
     }
-    
+
     func createNewTextFile() {
         let baseURL = directoryState.currentURL
         var fileName = "New Text File.txt"
         var fileURL = baseURL.appendingPathComponent(fileName)
         var counter = 1
-        
+
         while FileManager.default.fileExists(atPath: fileURL.path) {
             fileName = "New Text File \(counter).txt"
             fileURL = baseURL.appendingPathComponent(fileName)
             counter += 1
         }
-        
+
         do {
             try "".write(to: fileURL, atomically: true, encoding: .utf8)
+            // Set pending URL in the current view controller
+            setPendingSelectAndEdit(url: fileURL)
             directoryState.reload()
-            
-            // Select and start editing based on current view mode
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                self.selectAndEditItem(at: fileURL)
-            }
         } catch {
             print("Error creating text file: \(error)")
         }
     }
-    
-    private func selectAndEditItem(at url: URL) {
+
+    private func setPendingSelectAndEdit(url: URL) {
         switch currentViewMode {
         case .icon:
-            iconGridViewController?.startRenamingFile(at: url)
+            iconGridViewController?.pendingSelectAndEditURL = url
         case .list:
-            fileListViewController?.startRenamingFile(at: url)
+            fileListViewController?.pendingSelectAndEditURL = url
         case .columns:
-            columnViewController?.startRenamingFile(at: url)
+            columnViewController?.pendingSelectAndEditURL = url
         case .gallery:
-            galleryViewController?.startRenamingFile(at: url)
+            galleryViewController?.pendingSelectAndEditURL = url
         }
     }
-    
+
     func trashSelected() {
         let selectedItems = getSelectedItems()
         for item in selectedItems {

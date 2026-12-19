@@ -48,9 +48,12 @@ class IconGridViewController: NSViewController {
     private var isBackgroundTargeted: Bool = false
     private var draggedURLs: [URL] = []
     private var dragCheckTimer: Timer?
-    
+
     // Thumbnail cache
     private let thumbnailCache = ThumbnailCache.shared
+
+    // Pending selection and edit after reload
+    var pendingSelectAndEditURL: URL?
     
     // MARK: - UI Elements
     
@@ -171,6 +174,15 @@ class IconGridViewController: NSViewController {
 
     func reloadData() {
         collectionView.reloadData()
+
+        // Handle pending select and edit
+        if let url = pendingSelectAndEditURL {
+            pendingSelectAndEditURL = nil
+            // Delay slightly to let the collection view settle
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                self?.startRenamingFile(at: url)
+            }
+        }
     }
 
     /// Immediately update tag indicator for items at given URLs
@@ -430,12 +442,9 @@ class IconGridViewController: NSViewController {
         let newFolderURL = currentURL.appendingPathComponent(name)
         do {
             try FileManager.default.createDirectory(at: newFolderURL, withIntermediateDirectories: false)
+            // Set pending URL to select and edit after reload
+            pendingSelectAndEditURL = newFolderURL
             directoryState.reload()
-
-            // Select and start editing the new folder
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                self?.startRenamingFile(at: newFolderURL)
-            }
         } catch {
             print("Failed to create folder: \(error)")
         }
@@ -1515,12 +1524,9 @@ extension IconGridViewController: DropTargetViewDelegate {
         }
 
         FileManager.default.createFile(atPath: fileURL.path, contents: nil, attributes: nil)
+        // Set pending URL to select and edit after reload
+        pendingSelectAndEditURL = fileURL
         directoryState.reload()
-
-        // Select and start editing the new text file
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            self?.startRenamingFile(at: fileURL)
-        }
     }
     
     private func moveItemsHere() {

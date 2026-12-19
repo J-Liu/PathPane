@@ -15,7 +15,10 @@ class ThumbnailGridViewController: NSViewController {
     let directoryState: DirectoryState
     private let settings = SettingsManager.shared
     private var thumbnailRequests: [URL: QLThumbnailGenerator.Request] = [:]
-    
+
+    // Pending selection and edit after reload
+    var pendingSelectAndEditURL: URL?
+
     var iconSize: Double = 96 {
         didSet {
             updateLayout()
@@ -154,6 +157,14 @@ class ThumbnailGridViewController: NSViewController {
     func reloadData() {
         cancelAllThumbnailRequests()
         collectionView.reloadData()
+
+        // Handle pending select and edit
+        if let url = pendingSelectAndEditURL {
+            pendingSelectAndEditURL = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                self?.startRenamingFile(at: url)
+            }
+        }
     }
     
     func updateLayout() {
@@ -542,12 +553,9 @@ class ThumbnailGridViewController: NSViewController {
         let newFolderURL = currentURL.appendingPathComponent(name)
         do {
             try FileManager.default.createDirectory(at: newFolderURL, withIntermediateDirectories: false)
+            // Set pending URL to select and edit after reload
+            pendingSelectAndEditURL = newFolderURL
             directoryState.reload()
-
-            // Select and start editing the new folder
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                self?.startRenamingFile(at: newFolderURL)
-            }
         } catch {
             print("Failed to create folder: \(error)")
         }
