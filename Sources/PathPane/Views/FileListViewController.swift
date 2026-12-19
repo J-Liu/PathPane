@@ -248,7 +248,6 @@ class FileListViewController: NSViewController {
         updateEmptyState()
 
         // Handle pending select and edit
-        // Only process if we have a pending URL and it exists in the items
         if let url = pendingSelectAndEditURL {
             PPLog("[FileListView] reloadData: checking pending URL \(url.path)")
             if let index = directoryState.filteredItems.firstIndex(where: { $0.url == url }) {
@@ -259,9 +258,39 @@ class FileListViewController: NSViewController {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
                     self?.tableView.editColumn(0, row: index, with: nil, select: true)
                 }
+            } else if FileManager.default.fileExists(atPath: url.path) {
+                PPLog("[FileListView] reloadData: file exists on disk, retry in 0.1s")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    self?.retryPendingSelectAndEdit(url: url)
+                }
             } else {
-                PPLog("[FileListView] reloadData: not found yet, keeping pending")
+                PPLog("[FileListView] reloadData: file not found on disk, giving up")
+                pendingSelectAndEditURL = nil
+                directoryState.resumeWatcher()
             }
+        }
+    }
+
+    private func retryPendingSelectAndEdit(url: URL) {
+        guard pendingSelectAndEditURL == url else { return }
+
+        if let index = directoryState.filteredItems.firstIndex(where: { $0.url == url }) {
+            PPLog("[FileListView] retry: found at index \(index)")
+            pendingSelectAndEditURL = nil
+            tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+            tableView.scrollRowToVisible(index)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                self?.tableView.editColumn(0, row: index, with: nil, select: true)
+            }
+        } else if FileManager.default.fileExists(atPath: url.path) {
+            PPLog("[FileListView] retry: still not in list, retry again")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                self?.retryPendingSelectAndEdit(url: url)
+            }
+        } else {
+            PPLog("[FileListView] retry: file gone, giving up")
+            pendingSelectAndEditURL = nil
+            directoryState.resumeWatcher()
         }
     }
     
