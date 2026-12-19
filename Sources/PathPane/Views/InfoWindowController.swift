@@ -6,11 +6,12 @@ import QuickLookThumbnailing
 
 // MARK: - Info Window Controller
 
-class InfoWindowController: NSWindowController {
+class InfoWindowController: NSWindowController, NSWindowDelegate {
 
     // MARK: - Properties
 
     private var fileItem: FileItem
+    private var keyMonitor: Any?
 
     // MARK: - UI Elements
 
@@ -69,10 +70,10 @@ class InfoWindowController: NSWindowController {
 
         window.title = "Info"
         window.isReleasedWhenClosed = false
-        window.delegate = nil
 
         super.init(window: window)
 
+        window.delegate = self
         setupUI()
         loadFileInfo()
     }
@@ -255,6 +256,39 @@ class InfoWindowController: NSWindowController {
 
         // Location
         locationLabel.stringValue = fileItem.url.deletingLastPathComponent().path
+    }
+    
+    // MARK: - NSWindowDelegate
+    
+    func windowDidBecomeKey(_ notification: Notification) {
+        // Setup key monitor when window becomes key
+        if keyMonitor == nil {
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self = self, self.window?.isKeyWindow == true else { return event }
+                
+                // Escape key
+                if event.keyCode == 53 {
+                    self.window?.close()
+                    return nil
+                }
+                
+                // Cmd+W
+                if event.modifierFlags.contains(.command) && event.keyCode == 13 {
+                    self.window?.close()
+                    return nil
+                }
+                
+                return event
+            }
+        }
+    }
+    
+    func windowDidResignKey(_ notification: Notification) {
+        // Remove key monitor when window loses key status
+        if let monitor = keyMonitor {
+            NSEvent.removeMonitor(monitor)
+            keyMonitor = nil
+        }
     }
 }
 
