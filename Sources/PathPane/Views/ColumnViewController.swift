@@ -533,7 +533,10 @@ class ColumnViewController: NSViewController {
     }
 
     func startRenamingSelected() {
-        guard let item = selectedItem else { return }
+        guard let item = selectedItem else {
+            directoryState.resumeWatcher()
+            return
+        }
         let url = item.url
 
         // Use a rename dialog
@@ -551,17 +554,28 @@ class ColumnViewController: NSViewController {
         let response = alert.runModal()
         if response == .alertFirstButtonReturn {
             let newName = textField.stringValue.trimmingCharacters(in: .whitespaces)
-            guard !newName.isEmpty, !newName.contains("/") else { return }
+            guard !newName.isEmpty, !newName.contains("/") else {
+                directoryState.resumeWatcher()
+                return
+            }
 
             let newURL = url.deletingLastPathComponent().appendingPathComponent(newName)
-            guard !FileManager.default.fileExists(atPath: newURL.path) else { return }
+            guard !FileManager.default.fileExists(atPath: newURL.path) else {
+                directoryState.resumeWatcher()
+                return
+            }
 
             do {
                 try FileManager.default.moveItem(at: url, to: newURL)
+                directoryState.resumeWatcher()
                 directoryState.reload()
             } catch {
                 print("Error renaming: \(error)")
+                directoryState.resumeWatcher()
             }
+        } else {
+            // Cancel button
+            directoryState.resumeWatcher()
         }
     }
 

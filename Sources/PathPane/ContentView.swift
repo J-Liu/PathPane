@@ -391,11 +391,14 @@ class ContentViewController: NSViewController {
         }
 
         do {
+            // Pause watcher to prevent interference during rename
+            directoryState.pauseWatcher()
             try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
             // Set pending URL in the current view controller
             setPendingSelectAndEdit(url: folderURL)
             directoryState.reload()
         } catch {
+            directoryState.resumeWatcher()
             print("Error creating folder: \(error)")
         }
     }
@@ -413,11 +416,14 @@ class ContentViewController: NSViewController {
         }
 
         do {
+            // Pause watcher to prevent interference during rename
+            directoryState.pauseWatcher()
             try "".write(to: fileURL, atomically: true, encoding: .utf8)
             // Set pending URL in the current view controller
             setPendingSelectAndEdit(url: fileURL)
             directoryState.reload()
         } catch {
+            directoryState.resumeWatcher()
             print("Error creating text file: \(error)")
         }
     }

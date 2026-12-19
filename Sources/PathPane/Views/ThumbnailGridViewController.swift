@@ -1096,14 +1096,17 @@ class ThumbnailGridItem: NSCollectionViewItem {
                 self.stopEditing()
                 do {
                     try FileManager.default.moveItem(at: oldURL, to: newURL)
+                    self.directoryState?.resumeWatcher()
                     self.directoryState?.reload()
                     return true
                 } catch {
+                    self.directoryState?.resumeWatcher()
                     return false
                 }
             },
             cancel: { [weak self] in
                 self?.stopEditing()
+                self?.directoryState?.resumeWatcher()
             }
         )
     }

@@ -72,6 +72,9 @@ class DirectoryState {
     private(set) var history: [URL] = []
     private(set) var historyIndex: Int = -1
 
+    // Watcher pause for file creation
+    private var watcherPaused: Bool = false
+
     var showHiddenFiles: Bool = SettingsManager.shared.showHiddenFiles {
         didSet {
             if oldValue != showHiddenFiles {
@@ -225,9 +228,20 @@ class DirectoryState {
     private func startWatching() {
         watcher.startWatching(url: currentURL) { [weak self] in
             Task { @MainActor in
-                self?.reload()
+                guard let self = self, !self.watcherPaused else { return }
+                self.reload()
             }
         }
+    }
+
+    /// Pause file system watcher temporarily (for file creation with rename)
+    func pauseWatcher() {
+        watcherPaused = true
+    }
+
+    /// Resume file system watcher
+    func resumeWatcher() {
+        watcherPaused = false
     }
 
     /// Reload current directory

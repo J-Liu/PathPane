@@ -792,34 +792,48 @@ class GalleryThumbnailItem: NSCollectionViewItem {
     }
     
     func startEditing() {
-        guard let url = currentURL else { return }
-        
+        guard let url = currentURL else {
+            directoryState?.resumeWatcher()
+            return
+        }
+
         // Use a rename dialog since thumbnails are too small for inline editing
         let alert = NSAlert()
         alert.messageText = "Rename"
         alert.informativeText = "Enter new name:"
         alert.addButton(withTitle: "Rename")
         alert.addButton(withTitle: "Cancel")
-        
+
         let textField = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
         textField.stringValue = url.lastPathComponent
         alert.accessoryView = textField
         alert.window.initialFirstResponder = textField
-        
+
         let response = alert.runModal()
         if response == .alertFirstButtonReturn {
             let newName = textField.stringValue.trimmingCharacters(in: .whitespaces)
-            guard !newName.isEmpty, !newName.contains("/") else { return }
-            
+            guard !newName.isEmpty, !newName.contains("/") else {
+                directoryState?.resumeWatcher()
+                return
+            }
+
             let newURL = url.deletingLastPathComponent().appendingPathComponent(newName)
-            guard !FileManager.default.fileExists(atPath: newURL.path) else { return }
-            
+            guard !FileManager.default.fileExists(atPath: newURL.path) else {
+                directoryState?.resumeWatcher()
+                return
+            }
+
             do {
                 try FileManager.default.moveItem(at: url, to: newURL)
+                directoryState?.resumeWatcher()
                 directoryState?.reload()
             } catch {
                 NSSound.beep()
+                directoryState?.resumeWatcher()
             }
+        } else {
+            // Cancel button
+            directoryState?.resumeWatcher()
         }
     }
 }

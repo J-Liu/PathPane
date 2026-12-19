@@ -1044,11 +1044,13 @@ extension FileListViewController: NSTableViewDelegate {
         let trimmedName = newName.trimmingCharacters(in: .whitespaces)
         guard !trimmedName.isEmpty else {
             NSSound.beep()
+            directoryState.resumeWatcher()
             return
         }
 
         guard !trimmedName.contains("/") else {
             NSSound.beep()
+            directoryState.resumeWatcher()
             return
         }
 
@@ -1056,24 +1058,28 @@ extension FileListViewController: NSTableViewDelegate {
 
         guard !FileManager.default.fileExists(atPath: newURL.path) else {
             NSSound.beep()
+            directoryState.resumeWatcher()
             return
         }
 
         do {
             try FileManager.default.moveItem(at: item.url, to: newURL)
+            directoryState.resumeWatcher()
             directoryState.reload()
             tableView.reloadData()
         } catch {
             print("Error renaming \(item.url): \(error)")
             NSSound.beep()
+            directoryState.resumeWatcher()
         }
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {
-        // When editing ends, deselect all rows
+        // When editing ends, deselect all rows and resume watcher
         tableView.deselectAll(nil)
+        directoryState.resumeWatcher()
     }
-    
+
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard row < directoryState.filteredItems.count else {
             // Clear stale data from reused cell

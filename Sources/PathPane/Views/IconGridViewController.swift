@@ -1076,7 +1076,7 @@ class IconGridItem: NSCollectionViewItem {
         guard let url = currentURL else { return }
         nameLabel.isHidden = true
         editField.isHidden = false
-        
+
         editField.begin(
             path: url.path,
             name: url.lastPathComponent,
@@ -1084,20 +1084,27 @@ class IconGridItem: NSCollectionViewItem {
             commit: { [weak self] newName in
                 guard let self, let oldURL = self.currentURL else { return false }
                 let newURL = oldURL.deletingLastPathComponent().appendingPathComponent(newName)
-                guard newURL != oldURL else { return true }
+                guard newURL != oldURL else {
+                    // No change, still resume watcher
+                    self.directoryState?.resumeWatcher()
+                    return true
+                }
                 guard !FileManager.default.fileExists(atPath: newURL.path) else { return false }
                 // Stop editing BEFORE reload to ensure cell state is clean
                 self.stopEditing()
                 do {
                     try FileManager.default.moveItem(at: oldURL, to: newURL)
+                    self.directoryState?.resumeWatcher()
                     self.directoryState?.reload()
                     return true
                 } catch {
+                    self.directoryState?.resumeWatcher()
                     return false
                 }
             },
             cancel: { [weak self] in
                 self?.stopEditing()
+                self?.directoryState?.resumeWatcher()
             }
         )
     }
