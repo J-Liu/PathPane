@@ -28,20 +28,6 @@ class StatusBarView: NSView {
         }
     }
     
-    var showIconSizeSlider: Bool = false {
-        didSet {
-            updateSliderVisibility()
-        }
-    }
-    
-    var iconSize: Double = 64 {
-        didSet {
-            iconSizeSlider?.doubleValue = iconSize
-        }
-    }
-    
-    var onIconSizeChange: ((Double) -> Void)?
-    
     var isLoading: Bool = false {
         didSet {
             updateLoadingIndicator()
@@ -133,59 +119,6 @@ class StatusBarView: NSView {
         return button
     }()
     
-    // Icon size slider elements
-    private lazy var smallIconView: NSImageView = {
-        let imageView = NSImageView()
-        imageView.image = NSImage(systemSymbolName: "square", accessibilityDescription: nil)
-        imageView.contentTintColor = .secondaryLabelColor
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        return imageView
-    }()
-    
-    private lazy var largeIconView: NSImageView = {
-        let imageView = NSImageView()
-        imageView.image = NSImage(systemSymbolName: "square", accessibilityDescription: nil)
-        imageView.contentTintColor = .secondaryLabelColor
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        return imageView
-    }()
-    
-    private lazy var iconSizeSlider: NSSlider? = {
-        let slider = NSSlider()
-        slider.minValue = 40
-        slider.maxValue = 96
-        slider.doubleValue = iconSize
-        slider.target = self
-        slider.action = #selector(handleSliderChange(_:))
-        slider.translatesAutoresizingMaskIntoConstraints = false
-        return slider
-    }()
-    
-    private lazy var sliderContainer: NSView = {
-        let view = NSView()
-        view.translatesAutoresizingMaskIntoConstraints = false
-        view.isHidden = true
-        
-        view.addSubview(smallIconView)
-        view.addSubview(iconSizeSlider!)
-        view.addSubview(largeIconView)
-        
-        NSLayoutConstraint.activate([
-            smallIconView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            smallIconView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            
-            iconSizeSlider!.leadingAnchor.constraint(equalTo: smallIconView.trailingAnchor, constant: 4),
-            iconSizeSlider!.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            iconSizeSlider!.widthAnchor.constraint(equalToConstant: 100),
-            
-            largeIconView.leadingAnchor.constraint(equalTo: iconSizeSlider!.trailingAnchor, constant: 4),
-            largeIconView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            largeIconView.centerYAnchor.constraint(equalTo: view.centerYAnchor)
-        ])
-        
-        return view
-    }()
-    
     // Progress container
     private lazy var progressContainer: NSView = {
         let view = NSView()
@@ -236,7 +169,6 @@ class StatusBarView: NSView {
         addSubview(loadingIndicator)
         addSubview(statusLabel)
         addSubview(progressContainer)
-        addSubview(sliderContainer)
         
         // Add top border
         let topBorder = NSView()
@@ -264,15 +196,8 @@ class StatusBarView: NSView {
             statusLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             
             progressContainer.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-            progressContainer.centerYAnchor.constraint(equalTo: centerYAnchor),
-            
-            sliderContainer.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-            sliderContainer.centerYAnchor.constraint(equalTo: centerYAnchor)
+            progressContainer.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
-    }
-    
-    private func updateSliderVisibility() {
-        sliderContainer.isHidden = !showIconSizeSlider
     }
     
     private func updateLoadingIndicator() {
@@ -335,12 +260,6 @@ class StatusBarView: NSView {
     
     @objc private func handleCancel() {
         onCancelAction?()
-    }
-    
-    @objc private func handleSliderChange(_ sender: NSSlider) {
-        let newSize = sender.doubleValue
-        iconSize = newSize
-        onIconSizeChange?(newSize)
     }
 }
 

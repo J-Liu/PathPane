@@ -166,12 +166,9 @@ class MainWindowController: NSWindowController {
         }
         self.pathBarView = pathBar
 
-        // Create status bar with icon size slider
+        // Create status bar
         let statusBar = StatusBarView()
         statusBar.translatesAutoresizingMaskIntoConstraints = false
-        statusBar.onIconSizeChange = { [weak self] size in
-            self?.setIconSize(size)
-        }
 
         contentContainer.addSubview(tabBar)
         contentContainer.addSubview(mainContentContainer)
@@ -995,7 +992,6 @@ class MainWindowController: NSWindowController {
         SettingsManager.shared.viewMode = mode
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(mode)
-        statusBarView?.showIconSizeSlider = (mode == .icon || mode == .gallery)
         viewModeSegmentedControl?.selectedSegment = sender.selectedSegment
     }
 
@@ -1293,7 +1289,6 @@ class MainWindowController: NSWindowController {
         SettingsManager.shared.viewMode = .list
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.list)
-        statusBarView?.showIconSizeSlider = false
         viewModeSegmentedControl?.selectedSegment = 0
     }
 
@@ -1301,7 +1296,6 @@ class MainWindowController: NSWindowController {
         SettingsManager.shared.viewMode = .icon
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.icon)
-        statusBarView?.showIconSizeSlider = true
         viewModeSegmentedControl?.selectedSegment = 1
     }
 
@@ -1309,7 +1303,6 @@ class MainWindowController: NSWindowController {
         SettingsManager.shared.viewMode = .columns
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.columns)
-        statusBarView?.showIconSizeSlider = false
         if let index = ViewMode.allCases.firstIndex(of: .columns) {
             viewModeSegmentedControl?.selectedSegment = index
         }
@@ -1319,16 +1312,9 @@ class MainWindowController: NSWindowController {
         SettingsManager.shared.viewMode = .gallery
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.gallery)
-        statusBarView?.showIconSizeSlider = true
         if let index = ViewMode.allCases.firstIndex(of: .gallery) {
             viewModeSegmentedControl?.selectedSegment = index
         }
-    }
-
-    private func setIconSize(_ size: Double) {
-        // Update icon size in current view
-        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
-        contentVC?.setIconSize(size)
     }
 
     // MARK: - Hidden Files

@@ -72,7 +72,8 @@ class FileSystemWatcher {
             { (_, streamCallBackInfo, _, _, eventFlags, _) in
                 guard let info = streamCallBackInfo else { return }
                 let watcher = Unmanaged<FileSystemWatcher>.fromOpaque(info).takeUnretainedValue()
-                Task { @MainActor in
+                // Use DispatchQueue.main instead of Task to avoid executor assertion
+                DispatchQueue.main.async {
                     watcher.handleEvent()
                 }
             },
