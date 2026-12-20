@@ -1621,6 +1621,9 @@ extension IconGridViewController: DropTargetViewDelegate {
             copyAction: { [weak self] items in
                 self?.copyItems(items)
             },
+            cutAction: { [weak self] items in
+                self?.cutItems(items)
+            },
             copyPathAction: { [weak self] item in
                 self?.copyPath(for: item)
             },
@@ -1951,7 +1954,13 @@ extension IconGridViewController: DropTargetViewDelegate {
         let urls = items.map { $0.url }
         FileClipboard.shared.write(urls, cut: false)
     }
-    
+
+    private func cutItems(_ items: [FileItem]) {
+        let urls = items.map { $0.url }
+        FileClipboard.shared.write(urls, cut: true)
+        collectionView.reloadData()
+    }
+
     private func copyPath(for item: FileItem) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()

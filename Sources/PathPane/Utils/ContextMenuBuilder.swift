@@ -33,6 +33,7 @@ enum ContextMenuBuilder {
         extractAction: @escaping (FileItem) -> Void,
         duplicateAction: @escaping ([FileItem]) -> Void,
         copyAction: @escaping ([FileItem]) -> Void,
+        cutAction: @escaping ([FileItem]) -> Void,
         copyPathAction: @escaping (FileItem) -> Void,
         tagAction: @escaping (String) -> Void,
         clearTagsAction: @escaping () -> Void,
@@ -49,7 +50,7 @@ enum ContextMenuBuilder {
         let hasZip = selectedItems.contains { $0.fileExtension.lowercased() == "zip" }
         
         // Open
-        let openItem = NSMenuItem(title: L("menu.open"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let openItem = NSMenuItem(title: L("menu.open"), action: #selector(handler.performAction(_:)), keyEquivalent: "o")
         openItem.target = handler
         openItem.representedObject = { openAction(selectedItems) }
         openItem.isEnabled = hasSelection
@@ -132,7 +133,15 @@ enum ContextMenuBuilder {
         copyItem.representedObject = { copyAction(selectedItems) }
         copyItem.isEnabled = hasSelection
         menu.addItem(copyItem)
-        
+
+        // Cut
+        let cutItem = NSMenuItem(title: L("menu.cut"), action: #selector(handler.performAction(_:)), keyEquivalent: "x")
+        cutItem.keyEquivalentModifierMask = .command
+        cutItem.target = handler
+        cutItem.representedObject = { cutAction(selectedItems) }
+        cutItem.isEnabled = hasSelection
+        menu.addItem(cutItem)
+
         // Copy Path
         let copyPathItem = NSMenuItem(title: L("menu.copyPath"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         copyPathItem.target = handler

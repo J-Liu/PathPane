@@ -609,7 +609,7 @@ class MainWindowController: NSWindowController {
         let hasSelection = !getSelectedItems().isEmpty
         
         // Open / Open With
-        let openItem = NSMenuItem(title: L("menu.open"), action: hasSelection ? #selector(openSelected(_:)) : nil, keyEquivalent: "")
+        let openItem = NSMenuItem(title: L("menu.open"), action: hasSelection ? #selector(openSelected(_:)) : nil, keyEquivalent: "o")
         openItem.target = self
         menu.addItem(openItem)
         
@@ -659,7 +659,12 @@ class MainWindowController: NSWindowController {
         let copyItem = NSMenuItem(title: L("menu.copy"), action: hasSelection ? #selector(copySelectedItems(_:)) : nil, keyEquivalent: "c")
         copyItem.target = self
         menu.addItem(copyItem)
-        
+
+        // Cut
+        let cutItem = NSMenuItem(title: L("menu.cut"), action: hasSelection ? #selector(cutSelectedItems(_:)) : nil, keyEquivalent: "x")
+        cutItem.target = self
+        menu.addItem(cutItem)
+
         // Paste
         let pasteItem = NSMenuItem(title: L("menu.paste"), action: #selector(pasteItems(_:)), keyEquivalent: "v")
         pasteItem.target = self
