@@ -51,21 +51,21 @@ struct MenuBuilder {
         
         appMenu.addItem(NSMenuItem.separator())
         
-        appMenu.addItem(
-            NSMenuItem(
-                title: L("menu.checkForUpdates"),
-                action: #selector(UpdateManager.checkForUpdates),
-                keyEquivalent: ""
-            )
+        let checkUpdateItem = NSMenuItem(
+            title: L("menu.checkForUpdates"),
+            action: #selector(UpdateManager.checkForUpdates),
+            keyEquivalent: ""
         )
-        
-        appMenu.addItem(
-            NSMenuItem(
-                title: L("menu.settings"),
-                action: #selector(AppDelegate.showSettings),
-                keyEquivalent: ","
-            )
+        checkUpdateItem.image = NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: nil)
+        appMenu.addItem(checkUpdateItem)
+
+        let settingsItem = NSMenuItem(
+            title: L("menu.settings"),
+            action: #selector(AppDelegate.showSettings),
+            keyEquivalent: ","
         )
+        settingsItem.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+        appMenu.addItem(settingsItem)
         
         appMenu.addItem(NSMenuItem.separator())
         
