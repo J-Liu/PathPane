@@ -83,7 +83,7 @@ class IconGridViewController: NSViewController {
             return directoryState.filteredItems[indexPath.item]
         }
     }
-    
+
     // Drag tracking
     private var targetedIndexPath: IndexPath?
     private var isBackgroundTargeted: Bool = false
@@ -95,7 +95,10 @@ class IconGridViewController: NSViewController {
 
     // Pending selection and edit after reload
     var pendingSelectAndEditURL: URL?
-    
+
+    // Track last seen directory URL to detect navigation
+    private var lastDirectoryURL: URL?
+
     // MARK: - UI Elements
     
     private lazy var scrollView: NSScrollView = {
@@ -224,7 +227,11 @@ class IconGridViewController: NSViewController {
     // MARK: - Public Methods
 
     func reloadData() {
-        PPLog("[Nav] reloadData called, items count: \(directoryState.filteredItems.count)")
+        let currentURL = directoryState.currentURL
+        let isNavigation = lastDirectoryURL != currentURL
+        lastDirectoryURL = currentURL
+
+        PPLog("[Nav] reloadData called, items: \(directoryState.filteredItems.count), isNavigation: \(isNavigation)")
 
         // Only preserve selection if the currently selected item URL still exists in the new items
         // This handles file system refresh, not navigation (navigation uses restoreSavedSelection)
@@ -238,6 +245,14 @@ class IconGridViewController: NSViewController {
         collectionView.reloadData()
 
         PPLog("[Nav] scroll position after: \(scrollView.contentView.bounds.origin.y)")
+
+        // Reset scroll position to top when navigating to a new directory
+        if isNavigation && savedSelectionURL == nil && pendingSelectAndEditURL == nil {
+            DispatchQueue.main.async { [weak self] in
+                self?.scrollView.contentView.scroll(to: .zero)
+                PPLog("[Nav] Reset scroll to top for navigation")
+            }
+        }
 
         // Handle pending select and edit
         if let url = pendingSelectAndEditURL {
