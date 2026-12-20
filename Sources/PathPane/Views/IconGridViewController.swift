@@ -224,13 +224,20 @@ class IconGridViewController: NSViewController {
     // MARK: - Public Methods
 
     func reloadData() {
+        PPLog("[Nav] reloadData called, items count: \(directoryState.filteredItems.count)")
+
         // Only preserve selection if the currently selected item URL still exists in the new items
         // This handles file system refresh, not navigation (navigation uses restoreSavedSelection)
         let savedSelectionURL: URL? = collectionView.selectionIndexPaths.first.flatMap { indexPath in
             return (collectionView.item(at: indexPath) as? IconGridItem)?.currentURL
         }
 
+        PPLog("[Nav] savedSelectionURL: \(savedSelectionURL?.lastPathComponent ?? "nil")")
+        PPLog("[Nav] scroll position before: \(scrollView.contentView.bounds.origin.y)")
+
         collectionView.reloadData()
+
+        PPLog("[Nav] scroll position after: \(scrollView.contentView.bounds.origin.y)")
 
         // Handle pending select and edit
         if let url = pendingSelectAndEditURL {
