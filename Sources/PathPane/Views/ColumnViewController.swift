@@ -370,6 +370,11 @@ class ColumnViewController: NSViewController {
     private var rootItems: [FileItem] = []
     private var selectedItem: FileItem?
     private var previewPanelView: ColumnPreviewView?
+    
+    // Cache for loaded children to avoid repeated filesystem access
+    private var childrenCache: [URL: [FileItem]] = [:]
+    // Cache for icons
+    private var iconCache: [URL: NSImage] = [:]
 
     // Pending selection and edit after reload
     var pendingSelectAndEditURL: URL?
@@ -490,11 +495,19 @@ class ColumnViewController: NSViewController {
     }
     
     @objc private func directoryItemsDidChange() {
+        // Clear cache when directory changes
+        childrenCache.removeAll()
+        iconCache.removeAll()
         rootItems = directoryState.filteredItems
         browser.loadColumnZero()
     }
     
     private func loadChildren(for item: FileItem) -> [FileItem] {
+        // Check cache first
+        if let cached = childrenCache[item.url] {
+            return cached
+        }
+        
         var items: [FileItem] = []
         do {
             let contents = try FileManager.default.contentsOfDirectory(
@@ -509,10 +522,26 @@ class ColumnViewController: NSViewController {
             }
             items.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         } catch { }
+        
+        // Cache the result
+        childrenCache[item.url] = items
         return items
     }
     
+    private func getCachedIcon(for url: URL) -> NSImage {
+        if let cached = iconCache[url] {
+            return cached
+        }
+        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        let bitmap = IconRenderer.bitmap(icon, pixels: 32)
+        iconCache[url] = bitmap
+        return bitmap
+    }
+    
     func reloadData() {
+        // Clear cache on reload
+        childrenCache.removeAll()
+        iconCache.removeAll()
         rootItems = directoryState.filteredItems
         browser.loadColumnZero()
 
@@ -750,9 +779,8 @@ extension ColumnViewController: NSBrowserDelegate {
         let item = getItemAt(row: row, column: column)
 
         if let item = item as? FileItem {
-            // Set the icon
-            let icon = NSWorkspace.shared.icon(forFile: item.url.path)
-            browserCell.image = IconRenderer.bitmap(icon, pixels: 32) // 2x for retina
+            // Set the icon using cache
+            browserCell.image = getCachedIcon(for: item.url)
 
             // Set tag color indicator
             if let tagName = TagManager.shared.getTag(for: item.url),
