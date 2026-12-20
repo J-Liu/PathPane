@@ -780,14 +780,9 @@ class ContentViewController: NSViewController {
     // MARK: - Navigation
 
     @objc private func directoryItemsDidChange() {
-        // Save current selection before reload to restore after
-        let currentURL = directoryState.currentURL
-        if let selectedItem = getSelectedItems().first {
-            directoryState.saveSelection(for: currentURL, itemName: selectedItem.name)
-            PPLog("[QL-Nav] ⚠️⚠️⚠️ Saved selection before reload: \(selectedItem.name)")
-        }
         reloadCurrentView()
-        restoreSavedSelection()
+        // Note: Don't call restoreSavedSelection() here - that's for navigation.
+        // Selection preservation during file system refresh is handled in each view's reloadData().
     }
 
     func reloadCurrentView() {

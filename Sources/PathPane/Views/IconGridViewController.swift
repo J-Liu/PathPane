@@ -224,7 +224,7 @@ class IconGridViewController: NSViewController {
     // MARK: - Public Methods
 
     func reloadData() {
-        // Save current selection before reload
+        // Save current selection before reload - only if it's still valid in current items
         let savedSelectionName: String? = collectionView.selectionIndexPaths.first.flatMap { indexPath in
             guard indexPath.item < directoryState.filteredItems.count else { return nil }
             return directoryState.filteredItems[indexPath.item].name
@@ -257,7 +257,7 @@ class IconGridViewController: NSViewController {
                 if let index = self.directoryState.filteredItems.firstIndex(where: { $0.name == name }) {
                     let indexPath = IndexPath(item: index, section: 0)
                     self.collectionView.selectItems(at: [indexPath], scrollPosition: [])
-                    PPLog("[QL-Nav] ⚠️⚠️⚠️ IconGrid.reloadData restored selection ASYNC: \(name) at index \(index)")
+                    PPLog("[QL-Nav] IconGrid.reloadData restored selection: \(name) at index \(index)")
                 }
             }
         }
