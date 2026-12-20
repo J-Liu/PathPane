@@ -297,8 +297,20 @@ class FileBrowserCell: NSBrowserCell {
 
     // Override draw to provide custom selection background
     override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
-        // Don't draw custom highlight - let NSBrowser handle it
-        // Previously this was causing double highlight (internal + external)
+        // Draw selection background over entire row if highlighted
+        if isHighlighted {
+            let fullRowRect = NSRect(
+                x: 0,
+                y: cellFrame.origin.y,
+                width: controlView.bounds.width,
+                height: cellFrame.height
+            )
+            let path = NSBezierPath(roundedRect: fullRowRect.insetBy(dx: 1, dy: 0), xRadius: 6, yRadius: 6)
+            
+            // Use system selection color (compatible with macOS 13)
+            NSColor.selectedContentBackgroundColor.setFill()
+            path.fill()
+        }
 
         // Draw icon
         let iconSize: CGFloat = 16
@@ -341,10 +353,13 @@ class FileBrowserCell: NSBrowserCell {
         let textRect = NSRect(x: textX, y: textY, width: textWidth, height: textSize.height)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineBreakMode = .byTruncatingTail
+        
+        // Use white text when highlighted for better contrast
+        let textColor: NSColor = isHighlighted ? .white : .labelColor
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
             .paragraphStyle: paragraphStyle,
-            .foregroundColor: NSColor.labelColor
+            .foregroundColor: textColor
         ]
         NSAttributedString(string: stringValue, attributes: attrs).draw(in: textRect)
     }
@@ -367,6 +382,8 @@ class ColumnViewController: NSViewController {
     private var iconCache: [URL: NSImage] = [:]
     // Cache for column items to avoid repeated traversal
     private var columnItemsCache: [Int: [Any]] = [:]
+    // Cache for tag colors
+    private var tagColorCache: [URL: NSColor?] = [:]
     // Flag to track if UI has been configured
     private var hasConfiguredUI = false
 
@@ -497,6 +514,7 @@ class ColumnViewController: NSViewController {
         childrenCache.removeAll()
         iconCache.removeAll()
         columnItemsCache.removeAll()
+        tagColorCache.removeAll()
         rootItems = directoryState.filteredItems
         browser.loadColumnZero()
     }
@@ -506,12 +524,17 @@ class ColumnViewController: NSViewController {
         if let cached = childrenCache[item.url] {
             return cached
         }
-        
+
         var items: [FileItem] = []
         do {
+            // Prefetch all needed properties to avoid multiple file system calls
             let contents = try FileManager.default.contentsOfDirectory(
                 at: item.url,
-                includingPropertiesForKeys: [.isDirectoryKey],
+                includingPropertiesForKeys: [
+                    .nameKey, .isDirectoryKey, .isHiddenKey, .fileSizeKey,
+                    .contentModificationDateKey, .creationDateKey, .isSymbolicLinkKey,
+                    .contentTypeKey, .typeIdentifierKey
+                ],
                 options: [.skipsHiddenFiles]
             )
             for fileURL in contents {
@@ -521,7 +544,7 @@ class ColumnViewController: NSViewController {
             }
             items.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         } catch { }
-        
+
         // Cache the result
         childrenCache[item.url] = items
         return items
@@ -542,6 +565,7 @@ class ColumnViewController: NSViewController {
         childrenCache.removeAll()
         iconCache.removeAll()
         columnItemsCache.removeAll()
+        tagColorCache.removeAll()
         rootItems = directoryState.filteredItems
         browser.loadColumnZero()
 
@@ -782,17 +806,30 @@ extension ColumnViewController: NSBrowserDelegate {
             // Set the icon using cache
             browserCell.image = getCachedIcon(for: item.url)
 
-            // Set tag color indicator
-            if let tagName = TagManager.shared.getTag(for: item.url),
-               let color = TagManager.labelColors.first(where: { $0.name == tagName })?.color {
-                browserCell.tagColor = color
-            } else {
-                browserCell.tagColor = nil
-            }
+            // Set tag color indicator using cache
+            browserCell.tagColor = getCachedTagColor(for: item.url)
 
             // Set leaf status - files show preview column, so they have children
             browserCell.isLeaf = false
         }
+
+        // Disable default highlight rendering - we handle it in draw()
+        browserCell.backgroundStyle = .normal
+    }
+
+    private func getCachedTagColor(for url: URL) -> NSColor? {
+        // Check cache first
+        if let cached = tagColorCache[url] {
+            return cached
+        }
+        // Look up tag color
+        if let tagName = TagManager.shared.getTag(for: url),
+           let color = TagManager.labelColors.first(where: { $0.name == tagName })?.color {
+            tagColorCache[url] = color
+            return color
+        }
+        tagColorCache[url] = nil
+        return nil
     }
     
     // MARK: - Helper to get item at row/column
