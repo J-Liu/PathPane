@@ -180,21 +180,21 @@ enum ContextMenuBuilder {
         let selectedItem = selectedItems.first
 
         // Put Back
-        let putBackItem = NSMenuItem(title: "Put Back", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let putBackItem = NSMenuItem(title: L("menu.putBack"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         putBackItem.target = handler
         putBackItem.representedObject = { putBackAction(selectedItems) }
         putBackItem.isEnabled = hasSelection
         menu.addItem(putBackItem)
 
         // Delete Immediately
-        let deleteItem = NSMenuItem(title: "Delete Immediately", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let deleteItem = NSMenuItem(title: L("menu.deleteImmediately"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         deleteItem.target = handler
         deleteItem.representedObject = { deleteImmediatelyAction(selectedItems) }
         deleteItem.isEnabled = hasSelection
         menu.addItem(deleteItem)
 
         // Empty Trash
-        let emptyTrashItem = NSMenuItem(title: "Empty Trash", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let emptyTrashItem = NSMenuItem(title: L("menu.emptyTrash"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         emptyTrashItem.target = handler
         emptyTrashItem.representedObject = emptyTrashAction
         menu.addItem(emptyTrashItem)
@@ -250,7 +250,7 @@ enum ContextMenuBuilder {
         let handler = ContextMenuHandler.shared
 
         // Empty Trash
-        let emptyTrashItem = NSMenuItem(title: "Empty Trash", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let emptyTrashItem = NSMenuItem(title: L("menu.emptyTrash"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         emptyTrashItem.target = handler
         emptyTrashItem.representedObject = emptyTrashAction
         menu.addItem(emptyTrashItem)
@@ -270,7 +270,7 @@ enum ContextMenuBuilder {
         menu.addItem(viewItem)
 
         // Sort By submenu
-        let sortByItem = NSMenuItem(title: "Sort By", action: nil, keyEquivalent: "")
+        let sortByItem = NSMenuItem(title: L("menu.sortBy"), action: nil, keyEquivalent: "")
         sortByItem.submenu = buildSortByMenu(currentSortBy: currentSortBy, sortByAction: sortByAction)
         menu.addItem(sortByItem)
 

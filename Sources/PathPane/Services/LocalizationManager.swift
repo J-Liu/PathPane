@@ -488,6 +488,21 @@ enum LocalizationManager {
             .simplifiedChinese: "移至废纸篓",
             .traditionalChinese: "移至垃圾桶"
         ],
+        "menu.putBack": [
+            .english: "Put Back",
+            .simplifiedChinese: "放回原处",
+            .traditionalChinese: "放回原處"
+        ],
+        "menu.deleteImmediately": [
+            .english: "Delete Immediately",
+            .simplifiedChinese: "立即删除",
+            .traditionalChinese: "立即刪除"
+        ],
+        "menu.emptyTrash": [
+            .english: "Empty Trash",
+            .simplifiedChinese: "清倒废纸篓",
+            .traditionalChinese: "清倒垃圾桶"
+        ],
         "menu.newFolder": [
             .english: "New Folder",
             .simplifiedChinese: "新建文件夹",
