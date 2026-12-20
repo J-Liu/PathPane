@@ -91,12 +91,8 @@ final class UpdateManager: NSObject {
 
     /// Called at app launch to check for updates if needed
     func checkForUpdatesOnLaunch() {
-        guard shouldCheckForUpdates() else {
-            PPLog("[Update] Skipping update check (frequency: \(checkFrequency.rawValue), last check: \(lastUpdateCheck))")
-            return
-        }
+        guard shouldCheckForUpdates() else { return }
 
-        PPLog("[Update] Starting background update check...")
         startCheckTimeout()
 
         // Delay to let the app settle
@@ -108,7 +104,6 @@ final class UpdateManager: NSObject {
 
     /// Manual check with UI (from menu "Check for Updates...")
     @objc func checkForUpdates() {
-        PPLog("[Update] Starting manual update check...")
         startCheckTimeout()
         updaterController.checkForUpdates(nil)
         recordUpdateCheck()
@@ -121,9 +116,7 @@ final class UpdateManager: NSObject {
         // Start new timeout timer
         checkTimeoutTimer = Timer.scheduledTimer(withTimeInterval: checkTimeoutInterval, repeats: false) { [weak self] _ in
             Task { @MainActor in
-                PPLog("[Update] Check timed out after \(self?.checkTimeoutInterval ?? 0) seconds")
                 self?.checkTimeoutTimer = nil
-                // Sparkle should have already finished, but if not, log it
             }
         }
     }
@@ -146,11 +139,6 @@ extension UpdateManager: SPUUpdaterDelegate {
             // Cancel timeout timer
             self.cancelCheckTimeout()
 
-            if let error = error {
-                PPLog("[Update] Update check failed: \(error.localizedDescription)")
-            } else {
-                PPLog("[Update] Update check completed: \(updateCheck)")
-            }
             // Only record check time after background check completes
             if updateCheck == SPUUpdateCheck.updatesInBackground {
                 recordUpdateCheck()
