@@ -73,8 +73,9 @@ enum ContextMenuBuilder {
         }
         menu.addItem(openInNewTabItem)
         
-        // Quick Look
+        // Quick Look - Space key without modifiers
         let quickLookItem = NSMenuItem(title: L("menu.quickLook"), action: #selector(handler.performAction(_:)), keyEquivalent: " ")
+        quickLookItem.keyEquivalentModifierMask = []
         quickLookItem.target = handler
         quickLookItem.representedObject = { quickLookAction(selectedItems.map { $0.url }) }
         quickLookItem.isEnabled = hasSelection
@@ -218,8 +219,9 @@ enum ContextMenuBuilder {
         renameItem.isEnabled = hasSelection
         menu.addItem(renameItem)
 
-        // Quick Look
+        // Quick Look - Space key without modifiers
         let quickLookItem = NSMenuItem(title: L("menu.quickLook"), action: #selector(handler.performAction(_:)), keyEquivalent: " ")
+        quickLookItem.keyEquivalentModifierMask = []
         quickLookItem.target = handler
         quickLookItem.representedObject = { quickLookAction(selectedItems.map { $0.url }) }
         quickLookItem.isEnabled = hasSelection

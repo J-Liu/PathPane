@@ -1497,8 +1497,9 @@ extension FileListViewController: NSMenuDelegate {
         renameItem.isEnabled = hasSelection
         menu.addItem(renameItem)
 
-        // Quick Look
+        // Quick Look - Space key without modifiers
         let qlItem = NSMenuItem(title: "Quick Look", action: #selector(quickLookSelectedItem), keyEquivalent: " ")
+        qlItem.keyEquivalentModifierMask = []
         qlItem.isEnabled = hasSelection
         menu.addItem(qlItem)
 
