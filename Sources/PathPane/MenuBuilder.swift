@@ -88,15 +88,15 @@ struct MenuBuilder {
         )
         hideOthersItem.keyEquivalentModifierMask = [.option, .command]
         appMenu.addItem(hideOthersItem)
-        
-        appMenu.addItem(
-            NSMenuItem(
-                title: L("menu.showAll"),
-                action: #selector(AppDelegate.showAllApplications),
-                keyEquivalent: ""
-            )
+
+        let showAllItem = NSMenuItem(
+            title: L("menu.showAll"),
+            action: #selector(AppDelegate.showAllApplications),
+            keyEquivalent: ""
         )
-        
+        showAllItem.target = NSApp.delegate
+        appMenu.addItem(showAllItem)
+
         appMenu.addItem(NSMenuItem.separator())
         
         appMenu.addItem(
@@ -192,6 +192,7 @@ struct MenuBuilder {
             keyEquivalent: "w"
         )
         closeWindowItem.keyEquivalentModifierMask = [.option, .command]
+        closeWindowItem.target = NSApp.delegate
         fileMenu.addItem(closeWindowItem)
 
         let menuItem = NSMenuItem(title: L("menu.file"), action: nil, keyEquivalent: "")
@@ -286,7 +287,7 @@ struct MenuBuilder {
     }
     
     // MARK: - View Menu
-    
+
     private static func buildViewMenu() -> NSMenuItem {
         let viewMenu = NSMenu(title: L("menu.view"))
 
@@ -296,6 +297,7 @@ struct MenuBuilder {
             action: #selector(AppDelegate.toggleSidebar),
             keyEquivalent: "b"
         )
+        toggleSidebarItem.target = NSApp.delegate
         viewMenu.addItem(toggleSidebarItem)
 
         viewMenu.addItem(NSMenuItem.separator())
