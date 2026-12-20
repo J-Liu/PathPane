@@ -6,6 +6,7 @@ A native macOS file browser built with pure AppKit.
 
 - **Four View Modes**: List, Icon, Column, and Gallery views
 - **Dual Pane Mode**: Split view for easy file management (Cmd+D)
+- **Full Keyboard Navigation**: Operate entirely without a mouse
 - **Multi-tab Support**: Create and manage multiple tabs with Cmd+T/Cmd+W
 - **Smart Navigation**: Back, Forward, Up, and path bar with auto-completion
 - **Breadcrumb Navigation**: Click any path component to navigate
@@ -30,6 +31,7 @@ A native macOS file browser built with pure AppKit.
 - `Cmd+Up` - Go to parent directory
 - `Cmd+R` - Refresh
 - `Space` - Quick Look preview
+- `Arrow Keys` - Navigate items
 
 ### View Modes
 - `Cmd+1` - List View
@@ -46,14 +48,22 @@ A native macOS file browser built with pure AppKit.
 ### Display
 - `Cmd+Shift+.` - Show/Hide Hidden Files
 - `Cmd+D` - Toggle Dual Pane Mode
+- `Ctrl+Cmd+S` - Toggle Sidebar
 
 ### File Operations
+- `Cmd+O` - Open selected file/folder
+- `Cmd+Option+O` - Open File dialog
 - `Cmd+C` - Copy
 - `Cmd+X` - Cut
 - `Cmd+V` - Paste
 - `Enter` - Rename selected file
+- `Delete` - Move to Trash
 - `Cmd+Shift+N` - New Folder
 - `Cmd+Shift+T` - New Text File
+
+### Window
+- `Cmd+Option+W` - Close Window
+- `Cmd+N` - New Window
 
 ## Building
 
