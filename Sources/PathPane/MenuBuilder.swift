@@ -149,7 +149,16 @@ struct MenuBuilder {
         fileMenu.addItem(newTextFileItem)
 
         fileMenu.addItem(NSMenuItem.separator())
-        
+
+        // Open selected file
+        fileMenu.addItem(
+            NSMenuItem(
+                title: L("menu.open"),
+                action: #selector(MainWindowController.openSelected(_:)),
+                keyEquivalent: "o"
+            )
+        )
+
         fileMenu.addItem(
             NSMenuItem(
                 title: L("menu.openFile"),
@@ -158,7 +167,7 @@ struct MenuBuilder {
             )
         )
         fileMenu.item(withTitle: L("menu.openFile"))?.keyEquivalentModifierMask = [.command, .option]
-        
+
         fileMenu.addItem(
             NSMenuItem(
                 title: L("menu.connectToServer"),
@@ -179,7 +188,7 @@ struct MenuBuilder {
 
         let closeWindowItem = NSMenuItem(
             title: L("menu.closeWindow"),
-            action: #selector(NSWindow.performClose(_:)),
+            action: #selector(MainWindowController.closeWindow(_:)),
             keyEquivalent: "w"
         )
         closeWindowItem.keyEquivalentModifierMask = [.shift, .command]

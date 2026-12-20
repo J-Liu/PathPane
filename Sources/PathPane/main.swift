@@ -24,7 +24,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Menu Item Validation
 
-    nonisolated func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         // Always enable "Show All" menu item
         if menuItem.action == #selector(NSApplication.unhideAllApplications(_:)) {
             return true

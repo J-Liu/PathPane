@@ -958,6 +958,10 @@ class MainWindowController: NSWindowController {
         }
     }
 
+    @objc func closeWindow(_ sender: Any?) {
+        window?.close()
+    }
+
     @objc func selectNextTab() {
         tabManager.nextTab()
         updateActiveTab()
@@ -2167,6 +2171,20 @@ extension MainWindowController: TabBarViewDelegate {
             tabManager.closeTab(at: index)
             updateActiveTab()
         }
+    }
+
+    // MARK: - Menu Item Validation
+
+    @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        // Always enable toggleSidebar
+        if menuItem.action == #selector(toggleSidebar(_:)) {
+            return true
+        }
+        // Always enable closeWindow
+        if menuItem.action == #selector(closeWindow(_:)) {
+            return true
+        }
+        return menuItem.isEnabled
     }
 }
 
