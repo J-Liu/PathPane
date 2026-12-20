@@ -356,8 +356,9 @@ class DirectoryState {
            let sortBy = SortBy(rawValue: sortByString) {
             return sortBy
         }
-        
-        return .relevance
+
+        // Default to name (relevance only makes sense in search mode)
+        return .name
     }
     
     private static func loadSortAscending(for url: URL) -> Bool {
