@@ -780,6 +780,12 @@ class ContentViewController: NSViewController {
     // MARK: - Navigation
 
     @objc private func directoryItemsDidChange() {
+        // Save current selection before reload to restore after
+        let currentURL = directoryState.currentURL
+        if let selectedItem = getSelectedItems().first {
+            directoryState.saveSelection(for: currentURL, itemName: selectedItem.name)
+            PPLog("[QL-Nav] ⚠️⚠️⚠️ Saved selection before reload: \(selectedItem.name)")
+        }
         reloadCurrentView()
         restoreSavedSelection()
     }
