@@ -781,8 +781,8 @@ class ContentViewController: NSViewController {
 
     @objc private func directoryItemsDidChange() {
         reloadCurrentView()
-        // Note: Don't call restoreSavedSelection() here - that's for navigation.
-        // Selection preservation during file system refresh is handled in each view's reloadData().
+        // Restore saved selection (e.g., when navigating back/up, select the previous directory)
+        restoreSavedSelection()
     }
 
     func reloadCurrentView() {
