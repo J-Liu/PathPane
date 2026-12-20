@@ -375,6 +375,8 @@ class ColumnViewController: NSViewController {
     private var childrenCache: [URL: [FileItem]] = [:]
     // Cache for icons
     private var iconCache: [URL: NSImage] = [:]
+    // Flag to track if UI has been configured
+    private var hasConfiguredUI = false
 
     // Pending selection and edit after reload
     var pendingSelectAndEditURL: URL?
@@ -435,6 +437,10 @@ class ColumnViewController: NSViewController {
     
     override func viewDidLayout() {
         super.viewDidLayout()
+        
+        // Only configure UI once to avoid performance issues
+        guard !hasConfiguredUI else { return }
+        hasConfiguredUI = true
         
         // Hide the outer scroll view's scroller and background
         if let scrollView = browser.subviews.first as? NSScrollView {
