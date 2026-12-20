@@ -1570,30 +1570,16 @@ extension IconGridViewController: DropTargetViewDelegate {
         // Navigate to the destination and select the restored item
         if let restoredURL = lastRestoredURL {
             let destinationDir = restoredURL.deletingLastPathComponent()
-            directoryState.load(url: destinationDir) { [weak self] _ in
-                DispatchQueue.main.async {
-                    self?.directoryState.reload()
-                    // Find and select the restored item
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        self?.selectItem(named: restoredURL.lastPathComponent)
-                    }
-                }
-            }
+            let itemName = restoredURL.lastPathComponent
+
+            // Save the item name to select after navigation
+            directoryState.saveSelection(for: destinationDir, itemName: itemName)
+
+            // Navigate to the destination
+            directoryState.load(url: destinationDir)
         } else {
             directoryState.reload()
         }
-    }
-
-    private func selectItem(named name: String) {
-        let items = directoryState.filteredItems
-        guard let index = items.firstIndex(where: { $0.name == name }) else { return }
-
-        let indexPath = IndexPath(item: index, section: 0)
-        collectionView.deselectAll(nil)
-        collectionView.selectItems(at: [indexPath], scrollPosition: [])
-
-        // Scroll to make it visible
-        collectionView.scrollToItems(at: [indexPath], scrollPosition: [.centeredVertically, .centeredHorizontally])
     }
 
     private func getOriginalURL(for item: FileItem) throws -> URL {

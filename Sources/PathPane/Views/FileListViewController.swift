@@ -1540,27 +1540,16 @@ extension FileListViewController: NSMenuDelegate {
         // Navigate to the destination and select the restored item
         if let restoredURL = lastRestoredURL {
             let destinationDir = restoredURL.deletingLastPathComponent()
-            directoryState.load(url: destinationDir) { [weak self] _ in
-                DispatchQueue.main.async {
-                    self?.directoryState.reload()
-                    // Find and select the restored item
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        self?.selectItem(named: restoredURL.lastPathComponent)
-                    }
-                }
-            }
+            let itemName = restoredURL.lastPathComponent
+
+            // Save the item name to select after navigation
+            directoryState.saveSelection(for: destinationDir, itemName: itemName)
+
+            // Navigate to the destination
+            directoryState.load(url: destinationDir)
         } else {
             directoryState.reload()
         }
-    }
-
-    private func selectItem(named name: String) {
-        let items = directoryState.filteredItems
-        guard let index = items.firstIndex(where: { $0.name == name }) else { return }
-
-        tableView.deselectAll(nil)
-        tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-        tableView.scrollRowToVisible(index)
     }
 
     private func getOriginalURL(for item: FileItem) throws -> URL {
