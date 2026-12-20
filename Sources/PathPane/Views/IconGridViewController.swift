@@ -233,26 +233,28 @@ class IconGridViewController: NSViewController {
 
         PPLog("[Nav] reloadData called, items: \(directoryState.filteredItems.count), isNavigation: \(isNavigation)")
 
-        // Only preserve selection if the currently selected item URL still exists in the new items
-        // This handles file system refresh, not navigation (navigation uses restoreSavedSelection)
-        let savedSelectionURL: URL? = collectionView.selectionIndexPaths.first.flatMap { indexPath in
+        // For file system refresh (not navigation), preserve current selection by URL
+        let savedSelectionURL: URL? = isNavigation ? nil : collectionView.selectionIndexPaths.first.flatMap { indexPath in
             return (collectionView.item(at: indexPath) as? IconGridItem)?.currentURL
         }
 
-        PPLog("[Nav] savedSelectionURL: \(savedSelectionURL?.lastPathComponent ?? "nil")")
+        // For navigation, check if there's a saved selection to restore (e.g., goBack/goUp)
+        let hasPendingRestore = isNavigation && (directoryState.getSavedSelection(for: currentURL) != nil)
+
+        PPLog("[Nav] savedSelectionURL: \(savedSelectionURL?.lastPathComponent ?? "nil"), hasPendingRestore: \(hasPendingRestore)")
         PPLog("[Nav] scroll position before: \(scrollView.contentView.bounds.origin.y)")
+
+        // Reset scroll position to top BEFORE reloadData when navigating to a new directory
+        // This prevents the "scroll to bottom then jump to top" visual glitch
+        // BUT NOT if there's a pending restore (goBack/goUp) - restoreSavedSelection will handle scrolling
+        if isNavigation && !hasPendingRestore {
+            scrollView.contentView.scroll(to: .zero)
+            PPLog("[Nav] Reset scroll to top before reloadData")
+        }
 
         collectionView.reloadData()
 
         PPLog("[Nav] scroll position after: \(scrollView.contentView.bounds.origin.y)")
-
-        // Reset scroll position to top when navigating to a new directory
-        if isNavigation && savedSelectionURL == nil && pendingSelectAndEditURL == nil {
-            DispatchQueue.main.async { [weak self] in
-                self?.scrollView.contentView.scroll(to: .zero)
-                PPLog("[Nav] Reset scroll to top for navigation")
-            }
-        }
 
         // Handle pending select and edit
         if let url = pendingSelectAndEditURL {
@@ -274,6 +276,7 @@ class IconGridViewController: NSViewController {
             }
         } else if let url = savedSelectionURL {
             // Restore saved selection asynchronously after reloadData completes
+            // This only happens for file system refresh, not navigation
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 if let index = self.directoryState.filteredItems.firstIndex(where: { $0.url == url }) {
@@ -1727,11 +1730,8 @@ extension IconGridViewController: DropTargetViewDelegate {
     private func openItems(_ items: [FileItem]) {
         for item in items {
             if item.isDirectory {
-                directoryState.load(url: item.url) { [weak self] _ in
-                    DispatchQueue.main.async {
-                        self?.collectionView.reloadData()
-                    }
-                }
+                // load() will send directoryStateItemsDidChange notification which triggers reloadData()
+                directoryState.load(url: item.url)
                 break
             } else if item.fileExtension.lowercased() == "zip" {
                 extractZipItem(item)
