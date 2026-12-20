@@ -224,10 +224,10 @@ class IconGridViewController: NSViewController {
     // MARK: - Public Methods
 
     func reloadData() {
-        // Save current selection before reload - only if it's still valid in current items
-        let savedSelectionName: String? = collectionView.selectionIndexPaths.first.flatMap { indexPath in
-            guard indexPath.item < directoryState.filteredItems.count else { return nil }
-            return directoryState.filteredItems[indexPath.item].name
+        // Only preserve selection if the currently selected item URL still exists in the new items
+        // This handles file system refresh, not navigation (navigation uses restoreSavedSelection)
+        let savedSelectionURL: URL? = collectionView.selectionIndexPaths.first.flatMap { indexPath in
+            return (collectionView.item(at: indexPath) as? IconGridItem)?.currentURL
         }
 
         collectionView.reloadData()
@@ -250,14 +250,14 @@ class IconGridViewController: NSViewController {
                 pendingSelectAndEditURL = nil
                 directoryState.resumeWatcher()
             }
-        } else if let name = savedSelectionName {
+        } else if let url = savedSelectionURL {
             // Restore saved selection asynchronously after reloadData completes
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
-                if let index = self.directoryState.filteredItems.firstIndex(where: { $0.name == name }) {
+                if let index = self.directoryState.filteredItems.firstIndex(where: { $0.url == url }) {
                     let indexPath = IndexPath(item: index, section: 0)
                     self.collectionView.selectItems(at: [indexPath], scrollPosition: [])
-                    PPLog("[QL-Nav] IconGrid.reloadData restored selection: \(name) at index \(index)")
+                    PPLog("[QL-Nav] IconGrid.reloadData restored selection by URL: \(url.lastPathComponent)")
                 }
             }
         }
