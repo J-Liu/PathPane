@@ -1404,14 +1404,18 @@ class MainWindowController: NSWindowController {
         SettingsManager.shared.viewMode = .list
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.list)
-        viewModeSegmentedControl?.selectedSegment = 0
+        if let index = ViewMode.allCases.firstIndex(of: .list) {
+            viewModeSegmentedControl?.selectedSegment = index
+        }
     }
 
     @objc func switchToIconView(_ sender: Any?) {
         SettingsManager.shared.viewMode = .icon
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.switchToViewMode(.icon)
-        viewModeSegmentedControl?.selectedSegment = 1
+        if let index = ViewMode.allCases.firstIndex(of: .icon) {
+            viewModeSegmentedControl?.selectedSegment = index
+        }
     }
 
     @objc func switchToColumnView(_ sender: Any?) {
