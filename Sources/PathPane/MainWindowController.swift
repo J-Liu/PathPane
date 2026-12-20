@@ -75,6 +75,9 @@ class MainWindowController: NSWindowController {
         // Set minimum size
         window.minSize = NSSize(width: 850, height: 470)
 
+        // Disable system tab bar (we use our own custom tab implementation)
+        window.tabbingMode = .disallowed
+
         // Configure unified toolbar
         window.toolbarStyle = .unified
 

@@ -176,16 +176,15 @@ struct MenuBuilder {
                 keyEquivalent: "w"
             )
         )
-        
-        fileMenu.addItem(
-            NSMenuItem(
-                title: L("menu.closeWindow"),
-                action: #selector(NSWindow.performClose(_:)),
-                keyEquivalent: "w"
-            )
+
+        let closeWindowItem = NSMenuItem(
+            title: L("menu.closeWindow"),
+            action: #selector(NSWindow.performClose(_:)),
+            keyEquivalent: "w"
         )
-        fileMenu.item(withTitle: L("menu.closeWindow"))?.keyEquivalentModifierMask = [.shift, .command]
-        
+        closeWindowItem.keyEquivalentModifierMask = [.shift, .command]
+        fileMenu.addItem(closeWindowItem)
+
         let menuItem = NSMenuItem(title: L("menu.file"), action: nil, keyEquivalent: "")
         menuItem.submenu = fileMenu
         return menuItem

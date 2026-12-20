@@ -13,14 +13,24 @@ app.run()
 
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
-    
+
     static var shared: AppDelegate {
         NSApp.delegate as! AppDelegate
     }
-    
+
     private var windowControllers: [MainWindowController] = []
     private var viewMenuDelegate: ViewMenuDelegate?
     private var settingsWindowController: SettingsWindowController?
+
+    // MARK: - Menu Item Validation
+
+    nonisolated func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        // Always enable "Show All" menu item
+        if menuItem.action == #selector(NSApplication.unhideAllApplications(_:)) {
+            return true
+        }
+        return menuItem.isEnabled
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Apply saved theme
