@@ -113,7 +113,8 @@ struct MenuBuilder {
     }
     
     // MARK: - File Menu
-    
+
+    @MainActor
     private static func buildFileMenu() -> NSMenuItem {
         let fileMenu = NSMenu(title: L("menu.file"))
         
@@ -288,15 +289,17 @@ struct MenuBuilder {
     
     // MARK: - View Menu
 
+    @MainActor
     private static func buildViewMenu() -> NSMenuItem {
         let viewMenu = NSMenu(title: L("menu.view"))
 
-        // Toggle Sidebar - use Cmd+B shortcut
+        // Toggle Sidebar
         let toggleSidebarItem = NSMenuItem(
             title: L("menu.toggleSidebar"),
             action: #selector(AppDelegate.toggleSidebar),
-            keyEquivalent: "b"
+            keyEquivalent: "s"
         )
+        toggleSidebarItem.keyEquivalentModifierMask = [.command, .control]
         toggleSidebarItem.target = NSApp.delegate
         viewMenu.addItem(toggleSidebarItem)
 
