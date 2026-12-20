@@ -75,6 +75,7 @@ class IconGridViewController: NSViewController {
     
     var selectedItems: [FileItem]? {
         let selectedIndexPaths = collectionView.selectionIndexPaths
+        PPLog("[QL-Nav] IconGrid.selectedItems: selectionIndexPaths=\(selectedIndexPaths)")
         return selectedIndexPaths.compactMap { indexPath in
             guard indexPath.item < directoryState.filteredItems.count else { return nil }
             return directoryState.filteredItems[indexPath.item]
@@ -304,10 +305,15 @@ class IconGridViewController: NSViewController {
     }
 
     func selectItemAtIndex(_ index: Int) {
-        guard index >= 0 && index < directoryState.filteredItems.count else { return }
+        guard index >= 0 && index < directoryState.filteredItems.count else {
+            PPLog("[QL-Nav] IconGrid.selectItemAtIndex: invalid index \(index)")
+            return
+        }
+        PPLog("[QL-Nav] IconGrid.selectItemAtIndex: \(index), current selection=\(collectionView.selectionIndexPaths)")
         collectionView.deselectAll(nil)
         let indexPath = Set([IndexPath(item: index, section: 0)])
         collectionView.selectItems(at: indexPath, scrollPosition: .centeredVertically)
+        PPLog("[QL-Nav] IconGrid.selectItemAtIndex: after select, selection=\(collectionView.selectionIndexPaths)")
     }
     
     /// Get the number of items per row in the grid
