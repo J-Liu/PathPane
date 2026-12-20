@@ -1523,17 +1523,44 @@ extension FileListViewController: NSMenuDelegate {
 
     @objc func putBackItems(_ sender: Any?) {
         let selectedRows = tableView.selectedRowIndexes
+        var lastRestoredURL: URL?
+
         for row in selectedRows {
             guard row < directoryState.filteredItems.count else { continue }
             let item = directoryState.filteredItems[row]
             do {
                 let originalURL = try getOriginalURL(for: item)
                 try FileManager.default.moveItem(at: item.url, to: originalURL)
+                lastRestoredURL = originalURL
             } catch {
                 print("Error putting back item: \(error)")
             }
         }
-        directoryState.reload()
+
+        // Navigate to the destination and select the restored item
+        if let restoredURL = lastRestoredURL {
+            let destinationDir = restoredURL.deletingLastPathComponent()
+            directoryState.load(url: destinationDir) { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.directoryState.reload()
+                    // Find and select the restored item
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        self?.selectItem(named: restoredURL.lastPathComponent)
+                    }
+                }
+            }
+        } else {
+            directoryState.reload()
+        }
+    }
+
+    private func selectItem(named name: String) {
+        let items = directoryState.filteredItems
+        guard let index = items.firstIndex(where: { $0.name == name }) else { return }
+
+        tableView.deselectAll(nil)
+        tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        tableView.scrollRowToVisible(index)
     }
 
     private func getOriginalURL(for item: FileItem) throws -> URL {

@@ -1555,34 +1555,49 @@ extension IconGridViewController: DropTargetViewDelegate {
     // MARK: - Trash Actions
 
     private func putBackItems(_ items: [FileItem]) {
+        var lastRestoredURL: URL?
+
         for item in items {
             do {
-                // Get the original path from the item's metadata
-                // Trash items have a specific format we need to handle
                 let originalURL = try getOriginalURL(for: item)
                 try FileManager.default.moveItem(at: item.url, to: originalURL)
+                lastRestoredURL = originalURL
             } catch {
                 print("Error putting back item: \(error)")
             }
         }
-        directoryState.reload()
+
+        // Navigate to the destination and select the restored item
+        if let restoredURL = lastRestoredURL {
+            let destinationDir = restoredURL.deletingLastPathComponent()
+            directoryState.load(url: destinationDir) { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.directoryState.reload()
+                    // Find and select the restored item
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        self?.selectItem(named: restoredURL.lastPathComponent)
+                    }
+                }
+            }
+        } else {
+            directoryState.reload()
+        }
+    }
+
+    private func selectItem(named name: String) {
+        let items = directoryState.filteredItems
+        guard let index = items.firstIndex(where: { $0.name == name }) else { return }
+
+        let indexPath = IndexPath(item: index, section: 0)
+        collectionView.deselectAll(nil)
+        collectionView.selectItems(at: [indexPath], scrollPosition: [])
+
+        // Scroll to make it visible
+        collectionView.scrollToItems(at: [indexPath], scrollPosition: [.centeredVertically, .centeredHorizontally])
     }
 
     private func getOriginalURL(for item: FileItem) throws -> URL {
-        // Use NSFileManager's enumerator to find the original location
-        // For trashed items, we need to use the .DS_Store file or Trash metadata
-        // The simplest approach is to use the URL relationship API
-
-        // Try to get original URL through the URL resource values
-        // Note: originalURLKey was removed in recent macOS versions
-        // We need to use FileManager's trash API differently
-
-        // The item is in trash, so we need to figure out where it came from
-        // For now, let's use a simple heuristic: check if we can find it in common locations
-        // In practice, macOS stores this info in .DS_Store files in the Trash
-
-        // Use FileManager to move back - the system will try to restore to original location
-        // If that fails, move to home directory
+        // The item is in trash, restore to home directory
         let homeURL = FileManager.default.homeDirectoryForCurrentUser
         var destURL = homeURL.appendingPathComponent(item.name)
         var counter = 1
