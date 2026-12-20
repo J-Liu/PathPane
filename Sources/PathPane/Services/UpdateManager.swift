@@ -11,6 +11,8 @@ final class UpdateManager: NSObject {
     static let shared = UpdateManager()
 
     private var updaterController: SPUStandardUpdaterController!
+    private var checkTimeoutTimer: Timer?
+    private let checkTimeoutInterval: TimeInterval = 30 // 30 seconds timeout
 
     enum CheckFrequency: String, CaseIterable {
         case everyLaunch = "everyLaunch"
@@ -95,6 +97,8 @@ final class UpdateManager: NSObject {
         }
 
         PPLog("[Update] Starting background update check...")
+        startCheckTimeout()
+
         // Delay to let the app settle
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             // Use background check - only shows UI if update is found
@@ -104,8 +108,29 @@ final class UpdateManager: NSObject {
 
     /// Manual check with UI (from menu "Check for Updates...")
     @objc func checkForUpdates() {
+        PPLog("[Update] Starting manual update check...")
+        startCheckTimeout()
         updaterController.checkForUpdates(nil)
         recordUpdateCheck()
+    }
+
+    private func startCheckTimeout() {
+        // Cancel any existing timer
+        checkTimeoutTimer?.invalidate()
+
+        // Start new timeout timer
+        checkTimeoutTimer = Timer.scheduledTimer(withTimeInterval: checkTimeoutInterval, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                PPLog("[Update] Check timed out after \(self?.checkTimeoutInterval ?? 0) seconds")
+                self?.checkTimeoutTimer = nil
+                // Sparkle should have already finished, but if not, log it
+            }
+        }
+    }
+
+    private func cancelCheckTimeout() {
+        checkTimeoutTimer?.invalidate()
+        checkTimeoutTimer = nil
     }
 
     func startUpdater() {
@@ -118,6 +143,9 @@ final class UpdateManager: NSObject {
 extension UpdateManager: SPUUpdaterDelegate {
     nonisolated func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
         Task { @MainActor in
+            // Cancel timeout timer
+            self.cancelCheckTimeout()
+
             if let error = error {
                 PPLog("[Update] Update check failed: \(error.localizedDescription)")
             } else {
