@@ -32,19 +32,23 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         windowControllers.first?.closeWindow(sender)
     }
 
+    @objc func showAllApplications(_ sender: Any?) {
+        NSApp.unhideAllApplications(nil)
+    }
+
     // MARK: - Menu Item Validation
 
     @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        // Always enable "Show All" menu item
-        if menuItem.action == #selector(NSApplication.unhideAllApplications(_:)) {
-            return true
-        }
         // Always enable toggleSidebar
         if menuItem.action == #selector(toggleSidebar(_:)) {
             return true
         }
         // Always enable closeWindow
         if menuItem.action == #selector(closeWindow(_:)) {
+            return true
+        }
+        // Always enable showAllApplications
+        if menuItem.action == #selector(showAllApplications(_:)) {
             return true
         }
         return menuItem.isEnabled

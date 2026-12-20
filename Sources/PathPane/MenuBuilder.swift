@@ -92,7 +92,7 @@ struct MenuBuilder {
         appMenu.addItem(
             NSMenuItem(
                 title: L("menu.showAll"),
-                action: #selector(NSApplication.unhideAllApplications(_:)),
+                action: #selector(AppDelegate.showAllApplications),
                 keyEquivalent: ""
             )
         )
