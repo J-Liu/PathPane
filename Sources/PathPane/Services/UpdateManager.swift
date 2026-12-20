@@ -90,11 +90,11 @@ final class UpdateManager: NSObject {
     /// Called at app launch to check for updates if needed
     func checkForUpdatesOnLaunch() {
         guard shouldCheckForUpdates() else {
-            print("[Update] Skipping update check (frequency: \(checkFrequency.rawValue), last check: \(lastUpdateCheck))")
+            PPLog("[Update] Skipping update check (frequency: \(checkFrequency.rawValue), last check: \(lastUpdateCheck))")
             return
         }
 
-        print("[Update] Starting background update check...")
+        PPLog("[Update] Starting background update check...")
         // Delay to let the app settle
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             // Use background check - only shows UI if update is found
@@ -119,9 +119,9 @@ extension UpdateManager: SPUUpdaterDelegate {
     nonisolated func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
         Task { @MainActor in
             if let error = error {
-                print("[Update] Update check failed: \(error.localizedDescription)")
+                PPLog("[Update] Update check failed: \(error.localizedDescription)")
             } else {
-                print("[Update] Update check completed: \(updateCheck)")
+                PPLog("[Update] Update check completed: \(updateCheck)")
             }
             // Only record check time after background check completes
             if updateCheck == SPUUpdateCheck.updatesInBackground {
