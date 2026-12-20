@@ -251,11 +251,14 @@ class IconGridViewController: NSViewController {
                 directoryState.resumeWatcher()
             }
         } else if let name = savedSelectionName {
-            // Restore saved selection after reload
-            if let index = directoryState.filteredItems.firstIndex(where: { $0.name == name }) {
-                let indexPath = IndexPath(item: index, section: 0)
-                collectionView.selectItems(at: [indexPath], scrollPosition: [])
-                PPLog("[QL-Nav] ⚠️⚠️⚠️ IconGrid.reloadData restored selection: \(name) at index \(index)")
+            // Restore saved selection asynchronously after reloadData completes
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                if let index = self.directoryState.filteredItems.firstIndex(where: { $0.name == name }) {
+                    let indexPath = IndexPath(item: index, section: 0)
+                    self.collectionView.selectItems(at: [indexPath], scrollPosition: [])
+                    PPLog("[QL-Nav] ⚠️⚠️⚠️ IconGrid.reloadData restored selection ASYNC: \(name) at index \(index)")
+                }
             }
         }
     }
