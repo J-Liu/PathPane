@@ -92,8 +92,9 @@ enum ContextMenuBuilder {
         getInfoItem.isEnabled = hasSelection
         menu.addItem(getInfoItem)
         
-        // Rename
+        // Rename - Enter key without modifiers
         let renameItem = NSMenuItem(title: L("menu.rename"), action: #selector(handler.performAction(_:)), keyEquivalent: "\r")
+        renameItem.keyEquivalentModifierMask = []  // No modifier key, just Enter
         renameItem.target = handler
         renameItem.representedObject = renameAction
         renameItem.isEnabled = hasSelection

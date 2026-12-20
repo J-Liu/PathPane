@@ -48,6 +48,7 @@ enum FavoriteFolders {
 enum SidebarItemType {
     case header
     case item
+    case dropTarget  // "Add to Favorites" drop target
 }
 
 struct SidebarItem {
@@ -86,6 +87,11 @@ class SidebarView: NSView {
     private var draggedPath: String?
     private var dragPreviewView: NSView?
     private var insertionMarkerView: NSView?
+    
+    // Drop target state
+    private var showDropTarget = false  // Show "Add to Favorites" drop target
+    private var isExternalDrag = false  // Track if current drag is external
+    private var dropTargetRow: Int?     // Which row is being targeted
 
     // Event monitor stored separately for cleanup
     private nonisolated(unsafe) var dragMonitor: Any?
@@ -401,61 +407,114 @@ class SidebarView: NSView {
     // MARK: - NSDraggingDestination (for external drops)
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        // Check if this is an internal favorite reorder
+        if isInternalFavoriteDrag(sender) {
+            return []  // Let the drag monitor handle reordering
+        }
+
+        // Check if dragging files/folders
         guard isExternalFileDrag(sender) else { return [] }
 
-        // Check if dragging directories
+        isExternalDrag = true
+
         guard let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else { return [] }
-        let hasValidDirectory = urls.contains { url in
+
+        // Check if dragging folders (for "Add to Favorites" target)
+        let hasFolder = urls.contains { url in
             var isDirectory: ObjCBool = false
             return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
         }
 
-        guard hasValidDirectory else { return [] }
+        // Show drop target if dragging folders
+        if hasFolder && !showDropTarget {
+            showDropTarget = true
+            loadItems()
+        }
 
-        showDropHighlight()
-        return .copy
+        // Return .generic to avoid showing the green + badge
+        return .generic
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard isExternalFileDrag(sender) else { return [] }
-        return .copy
+        guard isExternalDrag else { return [] }
+
+        // Find which row we're over
+        let point = convert(sender.draggingLocation, from: nil)
+        let tableViewPoint = scrollView.convert(point, from: self)
+        let row = tableView.row(at: tableViewPoint)
+
+        // Update drop target row highlight
+        if row != dropTargetRow {
+            dropTargetRow = row
+            tableView.reloadData()
+        }
+
+        return .generic
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
-        hideDropHighlight()
+        isExternalDrag = false
+        dropTargetRow = nil
+        
+        if showDropTarget {
+            showDropTarget = false
+            loadItems()
+        }
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        hideDropHighlight()
+        isExternalDrag = false
 
-        guard isExternalFileDrag(sender) else { return false }
+        guard let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
+            hideDropTarget()
+            return false
+        }
 
-        guard let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else { return false }
+        // Save item info BEFORE hideDropTarget() which reloads items array
+        let targetRow = dropTargetRow
+        let targetItem: SidebarItem? = (targetRow != nil && targetRow! >= 0 && targetRow! < items.count) ? items[targetRow!] : nil
+        dropTargetRow = nil
+        hideDropTarget()
 
-        // Add directories to favorites (at the end)
-        var favorites = UserDefaults.standard.stringArray(forKey: FavoriteFolders.key) ?? []
-        var added = false
+        guard let item = targetItem else {
+            return false
+        }
 
-        for url in urls {
-            var isDirectory: ObjCBool = false
-            if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
-                if !favorites.contains(url.path) {
-                    favorites.append(url.path)
-                    added = true
+        // Handle different target types
+        if item.type == .dropTarget {
+            // Drop on "Add to Favorites" - add folders to favorites
+            return addToFavorites(urls: urls)
+        } else if item.type == .item {
+            if let path = item.path {
+                if path.hasPrefix("tag:") {
+                    // Drop on tag - apply tag to files
+                    return applyTag(tagName: String(path.dropFirst(4)), to: urls)
+                } else {
+                    // Drop on folder - move/copy files to that folder
+                    return moveFiles(urls: urls, to: URL(fileURLWithPath: path))
                 }
             }
         }
 
-        if added {
-            UserDefaults.standard.set(favorites, forKey: FavoriteFolders.key)
-            NotificationCenter.default.post(name: FavoriteFolders.changed, object: nil)
-        }
-
-        return true
+        return false
     }
 
     override func draggingEnded(_ sender: NSDraggingInfo) {
-        hideDropHighlight()
+        isExternalDrag = false
+        dropTargetRow = nil
+        hideDropTarget()
+    }
+    
+    private func hideDropTarget() {
+        if showDropTarget {
+            showDropTarget = false
+            loadItems()
+        }
+    }
+    
+    private func isInternalFavoriteDrag(_ sender: NSDraggingInfo) -> Bool {
+        guard draggedPath != nil else { return false }
+        return isDragging
     }
 
     private func isExternalFileDrag(_ sender: NSDraggingInfo) -> Bool {
@@ -469,6 +528,78 @@ class SidebarView: NSView {
 
         // External if none of the URLs are in our favoritePaths
         return !urls.contains { favoritePaths.contains($0.path) }
+    }
+    
+    // MARK: - Drop Actions
+    
+    private func addToFavorites(urls: [URL]) -> Bool {
+        var favorites = UserDefaults.standard.stringArray(forKey: FavoriteFolders.key) ?? []
+        var added = false
+        
+        for url in urls {
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
+                if !favorites.contains(url.path) {
+                    favorites.append(url.path)
+                    added = true
+                }
+            }
+        }
+        
+        if added {
+            UserDefaults.standard.set(favorites, forKey: FavoriteFolders.key)
+            NotificationCenter.default.post(name: FavoriteFolders.changed, object: nil)
+        }
+        
+        return true
+    }
+    
+    private func applyTag(tagName: String, to urls: [URL]) -> Bool {
+        for url in urls {
+            _ = TagManager.shared.applyTag(tagName, to: url)
+        }
+        return true
+    }
+    
+    private func moveFiles(urls: [URL], to destination: URL) -> Bool {
+        let isCopyOperation = NSEvent.modifierFlags.contains(.option)
+        
+        for sourceURL in urls {
+            // Skip if source is already in destination
+            guard sourceURL.deletingLastPathComponent() != destination else { continue }
+            
+            let destURL = destination.appendingPathComponent(sourceURL.lastPathComponent)
+            let finalDestURL = uniqueURL(for: destURL)
+            
+            do {
+                if isCopyOperation {
+                    try FileManager.default.copyItem(at: sourceURL, to: finalDestURL)
+                } else {
+                    try FileManager.default.moveItem(at: sourceURL, to: finalDestURL)
+                }
+            } catch {
+                print("Error moving/copying file: \(error)")
+            }
+        }
+        
+        return true
+    }
+    
+    private func uniqueURL(for url: URL) -> URL {
+        let directory = url.deletingLastPathComponent()
+        let fileName = url.deletingPathExtension().lastPathComponent
+        let fileExtension = url.pathExtension
+        
+        var newURL = url
+        var counter = 1
+        
+        while FileManager.default.fileExists(atPath: newURL.path) {
+            let newFileName = counter == 1 ? "\(fileName)_copy" : "\(fileName)_copy\(counter)"
+            newURL = directory.appendingPathComponent(newFileName).appendingPathExtension(fileExtension)
+            counter += 1
+        }
+        
+        return newURL
     }
 
     // MARK: - Drop Highlight
@@ -521,6 +652,11 @@ class SidebarView: NSView {
             let label = FavoriteFolders.label(for: path)
             items.append(SidebarItem(type: .item, title: label.name, symbol: label.symbol, tagColor: nil, path: path, canEject: false, ejectAction: nil))
             favoritePaths.append(path)
+        }
+        
+        // Add drop target if dragging folders
+        if showDropTarget {
+            items.append(SidebarItem(type: .dropTarget, title: "Drop to add to Favorites", symbol: "plus.circle", tagColor: nil, path: nil, canEject: false, ejectAction: nil))
         }
 
         // Locations Section
@@ -710,6 +846,53 @@ extension SidebarView: NSTableViewDelegate {
             cell.textField?.stringValue = item.title
             return cell
         }
+        
+        // Drop target item ("Add to Favorites")
+        if item.type == .dropTarget {
+            let cell = NSTableCellView()
+            cell.wantsLayer = true
+            
+            let imageView = NSImageView()
+            imageView.translatesAutoresizingMaskIntoConstraints = false
+            cell.imageView = imageView
+            cell.addSubview(imageView)
+            
+            let textField = NSTextField()
+            textField.translatesAutoresizingMaskIntoConstraints = false
+            textField.isBezeled = false
+            textField.isEditable = false
+            textField.drawsBackground = false
+            textField.font = .systemFont(ofSize: 12, weight: .medium)
+            textField.lineBreakMode = .byTruncatingTail
+            textField.textColor = .systemBlue
+            cell.textField = textField
+            cell.addSubview(textField)
+            
+            NSLayoutConstraint.activate([
+                imageView.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 8),
+                imageView.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                imageView.widthAnchor.constraint(equalToConstant: 18),
+                imageView.heightAnchor.constraint(equalToConstant: 18),
+                textField.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: 6),
+                textField.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -8),
+                textField.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+            ])
+            
+            cell.textField?.stringValue = item.title
+            
+            // Highlight if this is the drop target row
+            if row == dropTargetRow {
+                cell.layer?.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.2).cgColor
+                cell.layer?.cornerRadius = 6
+            }
+            
+            if let image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: item.title) {
+                cell.imageView?.image = image.withSymbolConfiguration(.init(pointSize: 14, weight: .medium))
+                cell.imageView?.contentTintColor = .systemBlue
+            }
+            
+            return cell
+        }
 
         // Regular item
         let cell = NSTableCellView()
@@ -750,6 +933,13 @@ extension SidebarView: NSTableViewDelegate {
             } else {
                 cell.imageView?.contentTintColor = nil
             }
+        }
+        
+        // Highlight if this is the drop target row
+        if row == dropTargetRow {
+            cell.wantsLayer = true
+            cell.layer?.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.2).cgColor
+            cell.layer?.cornerRadius = 6
         }
 
         // Eject button
