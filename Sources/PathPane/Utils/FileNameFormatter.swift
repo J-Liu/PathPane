@@ -22,24 +22,31 @@ struct FileNameFormatter {
         let nameWithoutExtension = (filename as NSString).deletingPathExtension
         let fileExtension = (filename as NSString).pathExtension
 
-        // If no extension or very short extension, just truncate with ellipsis at end
+        // If no extension or very short extension, truncate with ellipsis in middle
         if fileExtension.isEmpty || fileExtension.count > 5 {
-            let prefix = String(nameWithoutExtension.prefix(maxLength - 3))
-            return prefix + "…"
+            let available = maxLength - 1 // Reserve space for "…"
+            let prefixLen = available / 2
+            let suffixLen = available - prefixLen
+            let prefix = String(nameWithoutExtension.prefix(prefixLen))
+            let suffix = String(nameWithoutExtension.suffix(suffixLen))
+            return prefix + "…" + suffix
         }
 
         // Calculate available space for name part
-        // Reserve space for extension + dot + ellipsis (3 chars)
+        // Reserve space for extension + dot + ellipsis
         let availableForName = maxLength - fileExtension.count - 4 // 4 = dot + "…" + padding
 
-        if availableForName < 5 {
-            // Not enough space, just truncate the whole name
-            let prefix = String(filename.prefix(maxLength - 1))
-            return prefix + "…"
+        if availableForName < 8 {
+            // Not enough space for both prefix and suffix, fall back to prefix only
+            let prefix = String(nameWithoutExtension.prefix(maxLength - fileExtension.count - 2))
+            return prefix + "…" + "." + fileExtension
         }
 
-        // Take prefix of name and add ellipsis
-        let namePrefix = String(nameWithoutExtension.prefix(availableForName))
-        return namePrefix + "…" + "." + fileExtension
+        // Split available space between prefix and suffix
+        let prefixLen = availableForName / 2
+        let suffixLen = availableForName - prefixLen
+        let prefix = String(nameWithoutExtension.prefix(prefixLen))
+        let suffix = String(nameWithoutExtension.suffix(suffixLen))
+        return prefix + "…" + suffix + "." + fileExtension
     }
 }

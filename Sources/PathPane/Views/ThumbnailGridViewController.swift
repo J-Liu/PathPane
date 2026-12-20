@@ -135,6 +135,8 @@ class ThumbnailGridViewController: NSViewController {
     @objc private func handleDoubleClick(_ gesture: NSClickGestureRecognizer) {
         let point = gesture.location(in: collectionView)
         guard let indexPath = collectionView.indexPathForItem(at: point) else { return }
+        // Post pane activation before opening
+        NotificationCenter.default.post(name: .paneDidBecomeActive, object: directoryState)
         openSelectedItem(at: indexPath.item)
     }
     
@@ -404,12 +406,7 @@ class ThumbnailGridViewController: NSViewController {
               selectedIndexPaths.item < directoryState.filteredItems.count else { return }
         let item = directoryState.filteredItems[selectedIndexPaths.item]
         if item.isDirectory {
-            // TODO: Implement new tab functionality
-            directoryState.load(url: item.url) { [weak self] result in
-                Task { @MainActor in
-                    self?.collectionView.reloadData()
-                }
-            }
+            NotificationCenter.default.post(name: .openInNewTab, object: directoryState, userInfo: ["url": item.url])
         }
     }
 

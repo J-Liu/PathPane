@@ -216,17 +216,25 @@ class TabItemView: NSView {
             widthAnchor.constraint(greaterThanOrEqualToConstant: 80),
             widthAnchor.constraint(lessThanOrEqualToConstant: 180)
         ])
+    }
 
-        // Click gesture
-        let clickGesture = NSClickGestureRecognizer(target: self, action: #selector(handleClick))
-        addGestureRecognizer(clickGesture)
+    override func mouseDown(with event: NSEvent) {
+        // Handle click to select tab
+        delegate?.tabItemView(self, didSelectAt: index)
     }
 
     private func updateAppearance() {
         if isActive {
             // Use rounded selection style like Finder tabs
             wantsLayer = true
-            layer?.backgroundColor = NSColor.selectedContentBackgroundColor.cgColor
+            // Choose color based on appearance
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            if isDark {
+                layer?.backgroundColor = NSColor.selectedContentBackgroundColor.cgColor
+            } else {
+                // Light mode: use a subtle gray background
+                layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.8).cgColor
+            }
             layer?.cornerRadius = 6
             titleLabel.font = .systemFont(ofSize: 10, weight: .medium)
             closeButton.isHidden = false
@@ -250,10 +258,6 @@ class TabItemView: NSView {
     }
 
     // MARK: - Actions
-
-    @objc private func handleClick() {
-        delegate?.tabItemView(self, didSelectAt: index)
-    }
 
     @objc private func closeTab() {
         delegate?.tabItemView(self, didRequestCloseAt: index)

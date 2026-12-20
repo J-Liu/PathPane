@@ -82,42 +82,62 @@ class DualPaneContainerView: NSView {
     func setLeftPane(_ paneContainer: PaneContainerView) {
         // Remove old container
         leftContainer?.removeFromSuperview()
-        
+
         leftContainer = paneContainer
-        
+
         if let split = splitView {
-            let oldLeft = split.subviews[0]
-            oldLeft.removeFromSuperview()
-            split.insertArrangedSubview(paneContainer, at: 0)
+            if split.subviews.isEmpty {
+                split.addArrangedSubview(paneContainer)
+            } else {
+                let oldLeft = split.subviews[0]
+                oldLeft.removeFromSuperview()
+                split.insertArrangedSubview(paneContainer, at: 0)
+            }
+        } else {
         }
     }
     
     /// Set the right pane content
-    func setRightPane(_ paneContainer: PaneContainerView) {
+    func setRightPane(_ paneContainer: PaneContainerView?) {
         // Remove old container
         rightContainer?.removeFromSuperview()
-        
+
         rightContainer = paneContainer
-        
-        if let split = splitView {
+
+        if let pane = paneContainer, let split = splitView {
             // Remove old right view if exists
             if split.subviews.count > 1 {
                 split.subviews[1].removeFromSuperview()
             }
-            split.addArrangedSubview(paneContainer)
+            split.addArrangedSubview(pane)
         }
-        
+
         updateLayout()
     }
-    
+
+    override func layout() {
+        super.layout()
+        // Update divider position after layout when in dual-pane mode
+        if isDualPaneMode, bounds.width > 0, rightContainer != nil {
+            let position = bounds.width / 2
+            // Delay to next run loop to avoid conflict with Auto Layout
+            DispatchQueue.main.async { [weak self] in
+                self?.splitView?.setPosition(position, ofDividerAt: 0)
+            }
+        }
+    }
+
     private func updateLayout() {
-        guard let split = splitView, let rightContainer = rightContainer else { return }
-        
-        rightContainer.isHidden = !isDualPaneMode
-        
-        if isDualPaneMode {
+        guard let split = splitView else { return }
+
+        if let right = rightContainer {
+            right.isHidden = !isDualPaneMode
+        }
+
+        if isDualPaneMode, rightContainer != nil, bounds.width > 0 {
             // Equal split
-            split.setPosition(bounds.width / 2, ofDividerAt: 0)
+            let position = bounds.width / 2
+            split.setPosition(position, ofDividerAt: 0)
         }
     }
     

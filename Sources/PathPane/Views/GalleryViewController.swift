@@ -11,6 +11,7 @@ import UniformTypeIdentifiers
 
 class GalleryContainerView: NSView {
     var onKeyDown: ((NSEvent) -> Void)?
+    var onMouseDown: (() -> Void)?
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -28,6 +29,11 @@ class GalleryContainerView: NSView {
 
         super.keyDown(with: event)
         onKeyDown?(event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        onMouseDown?()
     }
 }
 
@@ -83,6 +89,12 @@ class GalleryViewController: NSViewController {
         let containerView = GalleryContainerView()
         containerView.onKeyDown = { [weak self] event in
             self?.handleKeyDown(event)
+        }
+        containerView.onMouseDown = { [weak self] in
+            // Notify that this pane should become active
+            if let dirState = self?.directoryState {
+                NotificationCenter.default.post(name: .paneDidBecomeActive, object: dirState)
+            }
         }
         view = containerView
         

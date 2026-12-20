@@ -21,10 +21,13 @@ extension DropTargetViewDelegate {
 class DropTargetView: NSView {
 
     weak var delegate: DropTargetViewDelegate?
-    
+
     // Key down handler
     var onKeyDown: ((NSEvent) -> Void)?
-    
+
+    // Mouse down handler for pane activation
+    var onMouseDown: (() -> Void)?
+
     // Whether this drop target is currently being targeted
     private(set) var isTargeted: Bool = false {
         didSet {
@@ -54,6 +57,11 @@ class DropTargetView: NSView {
         // Let subviews handle first, then pass to handler
         super.keyDown(with: event)
         onKeyDown?(event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        onMouseDown?()
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {

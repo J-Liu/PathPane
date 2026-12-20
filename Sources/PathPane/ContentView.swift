@@ -175,7 +175,7 @@ class ContentViewController: NSViewController {
         if mode == _currentViewMode && !force {
             return
         }
-        
+
         _currentViewMode = mode
 
         // Save custom view mode if different from global default

@@ -160,7 +160,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // If window is visible, bring it to front
         if settingsWC.window?.isVisible == true {
-            settingsWC.window?.makeKeyAndOrderFront(nil)
+            // Check if window has an attached sheet - don't break modal state
+            if settingsWC.window?.attachedSheet != nil {
+                settingsWC.window?.orderFront(nil)
+            } else {
+                settingsWC.window?.makeKeyAndOrderFront(nil)
+            }
             NSApp.activate(ignoringOtherApps: true)
             // If showing About tab, switch to General tab
             if let tabView = (settingsWC.window?.contentView as? NSView)?.subviews.first as? NSTabView,
@@ -181,7 +186,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // If window is visible, bring it to front
         if settingsWC.window?.isVisible == true {
-            settingsWC.window?.makeKeyAndOrderFront(nil)
+            // Check if window has an attached sheet - don't break modal state
+            if settingsWC.window?.attachedSheet != nil {
+                settingsWC.window?.orderFront(nil)
+            } else {
+                settingsWC.window?.makeKeyAndOrderFront(nil)
+            }
             NSApp.activate(ignoringOtherApps: true)
             settingsWC.selectTab(withIdentifier: "about")
         } else {

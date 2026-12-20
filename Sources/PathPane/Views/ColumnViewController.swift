@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 
 class KeyHandlingBrowser: NSBrowser {
     var onKeyDown: ((NSEvent) -> Void)?
+    var onMouseDown: (() -> Void)?
 
     override func keyDown(with event: NSEvent) {
         // If Quick Look panel is visible, forward arrow keys to the panel
@@ -25,6 +26,11 @@ class KeyHandlingBrowser: NSBrowser {
 
         super.keyDown(with: event)
         onKeyDown?(event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        onMouseDown?()
     }
 }
 
@@ -402,6 +408,14 @@ class ColumnViewController: NSViewController {
         // Set key handler
         (browser as? KeyHandlingBrowser)?.onKeyDown = { [weak self] event in
             self?.handleKeyDown(event)
+        }
+
+        // Set mouse down handler for pane activation
+        (browser as? KeyHandlingBrowser)?.onMouseDown = { [weak self] in
+            // Notify that this pane should become active
+            if let dirState = self?.directoryState {
+                NotificationCenter.default.post(name: .paneDidBecomeActive, object: dirState)
+            }
         }
 
         view = browser

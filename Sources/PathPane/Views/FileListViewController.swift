@@ -124,6 +124,12 @@ class FileListViewController: NSViewController {
         dropTargetView.onKeyDown = { [weak self] event in
             self?.handleKeyDown(event)
         }
+        dropTargetView.onMouseDown = { [weak self] in
+            // Notify that this pane should become active
+            if let dirState = self?.directoryState {
+                NotificationCenter.default.post(name: .paneDidBecomeActive, object: dirState)
+            }
+        }
         view = dropTargetView
 
         setupSubviews()
@@ -538,12 +544,7 @@ class FileListViewController: NSViewController {
         guard selectedRow >= 0 && selectedRow < directoryState.filteredItems.count else { return }
         let item = directoryState.filteredItems[selectedRow]
         if item.isDirectory {
-            // TODO: Implement new tab functionality
-            directoryState.load(url: item.url) { [weak self] result in
-                DispatchQueue.main.async {
-                    self?.tableView.reloadData()
-                }
-            }
+            NotificationCenter.default.post(name: .openInNewTab, object: directoryState, userInfo: ["url": item.url])
         }
     }
 
@@ -938,11 +939,13 @@ extension FileListViewController {
     }
     
     @objc private func handleDoubleClick() {
+        NotificationCenter.default.post(name: .paneDidBecomeActive, object: directoryState)
         openSelectedItem()
     }
 
     @objc private func handleTableDoubleClick() {
         // Double-click always opens the item
+        NotificationCenter.default.post(name: .paneDidBecomeActive, object: directoryState)
         openSelectedItem()
     }
     

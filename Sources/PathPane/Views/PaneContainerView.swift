@@ -12,19 +12,31 @@ extension Notification.Name {
 // MARK: - Pane Container View
 
 /// A container view that holds a content view controller's view, path bar, and status bar.
-/// Each pane in dual-pane mode has its own independent container.
+/// Each pane in dual-pane mode has its own independent container with optional tab support.
 @MainActor
 class PaneContainerView: NSView {
     
     // MARK: - Properties
     
-    private(set) var contentViewController: ContentViewController?
+    private var tabManager: TabManager
+    var contentViewController: ContentViewController?
+    private(set) var tabBarView: TabBarView?
+
+    /// Number of tabs in this pane
+    var tabCount: Int {
+        return tabManager.tabs.count
+    }
+
+    /// Index of the active tab
+    var activeTabIndex: Int {
+        return tabManager.activeTabIndex
+    }
     private(set) var pathBarView: PathBarView?
     private(set) var statusBarView: StatusBarView?
     
-    /// The directory state for this pane
+    /// The directory state for the active tab
     var directoryState: DirectoryState? {
-        return contentViewController?.directoryState
+        return tabManager.activeTab?.directoryState
     }
     
     /// Whether this pane is the active pane
@@ -33,23 +45,33 @@ class PaneContainerView: NSView {
             updateActiveState()
         }
     }
-    
+
     // MARK: - UI Elements
-    
+
     private let mainContentView: NSView = {
         let view = NSView()
         view.translatesAutoresizingMaskIntoConstraints = false
         return view
     }()
-    
+
+    private var tabBarHeightConstraint: NSLayoutConstraint?
+
     // MARK: - Initialization
-    
-    init(contentViewController: ContentViewController) {
-        self.contentViewController = contentViewController
+
+    init(initialURL: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        self.tabManager = TabManager(url: initialURL)
+        super.init(frame: .zero)
+        setupView()
+        setupActiveTab()
+    }
+
+    /// Initialize with an existing tab manager (for single-pane mode with external content management)
+    init(tabManager: TabManager) {
+        self.tabManager = tabManager
         super.init(frame: .zero)
         setupView()
     }
-    
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
@@ -60,11 +82,16 @@ class PaneContainerView: NSView {
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
         
+        // Create tab bar (hidden by default, shows when multiple tabs)
+        let tabBar = TabBarView()
+        tabBar.delegate = self
+        tabBar.translatesAutoresizingMaskIntoConstraints = false
+        tabBar.isHidden = true
+        self.tabBarView = tabBar
+        
         // Create path bar
         let pathBar = PathBarView()
         pathBar.translatesAutoresizingMaskIntoConstraints = false
-        pathBar.directoryState = contentViewController?.directoryState
-        // Handle path click by navigating this pane's directory state
         pathBar.onPathClick = { [weak self] url in
             self?.navigateTo(url: url)
         }
@@ -76,150 +103,256 @@ class PaneContainerView: NSView {
         self.statusBarView = statusBar
         
         // Add subviews
+        addSubview(tabBar)
         addSubview(mainContentView)
         addSubview(pathBar)
         addSubview(statusBar)
         
-        // Add content view controller's view
-        if let contentVC = contentViewController {
-            mainContentView.addSubview(contentVC.view)
-            contentVC.view.frame = mainContentView.bounds
-            contentVC.view.autoresizingMask = [.width, .height]
-        }
+        // Tab bar height constraint - 0 when hidden
+        let tabBarHeight = tabBar.heightAnchor.constraint(equalToConstant: 0)
+        tabBarHeight.isActive = true
+        self.tabBarHeightConstraint = tabBarHeight
         
-        setupConstraints()
+        NSLayoutConstraint.activate([
+            // Tab bar at top
+            tabBar.topAnchor.constraint(equalTo: topAnchor),
+            tabBar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            tabBar.trailingAnchor.constraint(equalTo: trailingAnchor),
+
+            // Main content view
+            mainContentView.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
+            mainContentView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            mainContentView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            mainContentView.bottomAnchor.constraint(equalTo: pathBar.topAnchor),
+
+            // Path bar
+            pathBar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            pathBar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            pathBar.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+            pathBar.heightAnchor.constraint(equalToConstant: 28),
+
+            // Status bar
+            statusBar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            statusBar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            statusBar.bottomAnchor.constraint(equalTo: bottomAnchor),
+            statusBar.heightAnchor.constraint(equalToConstant: 28)
+        ])
+
+        // Pre-create active border view (hidden by default)
+        let border = NSView()
+        border.translatesAutoresizingMaskIntoConstraints = false
+        border.wantsLayer = true
+        border.layer?.borderWidth = 2
+        border.layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.6).cgColor
+        border.layer?.cornerRadius = 4
+        border.isHidden = true
+        addSubview(border)
+
+        NSLayoutConstraint.activate([
+            border.topAnchor.constraint(equalTo: topAnchor),
+            border.leadingAnchor.constraint(equalTo: leadingAnchor),
+            border.trailingAnchor.constraint(equalTo: trailingAnchor),
+            border.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+
+        activeBorderView = border
+
         setupNotifications()
     }
     
-    private func setupConstraints() {
-        NSLayoutConstraint.activate([
-            // Main content view (top to path bar)
-            mainContentView.topAnchor.constraint(equalTo: topAnchor),
-            mainContentView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            mainContentView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            mainContentView.bottomAnchor.constraint(equalTo: pathBarView!.topAnchor),
-            
-            // Path bar (between content and status bar)
-            pathBarView!.leadingAnchor.constraint(equalTo: leadingAnchor),
-            pathBarView!.trailingAnchor.constraint(equalTo: trailingAnchor),
-            pathBarView!.bottomAnchor.constraint(equalTo: statusBarView!.topAnchor),
-            pathBarView!.heightAnchor.constraint(equalToConstant: 28),
-            
-            // Status bar (at bottom)
-            statusBarView!.leadingAnchor.constraint(equalTo: leadingAnchor),
-            statusBarView!.trailingAnchor.constraint(equalTo: trailingAnchor),
-            statusBarView!.bottomAnchor.constraint(equalTo: bottomAnchor),
-            statusBarView!.heightAnchor.constraint(equalToConstant: 28)
-        ])
+    private func setupActiveTab() {
+        guard let activeTab = tabManager.activeTab else { return }
+
+        // Create content view controller for active tab
+        let contentVC = ContentViewController(directoryState: activeTab.directoryState)
+        self.contentViewController = contentVC
+
+        // Add content view
+        mainContentView.subviews.forEach { $0.removeFromSuperview() }
+        mainContentView.addSubview(contentVC.view)
+        contentVC.view.frame = mainContentView.bounds
+        contentVC.view.autoresizingMask = [.width, .height]
+
+        // Update path bar
+        pathBarView?.directoryState = activeTab.directoryState
+
+        // Update tab bar
+        updateTabBar()
     }
     
-    // MARK: - Notifications
-    
     private func setupNotifications() {
-        guard let dirState = directoryState else { return }
-        
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleItemsDidChange),
             name: .directoryStateItemsDidChange,
-            object: dirState
+            object: nil
         )
     }
     
-    @objc private func handleItemsDidChange() {
-        guard let dirState = directoryState else { return }
+    // MARK: - Active State
+
+    private var activeBorderView: NSView?
+
+    private func updateActiveState() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        activeBorderView?.isHidden = !isActive
+        CATransaction.commit()
+    }
+    
+    // MARK: - Tab Management
+    
+    private func updateTabBar() {
+        guard let tabBar = tabBarView else { return }
+        
+        let showTabBar = tabManager.tabs.count > 1
+        tabBar.updateTabs(tabManager.tabs, activeIndex: tabManager.activeTabIndex)
+        tabBar.isHidden = !showTabBar
+        tabBarHeightConstraint?.constant = showTabBar ? 25 : 0
+    }
+    
+    /// Create a new tab in this pane
+    func createNewTab(url: URL? = nil) {
+        let tabURL = url ?? SettingsManager.shared.newTabURL
+        tabManager.createNewTab(url: tabURL)
+        switchToActiveTab()
+        updateTabBar()
+    }
+    
+    /// Close a tab in this pane
+    func closeTab(at index: Int) {
+        guard tabManager.tabs.count > 1 else { return }
+        tabManager.closeTab(at: index)
+        switchToActiveTab()
+        updateTabBar()
+    }
+    
+    /// Switch to a specific tab
+    func selectTab(at index: Int) {
+        tabManager.switchToTab(at: index)
+        switchToActiveTab()
+        updateTabBar()
+    }
+    
+    /// Switch to next tab
+    func selectNextTab() {
+        tabManager.nextTab()
+        switchToActiveTab()
+        updateTabBar()
+    }
+    
+    /// Switch to previous tab
+    func selectPreviousTab() {
+        tabManager.previousTab()
+        switchToActiveTab()
+        updateTabBar()
+    }
+    
+    private func switchToActiveTab() {
+        guard let activeTab = tabManager.activeTab else { return }
+
+        // Check if we need a new content view controller
+        let needsNewController = contentViewController == nil
+            || contentViewController?.directoryState !== activeTab.directoryState
+
+
+        if needsNewController {
+            let contentVC = ContentViewController(directoryState: activeTab.directoryState)
+            self.contentViewController = contentVC
+
+            mainContentView.subviews.forEach { $0.removeFromSuperview() }
+            mainContentView.addSubview(contentVC.view)
+            contentVC.view.frame = mainContentView.bounds
+            contentVC.view.autoresizingMask = [.width, .height]
+        }
+
+        // Update path bar
+        pathBarView?.directoryState = activeTab.directoryState
+    }
+    
+    // MARK: - Notifications
+    
+    @objc private func handleItemsDidChange(_ notification: Notification) {
+        guard let dirState = notification.object as? DirectoryState,
+              dirState === tabManager.activeTab?.directoryState else { return }
         statusBarView?.itemCount = dirState.items.count
     }
     
     // MARK: - Mouse Events
-    
+
     override func mouseDown(with event: NSEvent) {
-        // Notify that this pane became active
         NotificationCenter.default.post(name: .paneDidBecomeActive, object: self)
         super.mouseDown(with: event)
     }
     
-    // MARK: - Active State
-    
-    private var activeBorderView: NSView?
-    
-    private func updateActiveState() {
-        // Create border view if needed
-        if activeBorderView == nil {
-            let border = NSView()
-            border.translatesAutoresizingMaskIntoConstraints = false
-            border.wantsLayer = true
-            border.layer?.borderWidth = 2
-            border.layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.5).cgColor
-            border.layer?.cornerRadius = 4
-            border.isHidden = true
-            addSubview(border)
-            
-            NSLayoutConstraint.activate([
-                border.topAnchor.constraint(equalTo: topAnchor),
-                border.leadingAnchor.constraint(equalTo: leadingAnchor),
-                border.trailingAnchor.constraint(equalTo: trailingAnchor),
-                border.bottomAnchor.constraint(equalTo: bottomAnchor)
-            ])
-            
-            activeBorderView = border
-        }
-        
-        // Update border visibility
-        activeBorderView?.isHidden = !isActive
-        
-        // Update border color based on active state
-        if isActive {
-            activeBorderView?.layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.6).cgColor
-        }
-    }
-    
     // MARK: - Navigation
     
-    /// Navigate to a URL in this pane
     func navigateTo(url: URL) {
         directoryState?.load(url: url)
     }
     
     // MARK: - Public Methods
-    
-    /// Update the status bar item count
+
+    /// Set an external content view controller (used in single-pane mode)
+    func setContentViewController(_ contentVC: ContentViewController) {
+        self.contentViewController = contentVC
+
+        // Add content view
+        mainContentView.subviews.forEach { $0.removeFromSuperview() }
+        mainContentView.addSubview(contentVC.view)
+        contentVC.view.frame = mainContentView.bounds
+        contentVC.view.autoresizingMask = [.width, .height]
+
+        // Update path bar
+        pathBarView?.directoryState = contentVC.directoryState
+    }
+
     func updateItemCount(_ count: Int) {
         statusBarView?.itemCount = count
     }
     
-    /// Update the status bar selected count
     func updateSelectedCount(_ count: Int) {
         statusBarView?.selectedCount = count
     }
     
-    /// Update the status bar status text
     func updateStatusText(_ text: String?) {
         statusBarView?.statusText = text
     }
     
-    /// Reload the content view
     func reloadContent() {
         contentViewController?.reloadCurrentView()
     }
     
-    /// Get selected items from content view
     func getSelectedItems() -> [FileItem] {
         return contentViewController?.getSelectedItems() ?? []
     }
     
-    /// Clear selection in content view
     func clearSelection() {
         contentViewController?.clearSelection()
     }
     
-    /// Select all in content view
     func selectAll() {
         contentViewController?.selectAll()
     }
     
-    /// Update path bar with current directory state
     func updatePathBar() {
         pathBarView?.directoryState = contentViewController?.directoryState
+    }
+}
+
+// MARK: - TabBarViewDelegate
+
+extension PaneContainerView: TabBarViewDelegate {
+    
+    func tabBarViewDidRequestNewTab() {
+        createNewTab()
+    }
+    
+    func tabBarView(_ view: TabBarView, didSelectTabAt index: Int) {
+        selectTab(at: index)
+    }
+    
+    func tabBarView(_ view: TabBarView, didRequestCloseTabAt index: Int) {
+        closeTab(at: index)
     }
 }

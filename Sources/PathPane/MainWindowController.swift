@@ -95,11 +95,12 @@ class MainWindowController: NSWindowController {
         // Setup notification observers
         setupNotificationObservers()
 
-        // Restore dual pane mode
-        isDualPaneMode = SettingsManager.shared.dualPaneMode
-
-        // Setup split view with sidebar
+        // Setup split view with sidebar (creates dualPaneContainer)
         setupSplitView(for: window)
+
+        // Restore dual pane mode AFTER dualPaneContainer is created
+        isDualPaneMode = SettingsManager.shared.dualPaneMode
+        dualPaneContainer?.isDualPaneMode = isDualPaneMode
 
         // Load initial tab
         updateActiveTab()
@@ -822,8 +823,14 @@ class MainWindowController: NSWindowController {
     
     /// Get the directory state for the active pane
     private func getActiveDirectoryState() -> DirectoryState? {
-        if activePane == .right, let rightVC = rightContentViewController {
-            return rightVC.directoryState
+        if isDualPaneMode {
+            let result: DirectoryState?
+            if activePane == .right {
+                result = dualPaneContainer?.rightPaneContainer?.contentViewController?.directoryState
+            } else {
+                result = dualPaneContainer?.leftPaneContainer?.contentViewController?.directoryState
+            }
+            return result
         }
         return tabManager.activeTab?.directoryState
     }
@@ -833,6 +840,13 @@ class MainWindowController: NSWindowController {
     private func updateTabBar() {
         guard let tabBarView = tabBarView else { return }
 
+        // Hide window-level tab bar in dual-pane mode
+        if isDualPaneMode {
+            tabBarView.isHidden = true
+            tabBarHeightConstraint?.constant = 0
+            return
+        }
+        
         let showTabBar = tabManager.tabs.count > 1
         tabBarView.updateTabs(tabManager.tabs, activeIndex: tabManager.activeTabIndex)
         tabBarView.isHidden = !showTabBar
@@ -845,8 +859,8 @@ class MainWindowController: NSWindowController {
             return
         }
 
-        // Update tab title
-        if let tabBarView = tabBarView {
+        // Update tab title (only for single-pane mode)
+        if let tabBarView = tabBarView, !isDualPaneMode {
             let tabViews = tabBarView.subviews.compactMap { $0 as? TabItemView }
             for (index, tabView) in tabViews.enumerated() {
                 if index == tabManager.activeTabIndex {
@@ -863,24 +877,27 @@ class MainWindowController: NSWindowController {
             || leftContentViewController?.directoryState !== activeTab.directoryState
 
         if needsNewController {
-            // Create new left content view controller for active tab
-            let leftVC = ContentViewController(directoryState: activeTab.directoryState)
-            leftContentViewController = leftVC
-
-            // Create pane container for left pane
-            let leftPane = PaneContainerView(contentViewController: leftVC)
-            leftPane.isActive = true  // Left pane is always active initially
-            dualPane.setLeftPane(leftPane)
-
-            // Create right content view controller for dual pane mode if needed
             if isDualPaneMode {
-                let rightDirectoryState = DirectoryState(initialURL: activeTab.directoryState.currentURL)
-                let rightVC = ContentViewController(directoryState: rightDirectoryState)
-                rightContentViewController = rightVC
+                // Dual-pane mode: each pane has its own tab manager
+                let leftPane = PaneContainerView(initialURL: activeTab.directoryState.currentURL)
+                leftPane.isActive = true
+                dualPane.setLeftPane(leftPane)
 
-                // Create pane container for right pane
-                let rightPane = PaneContainerView(contentViewController: rightVC)
+                let rightPane = PaneContainerView(initialURL: activeTab.directoryState.currentURL)
                 dualPane.setRightPane(rightPane)
+
+                // No window-level content view controllers in dual-pane mode
+                leftContentViewController = nil
+                rightContentViewController = nil
+            } else {
+                // Single-pane mode: use window-level tab manager
+                let leftVC = ContentViewController(directoryState: activeTab.directoryState)
+                leftContentViewController = leftVC
+
+                let leftPane = PaneContainerView(tabManager: tabManager)
+                leftPane.isActive = false  // No highlight in single-pane mode
+                leftPane.setContentViewController(leftVC)  // Use external content VC
+                dualPane.setLeftPane(leftPane)
             }
         }
 
@@ -948,20 +965,42 @@ class MainWindowController: NSWindowController {
     @objc func toggleDualPaneMode() {
         isDualPaneMode.toggle()
 
-        if isDualPaneMode && rightContentViewController == nil {
+        if isDualPaneMode {
             // Create right pane with current directory
-            if let activeTab = tabManager.activeTab {
-                let rightDirectoryState = DirectoryState(initialURL: activeTab.directoryState.currentURL)
-                let rightVC = ContentViewController(directoryState: rightDirectoryState)
-                rightContentViewController = rightVC
+            let currentURL = getActiveDirectoryState()?.currentURL ?? FileManager.default.homeDirectoryForCurrentUser
+            let rightPane = PaneContainerView(initialURL: currentURL)
+            dualPaneContainer?.setRightPane(rightPane)
 
-                // Create pane container for right pane
-                let rightPane = PaneContainerView(contentViewController: rightVC)
-                dualPaneContainer?.setRightPane(rightPane)
+            // Need to recreate panes with their own tab managers
+            updateActiveTab()
+        } else {
+            // Switching from dual-pane to single-pane
+            dualPaneContainer?.setRightPane(nil)
+
+            // Clear the isActive state on left pane
+            dualPaneContainer?.leftPaneContainer?.isActive = false
+
+            // Clear dual-pane content view controllers
+            leftContentViewController = nil
+            rightContentViewController = nil
+
+            // Force recreate the pane with correct state
+            // Need to force creation even if directoryState hasn't changed
+            if let activeTab = tabManager.activeTab {
+                let leftVC = ContentViewController(directoryState: activeTab.directoryState)
+                leftContentViewController = leftVC
+
+                let leftPane = PaneContainerView(tabManager: tabManager)
+                leftPane.isActive = false
+                leftPane.setContentViewController(leftVC)
+                dualPaneContainer?.setLeftPane(leftPane)
+            } else {
             }
         }
 
         dualPaneContainer?.isDualPaneMode = isDualPaneMode
+        updateDualPaneButtonState()
+        updateTabBar()
     }
 
     private func updateDualPaneButtonState() {
@@ -975,51 +1014,38 @@ class MainWindowController: NSWindowController {
     // MARK: - Toolbar Actions
 
     @objc func goBack(_ sender: Any?) {
-        // Use the active pane's directory state
-        let dirState: DirectoryState?
-        if activePane == .right, let rightVC = rightContentViewController {
-            dirState = rightVC.directoryState
-        } else {
-            dirState = tabManager.activeTab?.directoryState
-        }
-        
+        let dirState = getActiveDirectoryState()
         guard let activeDirState = dirState else { return }
 
         // Get current selection to save for when we return
-        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
-        let currentSelection = contentVC?.getSelectedItems().first?.name
+        let currentSelection = getActivePaneContainer()?.getSelectedItems().first?.name
 
         activeDirState.goBack(currentSelection: currentSelection)
     }
 
     @objc func goForward(_ sender: Any?) {
-        // Use the active pane's directory state
-        let dirState: DirectoryState?
-        if activePane == .right, let rightVC = rightContentViewController {
-            dirState = rightVC.directoryState
-        } else {
-            dirState = tabManager.activeTab?.directoryState
-        }
-        
+        let dirState = getActiveDirectoryState()
         guard let activeDirState = dirState else { return }
 
         // Get current selection to save for when we return
-        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
-        let currentSelection = contentVC?.getSelectedItems().first?.name
+        let currentSelection = getActivePaneContainer()?.getSelectedItems().first?.name
 
         activeDirState.goForward(currentSelection: currentSelection)
     }
 
     @objc func goUp(_ sender: Any?) {
-        // Use the active pane's directory state
-        let dirState: DirectoryState?
-        if activePane == .right, let rightVC = rightContentViewController {
-            dirState = rightVC.directoryState
-        } else {
-            dirState = tabManager.activeTab?.directoryState
-        }
-        
+        let dirState = getActiveDirectoryState()
         dirState?.goUp()
+    }
+
+    private func getActivePaneContainer() -> PaneContainerView? {
+        if isDualPaneMode {
+            return activePane == .right
+                ? dualPaneContainer?.rightPaneContainer
+                : dualPaneContainer?.leftPaneContainer
+        } else {
+            return dualPaneContainer?.leftPaneContainer
+        }
     }
 
     @objc func refresh(_ sender: Any?) {
@@ -1267,17 +1293,27 @@ class MainWindowController: NSWindowController {
         // Clear search when navigating to a new directory
         searchField?.stringValue = ""
         fileSearcher.clearResults()
-        dualPaneContainer?.leftPaneContainer?.updateStatusText(nil)
-        leftContentViewController?.updateSearchMode(isSearching: false)
 
-        tabManager.activeTab?.directoryState.load(url: url) { [weak self] result in
-            DispatchQueue.main.async {
-                switch result {
-                case .success:
-                    self?.updateActiveTab()
-                    self?.updatePathBar()
-                case .failure(let error):
-                    self?.handleNavigationError(error, for: url)
+        if isDualPaneMode {
+            // In dual-pane mode, navigate the active pane
+            let activePaneView = activePane == .left ? dualPaneContainer?.leftPaneContainer : dualPaneContainer?.rightPaneContainer
+            activePaneView?.updateStatusText(nil)
+            let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
+            contentVC?.updateSearchMode(isSearching: false)
+            contentVC?.directoryState.load(url: url)
+        } else {
+            dualPaneContainer?.leftPaneContainer?.updateStatusText(nil)
+            leftContentViewController?.updateSearchMode(isSearching: false)
+
+            tabManager.activeTab?.directoryState.load(url: url) { [weak self] result in
+                DispatchQueue.main.async {
+                    switch result {
+                    case .success:
+                        self?.updateActiveTab()
+                        self?.updatePathBar()
+                    case .failure(let error):
+                        self?.handleNavigationError(error, for: url)
+                    }
                 }
             }
         }
@@ -1456,8 +1492,7 @@ class MainWindowController: NSWindowController {
     }
 
     @objc func trashSelected(_ sender: Any?) {
-        let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
-        contentVC?.trashSelected()
+        getActivePaneContainer()?.contentViewController?.trashSelected()
     }
 
     @objc func quickLookSelected(_ sender: Any?) {
@@ -1676,24 +1711,56 @@ class MainWindowController: NSWindowController {
     }
     
     @objc private func handlePaneDidBecomeActive(_ notification: Notification) {
-        guard let pane = notification.object as? PaneContainerView else { return }
-        
-        // Determine which pane became active
-        if pane == dualPaneContainer?.leftPaneContainer {
-            activePane = .left
-            dualPaneContainer?.leftPaneContainer?.isActive = true
-            dualPaneContainer?.rightPaneContainer?.isActive = false
-        } else if pane == dualPaneContainer?.rightPaneContainer {
-            activePane = .right
-            dualPaneContainer?.leftPaneContainer?.isActive = false
-            dualPaneContainer?.rightPaneContainer?.isActive = true
+        // Only handle pane activation in dual-pane mode
+        guard isDualPaneMode else { return }
+
+        // Handle both PaneContainerView and DirectoryState as notification object
+        if let pane = notification.object as? PaneContainerView {
+            // Determine which pane became active
+            if pane == dualPaneContainer?.leftPaneContainer {
+                activePane = .left
+                dualPaneContainer?.leftPaneContainer?.isActive = true
+                dualPaneContainer?.rightPaneContainer?.isActive = false
+            } else if pane == dualPaneContainer?.rightPaneContainer {
+                activePane = .right
+                dualPaneContainer?.leftPaneContainer?.isActive = false
+                dualPaneContainer?.rightPaneContainer?.isActive = true
+            }
+        } else if let dirState = notification.object as? DirectoryState {
+            // In dual-pane mode, check PaneContainerView's contentViewController
+            let leftDirState = dualPaneContainer?.leftPaneContainer?.contentViewController?.directoryState
+            let rightDirState = dualPaneContainer?.rightPaneContainer?.contentViewController?.directoryState
+
+            if leftDirState === dirState {
+                activePane = .left
+                dualPaneContainer?.leftPaneContainer?.isActive = true
+                dualPaneContainer?.rightPaneContainer?.isActive = false
+            } else if rightDirState === dirState {
+                activePane = .right
+                dualPaneContainer?.leftPaneContainer?.isActive = false
+                dualPaneContainer?.rightPaneContainer?.isActive = true
+            }
         }
     }
     
     @objc private func handleOpenInNewTab(_ notification: Notification) {
-        if let url = notification.userInfo?["url"] as? URL {
+        guard let url = notification.userInfo?["url"] as? URL else { return }
+
+        if isDualPaneMode {
+            // Find which pane sent the notification
+            if let dirState = notification.object as? DirectoryState {
+                let leftDirState = dualPaneContainer?.leftPaneContainer?.contentViewController?.directoryState
+                let rightDirState = dualPaneContainer?.rightPaneContainer?.contentViewController?.directoryState
+
+                if leftDirState === dirState {
+                    dualPaneContainer?.leftPaneContainer?.createNewTab(url: url)
+                } else if rightDirState === dirState {
+                    dualPaneContainer?.rightPaneContainer?.createNewTab(url: url)
+                }
+            }
+        } else {
+            // Single pane mode: use window-level tab manager
             tabManager.createNewTab(url: url)
-            // The new tab becomes active automatically in createNewTab
             updateActiveTab()
             updateTabBar()
         }
@@ -1777,17 +1844,64 @@ class MainWindowController: NSWindowController {
 
             // Cmd+W - Close tab/window
             if modifiers == .command && event.keyCode == 13 {
-                if self.tabManager.tabs.count > 1 {
-                    self.closeCurrentTab()
+                if self.isDualPaneMode {
+                    // In dual-pane mode, close active pane's tab
+                    let activePane = self.activePane == .left ? self.dualPaneContainer?.leftPaneContainer : self.dualPaneContainer?.rightPaneContainer
+                    if let pane = activePane, pane.tabCount > 1 {
+                        pane.closeTab(at: pane.activeTabIndex)
+                    } else {
+                        self.window?.close()
+                    }
                 } else {
-                    self.window?.close()
+                    if self.tabManager.tabs.count > 1 {
+                        self.closeCurrentTab()
+                    } else {
+                        self.window?.close()
+                    }
                 }
                 return nil
             }
 
             // Cmd+T - New tab
             if modifiers == .command && event.keyCode == 17 {
-                self.createNewTab()
+                if self.isDualPaneMode {
+                    // Create tab in active pane
+                    let activePane = self.activePane == .left ? self.dualPaneContainer?.leftPaneContainer : self.dualPaneContainer?.rightPaneContainer
+                    activePane?.createNewTab()
+                } else {
+                    self.createNewTab()
+                }
+                return nil
+            }
+
+            // Shift+Tab - Next tab in active pane (dual-pane mode)
+            if modifiers == .shift && event.keyCode == 48 {
+                if self.isDualPaneMode {
+                    let activePane = self.activePane == .left ? self.dualPaneContainer?.leftPaneContainer : self.dualPaneContainer?.rightPaneContainer
+                    activePane?.selectNextTab()
+                    return nil
+                }
+            }
+
+            // Ctrl+Tab - Next tab in active pane (alternative)
+            if modifiers == .control && event.keyCode == 48 {
+                if self.isDualPaneMode {
+                    let activePane = self.activePane == .left ? self.dualPaneContainer?.leftPaneContainer : self.dualPaneContainer?.rightPaneContainer
+                    activePane?.selectNextTab()
+                } else {
+                    self.selectNextTab()
+                }
+                return nil
+            }
+
+            // Ctrl+Shift+Tab - Previous tab in active pane
+            if modifiers == [.control, .shift] && event.keyCode == 48 {
+                if self.isDualPaneMode {
+                    let activePane = self.activePane == .left ? self.dualPaneContainer?.leftPaneContainer : self.dualPaneContainer?.rightPaneContainer
+                    activePane?.selectPreviousTab()
+                } else {
+                    self.selectPreviousTab()
+                }
                 return nil
             }
 

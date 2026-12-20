@@ -10,6 +10,12 @@ import UniformTypeIdentifiers
 
 class KeyHandlingCollectionView: NSCollectionView {
     var onReturnKey: (() -> Void)?
+    var onMouseDown: (() -> Void)?
+    var onDoubleClick: (() -> Void)?
+
+    private var lastClickTime: TimeInterval = 0
+    private var lastClickPoint: NSPoint = .zero
+    private let doubleClickInterval: TimeInterval = 0.3
 
     override func keyDown(with event: NSEvent) {
         // If Quick Look panel is visible, forward arrow keys to the panel
@@ -28,6 +34,27 @@ class KeyHandlingCollectionView: NSCollectionView {
         } else {
             super.keyDown(with: event)
         }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let currentTime = Date().timeIntervalSince1970
+        let currentPoint = convert(event.locationInWindow, from: nil)
+
+        // Check if this is a double-click
+        let isDouble = (currentTime - lastClickTime) < doubleClickInterval
+            && hypot(currentPoint.x - lastClickPoint.x, currentPoint.y - lastClickPoint.y) < 10
+
+        lastClickTime = currentTime
+        lastClickPoint = currentPoint
+
+
+        if isDouble {
+            onDoubleClick?()
+        } else {
+            onMouseDown?()
+        }
+
+        super.mouseDown(with: event)
     }
 }
 
@@ -113,6 +140,12 @@ class IconGridViewController: NSViewController {
         dropTargetView.onRightClick = { [weak self] point in
             self?.handleRightClick(at: point)
         }
+        dropTargetView.onMouseDown = { [weak self] in
+            // Notify that this pane should become active
+            if let dirState = self?.directoryState {
+                NotificationCenter.default.post(name: .paneDidBecomeActive, object: dirState)
+            }
+        }
         view = dropTargetView
 
         setupSubviews()
@@ -145,6 +178,22 @@ class IconGridViewController: NSViewController {
             self?.startRenamingSelected()
         }
 
+        // Handle mouse down for pane activation
+        collectionView.onMouseDown = { [weak self] in
+            if let dirState = self?.directoryState {
+                NotificationCenter.default.post(name: .paneDidBecomeActive, object: dirState)
+            }
+        }
+
+        // Handle double-click to open items
+        collectionView.onDoubleClick = { [weak self] in
+            guard let self = self else { return }
+            let point = self.collectionView.convert(self.view.window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
+            guard let indexPath = self.collectionView.indexPathForItem(at: point) else { return }
+            NotificationCenter.default.post(name: .paneDidBecomeActive, object: self.directoryState)
+            self.openSelectedItem(at: indexPath.item)
+        }
+
         // Enable dragging to other apps (Dock trash, Desktop, Finder)
         collectionView.setDraggingSourceOperationMask([.copy, .move, .delete], forLocal: false)
 
@@ -154,17 +203,6 @@ class IconGridViewController: NSViewController {
 
         // Register for drag and drop
         view.registerForDraggedTypes([.fileURL])
-
-        // Add double-click gesture
-        let doubleClickGesture = NSClickGestureRecognizer(target: self, action: #selector(handleDoubleClick(_:)))
-        doubleClickGesture.numberOfClicksRequired = 2
-        collectionView.addGestureRecognizer(doubleClickGesture)
-    }
-
-    @objc private func handleDoubleClick(_ gesture: NSClickGestureRecognizer) {
-        let point = gesture.location(in: collectionView)
-        guard let indexPath = collectionView.indexPathForItem(at: point) else { return }
-        openSelectedItem(at: indexPath.item)
     }
     
     private func setupConstraints() {
@@ -357,12 +395,7 @@ class IconGridViewController: NSViewController {
               selectedIndexPaths.item < directoryState.filteredItems.count else { return }
         let item = directoryState.filteredItems[selectedIndexPaths.item]
         if item.isDirectory {
-            // TODO: Implement new tab functionality
-            directoryState.load(url: item.url) { [weak self] result in
-                DispatchQueue.main.async {
-                    self?.collectionView.reloadData()
-                }
-            }
+            NotificationCenter.default.post(name: .openInNewTab, object: directoryState, userInfo: ["url": item.url])
         }
     }
 
@@ -1325,8 +1358,11 @@ extension IconGridViewController: DropTargetViewDelegate {
     }
     
     // MARK: - Right Click Handling
-    
+
     private func handleRightClick(at point: NSPoint) -> NSMenu? {
+        // Post pane activation before showing menu
+        NotificationCenter.default.post(name: .paneDidBecomeActive, object: directoryState)
+
         // Convert to collection view coordinates
         let collectionViewPoint = collectionView.convert(point, from: self.view)
         
@@ -1366,9 +1402,11 @@ extension IconGridViewController: DropTargetViewDelegate {
             openWithAction: { [weak self] item, appURL in
                 self?.openWithApplication(item: item, appURL: appURL)
             },
-            openInNewTabAction: { url in
-                // Open directory in new tab and switch to it
-                NotificationCenter.default.post(name: .openInNewTab, object: nil, userInfo: ["url": url, "activate": true])
+            openInNewTabAction: { [weak self] url in
+                // Open directory in new tab in current pane
+                if let dirState = self?.directoryState {
+                    NotificationCenter.default.post(name: .openInNewTab, object: dirState, userInfo: ["url": url])
+                }
             },
             quickLookAction: { [weak self] urls in
                 self?.showQuickLook(urls: urls)
@@ -1430,7 +1468,7 @@ extension IconGridViewController: DropTargetViewDelegate {
             openInNewTabAction: { [weak self] in
                 guard let self = self else { return }
                 let url = self.directoryState.currentURL
-                NotificationCenter.default.post(name: .openInNewTab, object: nil, userInfo: ["url": url])
+                NotificationCenter.default.post(name: .openInNewTab, object: self.directoryState, userInfo: ["url": url])
             },
             addToSidebarAction: { [weak self] in
                 self?.addCurrentFolderToSidebar()
