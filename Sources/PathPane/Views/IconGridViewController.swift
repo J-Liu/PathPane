@@ -6,6 +6,104 @@ import Quartz
 import QuickLookThumbnailing
 import UniformTypeIdentifiers
 
+// MARK: - Empty State View
+
+class EmptyStateView: NSView {
+    private let colorDotView = NSView()
+    private let label = NSTextField(labelWithString: "")
+
+    var currentMode: VirtualMode = .none
+
+    init() {
+        super.init(frame: .zero)
+        setupView()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setupView()
+    }
+
+    private func setupView() {
+        wantsLayer = true
+
+        // Color dot circle
+        colorDotView.translatesAutoresizingMaskIntoConstraints = false
+        colorDotView.wantsLayer = true
+        colorDotView.layer?.cornerRadius = 12
+
+        // Label
+        label.font = NSFont.systemFont(ofSize: 24, weight: .semibold)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.alignment = .center
+        label.lineBreakMode = .byWordWrapping
+        label.maximumNumberOfLines = 2
+
+        addSubview(colorDotView)
+        addSubview(label)
+
+        NSLayoutConstraint.activate([
+            // Color dot - left of label
+            colorDotView.trailingAnchor.constraint(equalTo: label.leadingAnchor, constant: -12),
+            colorDotView.centerYAnchor.constraint(equalTo: label.centerYAnchor),
+            colorDotView.widthAnchor.constraint(equalToConstant: 24),
+            colorDotView.heightAnchor.constraint(equalToConstant: 24),
+
+            // Label - centered
+            label.centerXAnchor.constraint(equalTo: centerXAnchor, constant: 18),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 40),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -40)
+        ])
+
+        updateColors()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        DispatchQueue.main.async { [weak self] in
+            self?.updateColors()
+        }
+    }
+
+    private func updateColors() {
+        // Get the correct color for the current appearance
+        let appearance = effectiveAppearance
+        let bgColor = NSColor.windowBackgroundColor
+
+        // Must get cgColor within the appearance context
+        var cgColor: CGColor!
+        appearance.performAsCurrentDrawingAppearance {
+            cgColor = bgColor.cgColor
+        }
+
+        layer?.backgroundColor = cgColor
+        label.textColor = NSColor.labelColor
+    }
+
+    func update(mode: VirtualMode) {
+        currentMode = mode
+
+        switch mode {
+        case .tag(let tagName):
+            label.stringValue = L("empty.tag", tagName)
+            let tagColor = TagManager.labelColors.first(where: { $0.name == tagName })?.color ?? .gray
+            colorDotView.layer?.backgroundColor = tagColor.cgColor
+            colorDotView.isHidden = false
+        case .recents:
+            label.stringValue = L("empty.recents")
+            colorDotView.isHidden = true
+        case .none:
+            label.stringValue = L("empty.folder")
+            colorDotView.isHidden = true
+        }
+    }
+
+    func updateText() {
+        update(mode: currentMode)
+    }
+}
+
 // MARK: - Key Handling Collection View
 
 class KeyHandlingCollectionView: NSCollectionView {
@@ -125,7 +223,14 @@ class IconGridViewController: NSViewController {
         collectionView.backgroundColors = [NSColor.clear]
         return collectionView
     }()
-    
+
+    private lazy var emptyStateView: EmptyStateView = {
+        let container = EmptyStateView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.isHidden = true
+        return container
+    }()
+
     // MARK: - Initialization
     
     init(directoryState: DirectoryState) {
@@ -157,7 +262,7 @@ class IconGridViewController: NSViewController {
         setupSubviews()
         setupConstraints()
         loadInitialData()
-        
+
         // Observe clipboard changes for cut appearance
         NotificationCenter.default.addObserver(
             self,
@@ -165,6 +270,21 @@ class IconGridViewController: NSViewController {
             name: FileClipboard.didChange,
             object: nil
         )
+
+        // Observe language changes
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(languageDidChange),
+            name: .languageChanged,
+            object: nil
+        )
+    }
+
+    @objc private func languageDidChange() {
+        // Update empty state text when language changes
+        if !emptyStateView.isHidden {
+            emptyStateView.updateText()
+        }
     }
 
     override func viewDidAppear() {
@@ -207,16 +327,23 @@ class IconGridViewController: NSViewController {
         view.addSubview(scrollView)
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
+        view.addSubview(emptyStateView)
+
         // Register for drag and drop
         view.registerForDraggedTypes([.fileURL])
     }
-    
+
     private func setupConstraints() {
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            emptyStateView.topAnchor.constraint(equalTo: view.topAnchor),
+            emptyStateView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            emptyStateView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            emptyStateView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
     }
     
@@ -231,8 +358,6 @@ class IconGridViewController: NSViewController {
         let isNavigation = lastDirectoryURL != currentURL
         lastDirectoryURL = currentURL
 
-        PPLog("[Nav] reloadData called, items: \(directoryState.filteredItems.count), isNavigation: \(isNavigation)")
-
         // For file system refresh (not navigation), preserve current selection by URL
         let savedSelectionURL: URL? = isNavigation ? nil : collectionView.selectionIndexPaths.first.flatMap { indexPath in
             return (collectionView.item(at: indexPath) as? IconGridItem)?.currentURL
@@ -241,20 +366,14 @@ class IconGridViewController: NSViewController {
         // For navigation, check if there's a saved selection to restore (e.g., goBack/goUp)
         let hasPendingRestore = isNavigation && (directoryState.getSavedSelection(for: currentURL) != nil)
 
-        PPLog("[Nav] savedSelectionURL: \(savedSelectionURL?.lastPathComponent ?? "nil"), hasPendingRestore: \(hasPendingRestore)")
-        PPLog("[Nav] scroll position before: \(scrollView.contentView.bounds.origin.y)")
-
         // Reset scroll position to top BEFORE reloadData when navigating to a new directory
         // This prevents the "scroll to bottom then jump to top" visual glitch
         // BUT NOT if there's a pending restore (goBack/goUp) - restoreSavedSelection will handle scrolling
         if isNavigation && !hasPendingRestore {
             scrollView.contentView.scroll(to: .zero)
-            PPLog("[Nav] Reset scroll to top before reloadData")
         }
 
         collectionView.reloadData()
-
-        PPLog("[Nav] scroll position after: \(scrollView.contentView.bounds.origin.y)")
 
         // Handle pending select and edit
         if let url = pendingSelectAndEditURL {
@@ -285,6 +404,20 @@ class IconGridViewController: NSViewController {
                     PPLog("[QL-Nav] IconGrid.reloadData restored selection by URL: \(url.lastPathComponent)")
                 }
             }
+        }
+
+        // Update empty state view
+        updateEmptyState()
+    }
+
+    /// Update empty state view based on current items and mode
+    private func updateEmptyState() {
+        let isEmpty = directoryState.filteredItems.isEmpty
+        emptyStateView.isHidden = !isEmpty
+        scrollView.isHidden = isEmpty
+
+        if isEmpty {
+            emptyStateView.update(mode: directoryState.virtualMode)
         }
     }
 

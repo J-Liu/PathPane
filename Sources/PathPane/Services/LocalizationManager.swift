@@ -37,6 +37,11 @@ func L(_ key: String) -> String {
     return LocalizationManager.localizedString(for: key)
 }
 
+func L(_ key: String, _ args: CVarArg...) -> String {
+    let format = LocalizationManager.localizedString(for: key)
+    return String(format: format, arguments: args)
+}
+
 // MARK: - Localization Manager
 
 enum LocalizationManager {
@@ -997,6 +1002,23 @@ enum LocalizationManager {
             .english: "Gray",
             .simplifiedChinese: "灰色",
             .traditionalChinese: "灰色"
+        ],
+
+        // Empty State
+        "empty.tag": [
+            .english: "No items with tag \"%@\"",
+            .simplifiedChinese: "当前颜色tag下无内容",
+            .traditionalChinese: "當前顏色tag下無內容"
+        ],
+        "empty.recents": [
+            .english: "No recent items",
+            .simplifiedChinese: "暂无最近使用的文件",
+            .traditionalChinese: "暫無最近使用的檔案"
+        ],
+        "empty.folder": [
+            .english: "This folder is empty",
+            .simplifiedChinese: "当前文件夹为空",
+            .traditionalChinese: "當前檔案夾為空"
         ]
     ]
 }

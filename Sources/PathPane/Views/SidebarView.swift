@@ -190,7 +190,9 @@ class SidebarView: NSView {
         }
     }
 
-    @objc private func windowKeyStatusChanged(_ notification: Notification) {}
+    @objc private func windowKeyStatusChanged(_ notification: Notification) {
+        // No longer needed - we use tinted images that don't change with selection
+    }
 
     @objc private func volumeDidChange(_ notification: Notification) {
         loadItems()
@@ -927,14 +929,20 @@ extension SidebarView: NSTableViewDelegate {
         let pointSize: CGFloat = item.tagColor != nil ? 12 : 18
         let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
         if let image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: item.title) {
-            cell.imageView?.image = image.withSymbolConfiguration(config)
             if let tagColor = item.tagColor {
-                cell.imageView?.contentTintColor = tagColor
+                // For tag items, create a tinted image that won't be affected by selection
+                // The system ignores contentTintColor for selected rows in sourceList style
+                let configuredImage = image.withSymbolConfiguration(config)
+                let tintedImage = configuredImage?.tinted(with: tagColor)
+                tintedImage?.isTemplate = false // Prevent system from applying its own tint
+                cell.imageView?.image = tintedImage
+                cell.imageView?.contentTintColor = nil
             } else {
+                cell.imageView?.image = image.withSymbolConfiguration(config)
                 cell.imageView?.contentTintColor = nil
             }
         }
-        
+
         // Highlight if this is the drop target row
         if row == dropTargetRow {
             cell.wantsLayer = true
