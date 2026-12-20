@@ -2327,13 +2327,29 @@ extension MainWindowController: QLPreviewPanelDelegate {
                     return false
                 }
 
+                let keyCodeName: String
+                switch keyCode {
+                case 123: keyCodeName = "Left"
+                case 124: keyCodeName = "Right"
+                case 125: keyCodeName = "Down"
+                case 126: keyCodeName = "Up"
+                default: keyCodeName = "\(keyCode)"
+                }
+                PPLog("[QL-Nav] Arrow key pressed: \(keyCodeName)")
 
                 // Get navigation target based on view layout
                 guard let newIndex = contentVC.getNavigationIndex(forKeyCode: keyCode) else {
+                    PPLog("[QL-Nav] No navigation index returned for keyCode \(keyCodeName)")
                     return false
                 }
 
+                if newIndex == 0 {
+                    PPLog("[QL-Nav] ⚠️⚠️⚠️ JUMP_TO_FIRST: newIndex = 0 from arrow key \(keyCodeName)")
+                }
+
                 let currentIndex = contentVC.getSelectedIndex() ?? -1
+                PPLog("[QL-Nav] currentIndex=\(currentIndex), newIndex=\(newIndex)")
+
                 if newIndex != currentIndex {
                     // Select the new item
                     contentVC.selectItemAtIndex(newIndex)

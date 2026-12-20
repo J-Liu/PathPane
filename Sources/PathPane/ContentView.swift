@@ -658,9 +658,11 @@ class ContentViewController: NSViewController {
         let items = directoryState.filteredItems
         let selected = getSelectedItems()
         guard let firstSelected = selected.first else {
+            PPLog("[QL-Nav] getSelectedIndex: no selection")
             return nil
         }
         let index = items.firstIndex { $0.url == firstSelected.url }
+        PPLog("[QL-Nav] getSelectedIndex: \(index ?? -1), selected=\(firstSelected.name)")
         return index
     }
 
@@ -671,32 +673,55 @@ class ContentViewController: NSViewController {
     func getNavigationIndex(forKeyCode keyCode: UInt16) -> Int? {
         let items = directoryState.filteredItems
         guard !items.isEmpty else { return nil }
-        let currentIndex = getSelectedIndex() ?? 0
-        
+        let currentIndex = getSelectedIndex()
+
+        if currentIndex == nil {
+            PPLog("[QL-Nav] ⚠️ JUMP_TO_FIRST: no current selection, defaulting to 0")
+        }
+
+        let resolvedIndex = currentIndex ?? 0
+
         switch currentViewMode {
         case .list, .columns:
             // List and column view: Up/Down navigate, Left/Right not used
             switch keyCode {
             case 126: // Up
-                return max(0, currentIndex - 1)
+                let target = max(0, resolvedIndex - 1)
+                if target == 0 && resolvedIndex != 0 {
+                    PPLog("[QL-Nav] ⚠️ JUMP_TO_FIRST: Up from \(resolvedIndex) to 0")
+                }
+                return target
             case 125: // Down
-                return min(items.count - 1, currentIndex + 1)
+                return min(items.count - 1, resolvedIndex + 1)
             default:
                 return nil
             }
-            
+
         case .icon:
-            return iconGridViewController?.navigationIndex(forKeyCode: keyCode, currentIndex: currentIndex, totalItems: items.count)
-            
+            let result = iconGridViewController?.navigationIndex(forKeyCode: keyCode, currentIndex: resolvedIndex, totalItems: items.count)
+            if result == 0 && resolvedIndex != 0 {
+                PPLog("[QL-Nav] ⚠️ JUMP_TO_FIRST: Icon nav from \(resolvedIndex) to 0, keyCode=\(keyCode)")
+            }
+            return result
+
         case .gallery:
-            return galleryViewController?.navigationIndex(forKeyCode: keyCode, currentIndex: currentIndex, totalItems: items.count)
+            let result = galleryViewController?.navigationIndex(forKeyCode: keyCode, currentIndex: resolvedIndex, totalItems: items.count)
+            if result == 0 && resolvedIndex != 0 {
+                PPLog("[QL-Nav] ⚠️ JUMP_TO_FIRST: Gallery nav from \(resolvedIndex) to 0, keyCode=\(keyCode)")
+            }
+            return result
         }
     }
 
     /// Select item at specific index and scroll to make it visible
     func selectItemAtIndex(_ index: Int) {
         let items = directoryState.filteredItems
-        guard index >= 0 && index < items.count else { return }
+        guard index >= 0 && index < items.count else {
+            PPLog("[QL-Nav] selectItemAtIndex: invalid index \(index)")
+            return
+        }
+
+        PPLog("[QL-Nav] selectItemAtIndex: \(index) -> \(items[index].name)")
 
         switch currentViewMode {
         case .list:
