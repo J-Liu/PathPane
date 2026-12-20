@@ -2356,6 +2356,12 @@ extension MainWindowController: QLPreviewPanelDelegate {
                     // Update the preview panel's data source and refresh
                     panel.dataSource = self
                     panel.reloadData()
+
+                    // Check if selection is still valid after reloadData
+                    let afterSelection = contentVC.getSelectedIndex()
+                    if afterSelection == nil {
+                        PPLog("[QL-Nav] ⚠️⚠️⚠️ SELECTION LOST after panel.reloadData()")
+                    }
                 }
                 return true
             }
