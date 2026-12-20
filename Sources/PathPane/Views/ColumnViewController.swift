@@ -297,18 +297,8 @@ class FileBrowserCell: NSBrowserCell {
 
     // Override draw to provide custom selection background
     override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
-        // Draw selection background over entire row if highlighted
-        if isHighlighted {
-            let fullRowRect = NSRect(
-                x: 0,
-                y: cellFrame.origin.y,
-                width: controlView.bounds.width,
-                height: cellFrame.height
-            )
-            let path = NSBezierPath(roundedRect: fullRowRect.insetBy(dx: 1, dy: 0), xRadius: 6, yRadius: 6)
-            NSColor.controlAccentColor.withAlphaComponent(0.22).setFill()
-            path.fill()
-        }
+        // Don't draw custom highlight - let NSBrowser handle it
+        // Previously this was causing double highlight (internal + external)
 
         // Draw icon
         let iconSize: CGFloat = 16
