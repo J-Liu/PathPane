@@ -6,9 +6,10 @@ import AppKit
 // MARK: - Menu Builder
 
 struct MenuBuilder {
-    
+
     // MARK: - Build Main Menu
-    
+
+    @MainActor
     static func buildMainMenu() -> NSMenu {
         let mainMenu = NSMenu()
         
@@ -37,7 +38,8 @@ struct MenuBuilder {
     }
     
     // MARK: - App Menu
-    
+
+    @MainActor
     private static func buildAppMenu() -> NSMenuItem {
         let appMenu = NSMenu()
         
@@ -53,9 +55,11 @@ struct MenuBuilder {
 
         let checkUpdateItem = NSMenuItem(
             title: L("menu.checkForUpdates"),
-            action: #selector(UpdateManager.checkForUpdates),
+            action: nil,
             keyEquivalent: ""
         )
+        checkUpdateItem.target = UpdateManager.shared
+        checkUpdateItem.action = #selector(UpdateManager.checkForUpdates)
         checkUpdateItem.image = NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: nil)
         appMenu.addItem(checkUpdateItem)
 
