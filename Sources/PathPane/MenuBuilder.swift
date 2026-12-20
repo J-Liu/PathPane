@@ -50,7 +50,7 @@ struct MenuBuilder {
         )
         
         appMenu.addItem(NSMenuItem.separator())
-        
+
         let checkUpdateItem = NSMenuItem(
             title: L("menu.checkForUpdates"),
             action: #selector(UpdateManager.checkForUpdates),

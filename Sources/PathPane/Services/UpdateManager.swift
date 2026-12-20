@@ -35,7 +35,7 @@ final class UpdateManager: NSObject {
         updaterController = SPUStandardUpdaterController(
             startingUpdater: true,
             updaterDelegate: self,
-            userDriverDelegate: nil
+            userDriverDelegate: self
         )
 
         // Disable Sparkle's built-in automatic check - we handle it ourselves
@@ -128,5 +128,11 @@ extension UpdateManager: SPUUpdaterDelegate {
                 recordUpdateCheck()
             }
         }
+    }
+}
+
+extension UpdateManager: SPUStandardUserDriverDelegate {
+    nonisolated func supportsGentleScheduledUpdateReminders() -> Bool {
+        return true
     }
 }
