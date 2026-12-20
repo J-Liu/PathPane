@@ -365,6 +365,8 @@ class ColumnViewController: NSViewController {
     private var childrenCache: [URL: [FileItem]] = [:]
     // Cache for icons
     private var iconCache: [URL: NSImage] = [:]
+    // Cache for column items to avoid repeated traversal
+    private var columnItemsCache: [Int: [Any]] = [:]
     // Flag to track if UI has been configured
     private var hasConfiguredUI = false
 
@@ -494,6 +496,7 @@ class ColumnViewController: NSViewController {
         // Clear cache when directory changes
         childrenCache.removeAll()
         iconCache.removeAll()
+        columnItemsCache.removeAll()
         rootItems = directoryState.filteredItems
         browser.loadColumnZero()
     }
@@ -538,6 +541,7 @@ class ColumnViewController: NSViewController {
         // Clear cache on reload
         childrenCache.removeAll()
         iconCache.removeAll()
+        columnItemsCache.removeAll()
         rootItems = directoryState.filteredItems
         browser.loadColumnZero()
 
@@ -797,30 +801,42 @@ extension ColumnViewController: NSBrowserDelegate {
         if column == 0 {
             guard row < rootItems.count else { return nil }
             return rootItems[row]
-        } else {
-            // Traverse to find the item at this row and column
-            var currentItems: [Any] = rootItems
-            for c in 0..<column {
-                let r = browser.selectedRow(inColumn: c)
-                if r >= 0 && r < currentItems.count {
-                    let parentItem = currentItems[r]
-                    if let fileItem = parentItem as? FileItem {
-                        if fileItem.isDirectory {
-                            currentItems = loadChildren(for: fileItem)
-                        } else {
-                            // File shows preview item
-                            currentItems = [PreviewItem(fileItem: fileItem)]
-                        }
+        }
+        
+        // Check if we have cached items for this column
+        if let cachedItems = columnItemsCache[column] {
+            guard row < cachedItems.count else { return nil }
+            return cachedItems[row]
+        }
+        
+        // Build items for this column by traversing from root
+        var currentItems: [Any] = rootItems
+        for c in 0..<column {
+            let r = browser.selectedRow(inColumn: c)
+            if r >= 0 && r < currentItems.count {
+                let parentItem = currentItems[r]
+                if let fileItem = parentItem as? FileItem {
+                    if fileItem.isDirectory {
+                        currentItems = loadChildren(for: fileItem)
+                    } else {
+                        // File shows preview item
+                        currentItems = [PreviewItem(fileItem: fileItem)]
                     }
                 }
             }
-            return row < currentItems.count ? currentItems[row] : nil
         }
+        
+        // Cache the items for this column
+        columnItemsCache[column] = currentItems
+        
+        return row < currentItems.count ? currentItems[row] : nil
     }
     
     // MARK: - Selection handling
     
     func browser(_ browser: NSBrowser, selectionDidChange items: [Any]) {
+        // Clear column cache when selection changes
+        columnItemsCache.removeAll()
         selectedItem = items.first as? FileItem
         notifySelectionChange()
         updateWindowTitleFromSelection()
