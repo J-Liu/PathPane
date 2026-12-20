@@ -22,11 +22,29 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var viewMenuDelegate: ViewMenuDelegate?
     private var settingsWindowController: SettingsWindowController?
 
+    // MARK: - Menu Actions
+
+    @objc func toggleSidebar(_ sender: Any?) {
+        windowControllers.first?.toggleSidebar(sender)
+    }
+
+    @objc func closeWindow(_ sender: Any?) {
+        windowControllers.first?.closeWindow(sender)
+    }
+
     // MARK: - Menu Item Validation
 
     @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         // Always enable "Show All" menu item
         if menuItem.action == #selector(NSApplication.unhideAllApplications(_:)) {
+            return true
+        }
+        // Always enable toggleSidebar
+        if menuItem.action == #selector(toggleSidebar(_:)) {
+            return true
+        }
+        // Always enable closeWindow
+        if menuItem.action == #selector(closeWindow(_:)) {
             return true
         }
         return menuItem.isEnabled

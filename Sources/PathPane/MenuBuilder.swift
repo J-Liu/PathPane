@@ -188,10 +188,10 @@ struct MenuBuilder {
 
         let closeWindowItem = NSMenuItem(
             title: L("menu.closeWindow"),
-            action: #selector(MainWindowController.closeWindow(_:)),
+            action: #selector(AppDelegate.closeWindow),
             keyEquivalent: "w"
         )
-        closeWindowItem.keyEquivalentModifierMask = [.shift, .command]
+        closeWindowItem.keyEquivalentModifierMask = [.option, .command]
         fileMenu.addItem(closeWindowItem)
 
         let menuItem = NSMenuItem(title: L("menu.file"), action: nil, keyEquivalent: "")
@@ -290,13 +290,12 @@ struct MenuBuilder {
     private static func buildViewMenu() -> NSMenuItem {
         let viewMenu = NSMenu(title: L("menu.view"))
 
-        // Toggle Sidebar
+        // Toggle Sidebar - use Cmd+B shortcut
         let toggleSidebarItem = NSMenuItem(
             title: L("menu.toggleSidebar"),
-            action: #selector(MainWindowController.toggleSidebar),
-            keyEquivalent: "s"
+            action: #selector(AppDelegate.toggleSidebar),
+            keyEquivalent: "b"
         )
-        toggleSidebarItem.keyEquivalentModifierMask = [.command, .control]
         viewMenu.addItem(toggleSidebarItem)
 
         viewMenu.addItem(NSMenuItem.separator())
