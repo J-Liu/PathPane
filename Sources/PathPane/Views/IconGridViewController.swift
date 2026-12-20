@@ -224,6 +224,12 @@ class IconGridViewController: NSViewController {
     // MARK: - Public Methods
 
     func reloadData() {
+        // Save current selection before reload
+        let savedSelectionName: String? = collectionView.selectionIndexPaths.first.flatMap { indexPath in
+            guard indexPath.item < directoryState.filteredItems.count else { return nil }
+            return directoryState.filteredItems[indexPath.item].name
+        }
+
         collectionView.reloadData()
 
         // Handle pending select and edit
@@ -243,6 +249,13 @@ class IconGridViewController: NSViewController {
                 // Just give up
                 pendingSelectAndEditURL = nil
                 directoryState.resumeWatcher()
+            }
+        } else if let name = savedSelectionName {
+            // Restore saved selection after reload
+            if let index = directoryState.filteredItems.firstIndex(where: { $0.name == name }) {
+                let indexPath = IndexPath(item: index, section: 0)
+                collectionView.selectItems(at: [indexPath], scrollPosition: [])
+                PPLog("[QL-Nav] ⚠️⚠️⚠️ IconGrid.reloadData restored selection: \(name) at index \(index)")
             }
         }
     }
