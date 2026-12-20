@@ -139,6 +139,14 @@ class DirectoryState {
         currentURL.path != "/"
     }
 
+    /// Check if current directory is the Trash
+    var isTrashDirectory: Bool {
+        guard let trashURL = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else {
+            return false
+        }
+        return currentURL == trashURL
+    }
+
     // MARK: - Private Properties
 
     private var fileSystemProvider: FileSystemProvider

@@ -158,7 +158,123 @@ enum ContextMenuBuilder {
         
         return menu
     }
-    
+
+    // MARK: - Trash Item Context Menu
+
+    static func buildTrashItemContextMenu(
+        selectedItems: [FileItem],
+        putBackAction: @escaping ([FileItem]) -> Void,
+        deleteImmediatelyAction: @escaping ([FileItem]) -> Void,
+        emptyTrashAction: @escaping () -> Void,
+        getInfoAction: @escaping (FileItem) -> Void,
+        renameAction: @escaping () -> Void,
+        quickLookAction: @escaping ([URL]) -> Void,
+        tagAction: @escaping (String) -> Void,
+        clearTagsAction: @escaping () -> Void
+    ) -> NSMenu {
+        let menu = NSMenu()
+        let handler = ContextMenuHandler.shared
+
+        let hasSelection = !selectedItems.isEmpty
+        let selectedItem = selectedItems.first
+
+        // Put Back
+        let putBackItem = NSMenuItem(title: "Put Back", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        putBackItem.target = handler
+        putBackItem.representedObject = { putBackAction(selectedItems) }
+        putBackItem.isEnabled = hasSelection
+        menu.addItem(putBackItem)
+
+        // Delete Immediately
+        let deleteItem = NSMenuItem(title: "Delete Immediately", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        deleteItem.target = handler
+        deleteItem.representedObject = { deleteImmediatelyAction(selectedItems) }
+        deleteItem.isEnabled = hasSelection
+        menu.addItem(deleteItem)
+
+        // Empty Trash
+        let emptyTrashItem = NSMenuItem(title: "Empty Trash", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        emptyTrashItem.target = handler
+        emptyTrashItem.representedObject = emptyTrashAction
+        menu.addItem(emptyTrashItem)
+
+        menu.addItem(NSMenuItem.separator())
+
+        // Get Info
+        let getInfoItem = NSMenuItem(title: L("menu.getInfo"), action: #selector(handler.performAction(_:)), keyEquivalent: "i")
+        getInfoItem.keyEquivalentModifierMask = .command
+        getInfoItem.target = handler
+        if let item = selectedItem {
+            getInfoItem.representedObject = { getInfoAction(item) }
+        }
+        getInfoItem.isEnabled = hasSelection
+        menu.addItem(getInfoItem)
+
+        // Rename
+        let renameItem = NSMenuItem(title: L("menu.rename"), action: #selector(handler.performAction(_:)), keyEquivalent: "\r")
+        renameItem.keyEquivalentModifierMask = []
+        renameItem.target = handler
+        renameItem.representedObject = renameAction
+        renameItem.isEnabled = hasSelection
+        menu.addItem(renameItem)
+
+        // Quick Look
+        let quickLookItem = NSMenuItem(title: L("menu.quickLook"), action: #selector(handler.performAction(_:)), keyEquivalent: " ")
+        quickLookItem.target = handler
+        quickLookItem.representedObject = { quickLookAction(selectedItems.map { $0.url }) }
+        quickLookItem.isEnabled = hasSelection
+        menu.addItem(quickLookItem)
+
+        // Tags
+        let tagsItem = NSMenuItem(title: L("menu.tags"), action: nil, keyEquivalent: "")
+        tagsItem.submenu = buildTagsMenu(tagAction: tagAction, clearTagsAction: clearTagsAction)
+        tagsItem.isEnabled = hasSelection
+        menu.addItem(tagsItem)
+
+        return menu
+    }
+
+    // MARK: - Trash Background Context Menu
+
+    static func buildTrashBackgroundContextMenu(
+        emptyTrashAction: @escaping () -> Void,
+        getInfoAction: @escaping () -> Void,
+        viewModeAction: @escaping (ViewMode) -> Void,
+        sortByAction: @escaping (SortBy) -> Void,
+        currentViewMode: ViewMode,
+        currentSortBy: SortBy
+    ) -> NSMenu {
+        let menu = NSMenu()
+        let handler = ContextMenuHandler.shared
+
+        // Empty Trash
+        let emptyTrashItem = NSMenuItem(title: "Empty Trash", action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        emptyTrashItem.target = handler
+        emptyTrashItem.representedObject = emptyTrashAction
+        menu.addItem(emptyTrashItem)
+
+        // Get Info
+        let getInfoItem = NSMenuItem(title: L("menu.getInfo"), action: #selector(handler.performAction(_:)), keyEquivalent: "i")
+        getInfoItem.keyEquivalentModifierMask = .command
+        getInfoItem.target = handler
+        getInfoItem.representedObject = getInfoAction
+        menu.addItem(getInfoItem)
+
+        menu.addItem(NSMenuItem.separator())
+
+        // View submenu
+        let viewItem = NSMenuItem(title: L("menu.view"), action: nil, keyEquivalent: "")
+        viewItem.submenu = buildViewMenu(currentViewMode: currentViewMode, viewModeAction: viewModeAction)
+        menu.addItem(viewItem)
+
+        // Sort By submenu
+        let sortByItem = NSMenuItem(title: "Sort By", action: nil, keyEquivalent: "")
+        sortByItem.submenu = buildSortByMenu(currentSortBy: currentSortBy, sortByAction: sortByAction)
+        menu.addItem(sortByItem)
+
+        return menu
+    }
+
     // MARK: - Background Context Menu
     
     static func buildBackgroundContextMenu(
@@ -334,14 +450,31 @@ enum ContextMenuBuilder {
     private static func buildViewMenu(currentViewMode: ViewMode, viewModeAction: @escaping (ViewMode) -> Void) -> NSMenu {
         let menu = NSMenu()
         let handler = ContextMenuHandler.shared
-        
+
         for mode in ViewMode.allCases {
             let menuItem = NSMenuItem(title: mode.displayName, action: #selector(handler.performAction(_:)), keyEquivalent: "")
             menuItem.target = handler
             menuItem.representedObject = { viewModeAction(mode) }
             menu.addItem(menuItem)
         }
-        
+
+        return menu
+    }
+
+    private static func buildSortByMenu(currentSortBy: SortBy, sortByAction: @escaping (SortBy) -> Void) -> NSMenu {
+        let menu = NSMenu()
+        let handler = ContextMenuHandler.shared
+
+        for sortOption in SortBy.allCases {
+            let menuItem = NSMenuItem(title: sortOption.displayName, action: #selector(handler.performAction(_:)), keyEquivalent: "")
+            menuItem.target = handler
+            menuItem.representedObject = { sortByAction(sortOption) }
+            if sortOption == currentSortBy {
+                menuItem.state = .on
+            }
+            menu.addItem(menuItem)
+        }
+
         return menu
     }
 }

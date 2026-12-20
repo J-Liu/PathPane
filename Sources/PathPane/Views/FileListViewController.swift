@@ -1405,15 +1405,21 @@ extension FileListViewController: DropTargetViewDelegate {
 // MARK: - NSMenuDelegate
 
 extension FileListViewController: NSMenuDelegate {
-    
+
     func menuNeedsUpdate(_ menu: NSMenu) {
+        // If in Trash directory, build Trash-specific menu
+        if directoryState.isTrashDirectory {
+            buildTrashMenu(menu)
+            return
+        }
+
         let selectedRows = tableView.selectedRowIndexes
         let hasSelection = !selectedRows.isEmpty
         let hasSingleSelection = selectedRows.count == 1
         let selectedItems = selectedRows.compactMap { $0 < directoryState.filteredItems.count ? directoryState.filteredItems[$0] : nil }
         let hasFolder = selectedItems.contains { $0.isDirectory }
         let hasZip = selectedItems.contains { $0.fileExtension.lowercased() == "zip" }
-        
+
         // Update menu items based on selection
         for item in menu.items {
             switch item.title {
@@ -1454,6 +1460,167 @@ extension FileListViewController: NSMenuDelegate {
             default:
                 break
             }
+        }
+    }
+
+    private func buildTrashMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+
+        let selectedRows = tableView.selectedRowIndexes
+        let hasSelection = !selectedRows.isEmpty
+
+        // Put Back
+        let putBackItem = NSMenuItem(title: "Put Back", action: #selector(putBackItems(_:)), keyEquivalent: "")
+        putBackItem.isEnabled = hasSelection
+        menu.addItem(putBackItem)
+
+        // Delete Immediately
+        let deleteItem = NSMenuItem(title: "Delete Immediately", action: #selector(deleteImmediately(_:)), keyEquivalent: "")
+        deleteItem.isEnabled = hasSelection
+        menu.addItem(deleteItem)
+
+        // Empty Trash
+        let emptyItem = NSMenuItem(title: "Empty Trash", action: #selector(emptyTrash(_:)), keyEquivalent: "")
+        menu.addItem(emptyItem)
+
+        menu.addItem(NSMenuItem.separator())
+
+        // Get Info
+        let infoItem = NSMenuItem(title: "Get Info", action: #selector(getInfoForSelectedItem), keyEquivalent: "i")
+        infoItem.keyEquivalentModifierMask = NSEvent.ModifierFlags.command
+        infoItem.isEnabled = hasSelection
+        menu.addItem(infoItem)
+
+        // Rename
+        let renameItem = NSMenuItem(title: "Rename…", action: #selector(renameSelectedItem), keyEquivalent: "\r")
+        renameItem.keyEquivalentModifierMask = []
+        renameItem.isEnabled = hasSelection
+        menu.addItem(renameItem)
+
+        // Quick Look
+        let qlItem = NSMenuItem(title: "Quick Look", action: #selector(quickLookSelectedItem), keyEquivalent: " ")
+        qlItem.isEnabled = hasSelection
+        menu.addItem(qlItem)
+
+        // Tags
+        let tagsItem = NSMenuItem(title: "Tags", action: nil, keyEquivalent: "")
+        tagsItem.submenu = buildTagsSubmenu()
+        tagsItem.isEnabled = hasSelection
+        menu.addItem(tagsItem)
+    }
+
+    private func buildTagsSubmenu() -> NSMenu {
+        let menu = NSMenu()
+        for (name, _) in SidebarTags.values {
+            let item = NSMenuItem(title: name, action: #selector(applyTagFromMenu(_:)), keyEquivalent: "")
+            menu.addItem(item)
+        }
+        menu.addItem(NSMenuItem.separator())
+        let clearItem = NSMenuItem(title: "Clear", action: #selector(clearTagsFromMenu), keyEquivalent: "")
+        menu.addItem(clearItem)
+        return menu
+    }
+
+    @objc func putBackItems(_ sender: Any?) {
+        let selectedRows = tableView.selectedRowIndexes
+        for row in selectedRows {
+            guard row < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[row]
+            do {
+                let originalURL = try getOriginalURL(for: item)
+                try FileManager.default.moveItem(at: item.url, to: originalURL)
+            } catch {
+                print("Error putting back item: \(error)")
+            }
+        }
+        directoryState.reload()
+    }
+
+    private func getOriginalURL(for item: FileItem) throws -> URL {
+        let homeURL = FileManager.default.homeDirectoryForCurrentUser
+        var destURL = homeURL.appendingPathComponent(item.name)
+        var counter = 1
+        while FileManager.default.fileExists(atPath: destURL.path) {
+            let nameWithoutExt = item.name.replacingOccurrences(of: ".\(item.fileExtension)", with: "")
+            let ext = item.fileExtension
+            let newName = ext.isEmpty ? "\(nameWithoutExt) \(counter)" : "\(nameWithoutExt) \(counter).\(ext)"
+            destURL = homeURL.appendingPathComponent(newName)
+            counter += 1
+        }
+        return destURL
+    }
+
+    @objc func deleteImmediately(_ sender: Any?) {
+        let selectedRows = tableView.selectedRowIndexes
+        let selectedItems = selectedRows.compactMap { $0 < directoryState.filteredItems.count ? directoryState.filteredItems[$0] : nil }
+
+        let alert = NSAlert()
+        alert.messageText = "Delete Immediately"
+        alert.informativeText = "Are you sure you want to permanently delete \(selectedItems.count == 1 ? "'\(selectedItems[0].name)'" : "\(selectedItems.count) items")? This cannot be undone."
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+        alert.alertStyle = .critical
+
+        alert.beginSheetModal(for: view.window!) { [weak self] response in
+            if response == .alertFirstButtonReturn {
+                for item in selectedItems {
+                    do {
+                        try FileManager.default.removeItem(at: item.url)
+                    } catch {
+                        print("Error deleting item: \(error)")
+                    }
+                }
+                self?.directoryState.reload()
+            }
+        }
+    }
+
+    @objc func emptyTrash(_ sender: Any?) {
+        let alert = NSAlert()
+        alert.messageText = "Empty Trash"
+        alert.informativeText = "Are you sure you want to permanently delete all items in the Trash?"
+        alert.addButton(withTitle: "Empty Trash")
+        alert.addButton(withTitle: "Cancel")
+        alert.alertStyle = .critical
+
+        alert.beginSheetModal(for: view.window!) { [weak self] response in
+            if response == .alertFirstButtonReturn {
+                self?.performEmptyTrash()
+            }
+        }
+    }
+
+    private func performEmptyTrash() {
+        guard let trashURL = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else {
+            return
+        }
+
+        do {
+            let items = try FileManager.default.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: nil)
+            for item in items {
+                try FileManager.default.removeItem(at: item)
+            }
+            directoryState.reload()
+        } catch {
+            print("Error emptying trash: \(error)")
+        }
+    }
+
+    @objc func applyTagFromMenu(_ sender: NSMenuItem) {
+        let selectedRows = tableView.selectedRowIndexes
+        for row in selectedRows {
+            guard row < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[row]
+            setFinderTag(url: item.url, tagName: sender.title)
+        }
+    }
+
+    @objc func clearTagsFromMenu() {
+        let selectedRows = tableView.selectedRowIndexes
+        for row in selectedRows {
+            guard row < directoryState.filteredItems.count else { continue }
+            let item = directoryState.filteredItems[row]
+            _ = TagManager.shared.removeTags(from: item.url)
         }
     }
     

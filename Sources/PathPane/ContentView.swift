@@ -48,6 +48,35 @@ class ContentViewController: NSViewController {
     }()
     
     private var searchScopeContainerBottomConstraint: NSLayoutConstraint?
+
+    // Trash info bar
+    private lazy var trashInfoBar: NSView = {
+        let view = NSView()
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.isHidden = true
+        view.wantsLayer = true
+        return view
+    }()
+
+    private lazy var trashLabel: NSTextField = {
+        let field = NSTextField(labelWithString: "Trash")
+        field.translatesAutoresizingMaskIntoConstraints = false
+        field.font = .systemFont(ofSize: 13, weight: .semibold)
+        return field
+    }()
+
+    private lazy var emptyTrashButton: NSButton = {
+        let button = NSButton()
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.title = "Empty"
+        button.bezelStyle = .rounded
+        button.controlSize = .small
+        button.target = self
+        button.action = #selector(emptyTrashClicked(_:))
+        return button
+    }()
+
+    private var trashInfoBarBottomConstraint: NSLayoutConstraint?
     
     // MARK: - Initialization
     
@@ -116,25 +145,43 @@ class ContentViewController: NSViewController {
         // Add search scope container at top
         view.addSubview(searchScopeContainer)
         searchScopeContainer.addSubview(searchScopeSegment)
-        
+
+        // Add trash info bar
+        view.addSubview(trashInfoBar)
+        trashInfoBar.addSubview(trashLabel)
+        trashInfoBar.addSubview(emptyTrashButton)
+
         // Add container for file views
         view.addSubview(containerView)
     }
 
     private func setupConstraints() {
         searchScopeContainerBottomConstraint = containerView.topAnchor.constraint(equalTo: view.topAnchor)
-        
+        trashInfoBarBottomConstraint = containerView.topAnchor.constraint(equalTo: view.topAnchor)
+
         NSLayoutConstraint.activate([
             // Search scope container
             searchScopeContainer.topAnchor.constraint(equalTo: view.topAnchor),
             searchScopeContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             searchScopeContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             searchScopeContainer.heightAnchor.constraint(equalToConstant: 32),
-            
+
             searchScopeSegment.centerXAnchor.constraint(equalTo: searchScopeContainer.centerXAnchor),
             searchScopeSegment.centerYAnchor.constraint(equalTo: searchScopeContainer.centerYAnchor),
             searchScopeSegment.widthAnchor.constraint(equalToConstant: 200),
-            
+
+            // Trash info bar
+            trashInfoBar.topAnchor.constraint(equalTo: view.topAnchor),
+            trashInfoBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            trashInfoBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            trashInfoBar.heightAnchor.constraint(equalToConstant: 36),
+
+            trashLabel.leadingAnchor.constraint(equalTo: trashInfoBar.leadingAnchor, constant: 12),
+            trashLabel.centerYAnchor.constraint(equalTo: trashInfoBar.centerYAnchor),
+
+            emptyTrashButton.trailingAnchor.constraint(equalTo: trashInfoBar.trailingAnchor, constant: -12),
+            emptyTrashButton.centerYAnchor.constraint(equalTo: trashInfoBar.centerYAnchor),
+
             // Container
             searchScopeContainerBottomConstraint!,
             containerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -144,7 +191,7 @@ class ContentViewController: NSViewController {
     }
     
     // MARK: - Search Scope
-    
+
     func updateSearchMode(isSearching: Bool) {
         if isSearching {
             searchScopeContainer.isHidden = false
@@ -155,7 +202,7 @@ class ContentViewController: NSViewController {
         }
         view.layoutSubtreeIfNeeded()
     }
-    
+
     @objc private func searchScopeChanged(_ sender: NSSegmentedControl) {
         let newScope: SearchScope = sender.selectedSegment == 0 ? .currentDirectory : .entireDisk
         directoryState.searchScope = newScope
@@ -166,6 +213,53 @@ class ContentViewController: NSViewController {
     
     func setSearchScope(_ scope: SearchScope) {
         searchScopeSegment.selectedSegment = scope == .currentDirectory ? 0 : 1
+    }
+
+    // MARK: - Trash Info Bar
+
+    private func updateTrashInfoBar() {
+        let isTrash = directoryState.isTrashDirectory
+        trashInfoBar.isHidden = !isTrash
+
+        if isTrash {
+            // Ensure trash info bar is above other content
+            searchScopeContainer.isHidden = true
+            searchScopeContainerBottomConstraint?.constant = 36
+        } else {
+            searchScopeContainerBottomConstraint?.constant = 0
+        }
+        view.layoutSubtreeIfNeeded()
+    }
+
+    @objc private func emptyTrashClicked(_ sender: NSButton) {
+        let alert = NSAlert()
+        alert.messageText = "Empty Trash"
+        alert.informativeText = "Are you sure you want to permanently delete all items in the Trash?"
+        alert.addButton(withTitle: "Empty Trash")
+        alert.addButton(withTitle: "Cancel")
+        alert.alertStyle = .critical
+
+        alert.beginSheetModal(for: view.window!) { [weak self] response in
+            if response == .alertFirstButtonReturn {
+                self?.performEmptyTrash()
+            }
+        }
+    }
+
+    private func performEmptyTrash() {
+        guard let trashURL = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else {
+            return
+        }
+
+        do {
+            let items = try FileManager.default.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: nil)
+            for item in items {
+                try FileManager.default.removeItem(at: item)
+            }
+            directoryState.reload()
+        } catch {
+            print("Error emptying trash: \(error)")
+        }
     }
     
     // MARK: - View Mode Switching
@@ -623,7 +717,7 @@ class ContentViewController: NSViewController {
         let currentPath = directoryState.currentURL.path
         let newMode: ViewMode
         var newUsesCustomViewMode: Bool
-        
+
         if let customMode = settings.viewMode(for: currentPath) {
             newMode = customMode
             newUsesCustomViewMode = true
@@ -631,13 +725,16 @@ class ContentViewController: NSViewController {
             newMode = settings.viewMode
             newUsesCustomViewMode = false
         }
-        
+
         // Only update if mode actually changed
         if newMode != _currentViewMode || newUsesCustomViewMode != usesCustomViewMode {
             _currentViewMode = newMode
             usesCustomViewMode = newUsesCustomViewMode
             switchToViewMode(_currentViewMode, force: true)
         }
+
+        // Update trash info bar visibility
+        updateTrashInfoBar()
     }
 
     @objc private func globalViewModeDidChange(_ notification: Notification) {
