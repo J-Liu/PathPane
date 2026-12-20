@@ -5,7 +5,7 @@ A native macOS file browser built with pure AppKit.
 ## Features
 
 - **Four View Modes**: List, Icon, Column, and Gallery views
-- **Dual Pane Mode**: Split view for easy file management (Cmd+U)
+- **Dual Pane Mode**: Split view for easy file management (Cmd+D)
 - **Multi-tab Support**: Create and manage multiple tabs with Cmd+T/Cmd+W
 - **Smart Navigation**: Back, Forward, Up, and path bar with auto-completion
 - **Breadcrumb Navigation**: Click any path component to navigate
@@ -45,7 +45,7 @@ A native macOS file browser built with pure AppKit.
 
 ### Display
 - `Cmd+Shift+.` - Show/Hide Hidden Files
-- `Cmd+U` - Toggle Dual Pane Mode
+- `Cmd+D` - Toggle Dual Pane Mode
 
 ### File Operations
 - `Cmd+C` - Copy
