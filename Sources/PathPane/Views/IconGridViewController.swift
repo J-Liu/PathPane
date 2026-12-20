@@ -1026,17 +1026,20 @@ class IconGridItem: NSCollectionViewItem {
         labelSelectionView = nil
 
         if isSelected {
+            // Force layout to ensure nameLabel has correct height for multi-line text
+            view.layoutSubtreeIfNeeded()
+
             // Calculate selection frame based on actual content
             let iconFrame = iconView.frame
             let labelFrame = nameLabel.frame
-            
+
             // Union of icon and label frames
             let contentRect = iconFrame.union(labelFrame)
-            
+
             // Add padding around content
             let padding: CGFloat = 6
             let selectionRect = contentRect.insetBy(dx: -padding, dy: -padding)
-            
+
             let selection = NSView(frame: selectionRect)
             selection.wantsLayer = true
             selection.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
@@ -1046,7 +1049,7 @@ class IconGridItem: NSCollectionViewItem {
 
             iconSelectionView = selection
         }
-        
+
         updateCutAppearance()
     }
     

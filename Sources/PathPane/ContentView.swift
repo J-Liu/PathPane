@@ -802,16 +802,20 @@ class ContentViewController: NSViewController {
     private func restoreSavedSelection() {
         let currentURL = directoryState.currentURL
         guard let itemName = directoryState.getSavedSelection(for: currentURL) else {
+            PPLog("[Nav] No saved selection for: \(currentURL.lastPathComponent)")
             return
         }
+        PPLog("[Nav] Restoring saved selection: \(itemName) in \(currentURL.lastPathComponent)")
         // Clear the saved selection after using it
         directoryState.saveSelection(for: currentURL, itemName: nil)
 
         // Find the item index
         let items = directoryState.filteredItems
         guard let index = items.firstIndex(where: { $0.name == itemName }) else {
+            PPLog("[Nav] Item not found: \(itemName)")
             return
         }
+        PPLog("[Nav] Found at index: \(index) of \(items.count)")
 
         // Select and scroll to the item
         selectItemAtIndex(index)
