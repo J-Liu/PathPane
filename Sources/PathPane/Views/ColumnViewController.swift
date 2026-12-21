@@ -207,14 +207,19 @@ class ColumnPreviewView: NSView {
         } else if ["txt", "md", "json", "xml", "swift", "py", "js", "ts", "css", "html"].contains(ext) {
             if let data = try? Data(contentsOf: item.url, options: .mappedIfSafe),
                let text = String(data: data.prefix(50000), encoding: .utf8),
-               !text.isEmpty {
+               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 // Show text preview for non-empty files
                 textView.isHidden = false
                 textContent.string = text
+                PPLog("[ColumnView] Text preview for: \(item.name), length: \(text.count)")
             } else {
                 // Show document icon for empty files
                 iconView.isHidden = false
-                iconView.image = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
+                let config = NSImage.SymbolConfiguration(pointSize: 64, weight: .regular)
+                let docImage = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)?
+                    .withSymbolConfiguration(config)
+                iconView.image = docImage
+                PPLog("[ColumnView] Empty text file, showing doc.text icon for: \(item.name), image: \(docImage != nil ? "OK" : "NIL")")
             }
         } else {
             iconView.isHidden = false

@@ -434,7 +434,7 @@ class GalleryViewController: NSViewController {
                 showTextPreview(for: item)
             } else {
                 // Empty text file - show document icon
-                showIconPreview(for: item)
+                showEmptyTextIcon()
             }
         case .other:
             showIconPreview(for: item)
@@ -556,6 +556,15 @@ class GalleryViewController: NSViewController {
 
         let icon = NSWorkspace.shared.icon(forFile: item.url.path)
         iconPreview.image = IconRenderer.bitmap(icon, pixels: 256) // 2x for retina
+    }
+
+    private func showEmptyTextIcon() {
+        iconPreview.isHidden = false
+        let config = NSImage.SymbolConfiguration(pointSize: 128, weight: .regular)
+        let docImage = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config)
+        iconPreview.image = docImage
+        PPLog("[Gallery] Empty text file, showing doc.text icon, image: \(docImage != nil ? "OK" : "NIL")")
     }
     
     // MARK: - Helpers
