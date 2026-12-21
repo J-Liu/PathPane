@@ -380,8 +380,6 @@ class ColumnViewController: NSViewController {
     private var childrenCache: [URL: [FileItem]] = [:]
     // Cache for icons
     private var iconCache: [URL: NSImage] = [:]
-    // Cache for column items to avoid repeated traversal
-    private var columnItemsCache: [Int: [Any]] = [:]
     // Cache for tag colors
     private var tagColorCache: [URL: NSColor?] = [:]
     // Flag to track if UI has been configured
@@ -513,7 +511,6 @@ class ColumnViewController: NSViewController {
         // Clear cache when directory changes
         childrenCache.removeAll()
         iconCache.removeAll()
-        columnItemsCache.removeAll()
         tagColorCache.removeAll()
         rootItems = directoryState.filteredItems
         browser.loadColumnZero()
@@ -564,7 +561,6 @@ class ColumnViewController: NSViewController {
         // Clear cache on reload
         childrenCache.removeAll()
         iconCache.removeAll()
-        columnItemsCache.removeAll()
         tagColorCache.removeAll()
         rootItems = directoryState.filteredItems
         browser.loadColumnZero()
@@ -784,11 +780,10 @@ extension ColumnViewController: NSBrowserDelegate {
     }
     
     // MARK: - Row height
-    
+
     func browser(_ browser: NSBrowser, heightOfRow row: Int, inColumn columnIndex: Int) -> CGFloat {
-        // Check if this column shows a preview
-        if let item = getItemAt(row: row, column: columnIndex), item is PreviewItem {
-            // Get the column height
+        // Check if this row shows a preview - use browser's item method
+        if browser.item(atRow: row, inColumn: columnIndex) is PreviewItem {
             return browser.frame.height - 20
         }
         return 24
@@ -799,8 +794,8 @@ extension ColumnViewController: NSBrowserDelegate {
     func browser(_ browser: NSBrowser, willDisplayCell cell: Any, atRow row: Int, column: Int) {
         guard let browserCell = cell as? FileBrowserCell else { return }
 
-        // Get the item for this row
-        let item = getItemAt(row: row, column: column)
+        // Get the item directly from browser - no filesystem access
+        let item = browser.item(atRow: row, inColumn: column)
 
         if let item = item as? FileItem {
             // Set the icon using cache
@@ -832,48 +827,9 @@ extension ColumnViewController: NSBrowserDelegate {
         return nil
     }
     
-    // MARK: - Helper to get item at row/column
-    
-    private func getItemAt(row: Int, column: Int) -> Any? {
-        if column == 0 {
-            guard row < rootItems.count else { return nil }
-            return rootItems[row]
-        }
-        
-        // Check if we have cached items for this column
-        if let cachedItems = columnItemsCache[column] {
-            guard row < cachedItems.count else { return nil }
-            return cachedItems[row]
-        }
-        
-        // Build items for this column by traversing from root
-        var currentItems: [Any] = rootItems
-        for c in 0..<column {
-            let r = browser.selectedRow(inColumn: c)
-            if r >= 0 && r < currentItems.count {
-                let parentItem = currentItems[r]
-                if let fileItem = parentItem as? FileItem {
-                    if fileItem.isDirectory {
-                        currentItems = loadChildren(for: fileItem)
-                    } else {
-                        // File shows preview item
-                        currentItems = [PreviewItem(fileItem: fileItem)]
-                    }
-                }
-            }
-        }
-        
-        // Cache the items for this column
-        columnItemsCache[column] = currentItems
-        
-        return row < currentItems.count ? currentItems[row] : nil
-    }
-    
     // MARK: - Selection handling
-    
+
     func browser(_ browser: NSBrowser, selectionDidChange items: [Any]) {
-        // Clear column cache when selection changes
-        columnItemsCache.removeAll()
         selectedItem = items.first as? FileItem
         notifySelectionChange()
         updateWindowTitleFromSelection()
@@ -883,39 +839,21 @@ extension ColumnViewController: NSBrowserDelegate {
         // Remove existing preview
         previewPanelView?.removeFromSuperview()
         previewPanelView = nil
-        
+
         // Get the selected item from the previous column
         if column > 0 {
             let selectedRow = browser.selectedRow(inColumn: column - 1)
-            var currentItems: [Any] = rootItems
-            for c in 0..<(column - 1) {
-                let r = browser.selectedRow(inColumn: c)
-                if r >= 0 && r < currentItems.count {
-                    let parentItem = currentItems[r]
-                    if let fileItem = parentItem as? FileItem {
-                        if fileItem.isDirectory {
-                            currentItems = loadChildren(for: fileItem)
-                        } else {
-                            // File - this shouldn't happen in the middle of traversal
-                            // but handle it gracefully
-                            currentItems = [PreviewItem(fileItem: fileItem)]
-                        }
-                    }
-                }
-            }
-            
-            if selectedRow >= 0 && selectedRow < currentItems.count {
-                let selectedItem = currentItems[selectedRow]
-                
-                // Check if this is a file - show preview
-                if let fileItem = selectedItem as? FileItem, !fileItem.isDirectory {
-                    showPreviewInColumn(column, for: fileItem)
-                } else if let fileItem = selectedItem as? FileItem {
+            // Use browser's item method - no filesystem access
+            if let selectedItem = browser.item(atRow: selectedRow, inColumn: column - 1) as? FileItem {
+                if !selectedItem.isDirectory {
+                    // File - show preview
+                    showPreviewInColumn(column, for: selectedItem)
+                } else {
                     // Directory - update window title
                     NotificationCenter.default.post(
                         name: .columnViewSelectionChanged,
                         object: self,
-                        userInfo: ["directoryName": fileItem.name]
+                        userInfo: ["directoryName": selectedItem.name]
                     )
                 }
             }
