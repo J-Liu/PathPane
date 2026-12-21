@@ -231,8 +231,8 @@ class TabItemView: NSView {
             if isDark {
                 layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.6).cgColor
             } else {
-                // Light mode: active tab RGB(238, 238, 238) - lighter
-                layer?.backgroundColor = NSColor(red: 238/255.0, green: 238/255.0, blue: 238/255.0, alpha: 1.0).cgColor
+                // Light mode: active tab uses deeper color
+                layer?.backgroundColor = NSColor.unemphasizedSelectedContentBackgroundColor.cgColor
             }
             layer?.cornerRadius = 6
             titleLabel.font = .systemFont(ofSize: 10, weight: .medium)
@@ -241,8 +241,8 @@ class TabItemView: NSView {
             if isDark {
                 layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.3).cgColor
             } else {
-                // Light mode: inactive tab RGB(214, 214, 214) - darker
-                layer?.backgroundColor = NSColor(red: 214/255.0, green: 214/255.0, blue: 214/255.0, alpha: 1.0).cgColor
+                // Light mode: inactive tab uses lighter color
+                layer?.backgroundColor = NSColor.gridColor.cgColor
             }
             layer?.cornerRadius = 6
             titleLabel.font = .systemFont(ofSize: 10)
@@ -289,8 +289,8 @@ class TabItemView: NSView {
             if isDark {
                 layer?.backgroundColor = NSColor.underPageBackgroundColor.cgColor
             } else {
-                // Hover: slightly darker than inactive
-                layer?.backgroundColor = NSColor(red: 200/255.0, green: 200/255.0, blue: 200/255.0, alpha: 1.0).cgColor
+                // Hover: use active color for visual feedback
+                layer?.backgroundColor = NSColor.unemphasizedSelectedContentBackgroundColor.cgColor
             }
             closeButton.isHidden = false
         }
@@ -303,7 +303,7 @@ class TabItemView: NSView {
             if isDark {
                 layer?.backgroundColor = nil
             } else {
-                layer?.backgroundColor = NSColor(red: 214/255.0, green: 214/255.0, blue: 214/255.0, alpha: 1.0).cgColor
+                layer?.backgroundColor = NSColor.gridColor.cgColor
             }
             closeButton.isHidden = true
         }
