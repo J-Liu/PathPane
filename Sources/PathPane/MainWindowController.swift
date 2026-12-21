@@ -2379,15 +2379,6 @@ extension MainWindowController: QLPreviewPanelDelegate {
                     return false
                 }
 
-                let keyCodeName: String
-                switch keyCode {
-                case 123: keyCodeName = "Left"
-                case 124: keyCodeName = "Right"
-                case 125: keyCodeName = "Down"
-                case 126: keyCodeName = "Up"
-                default: keyCodeName = "\(keyCode)"
-                }
-
                 // Get navigation target based on view layout
                 guard let newIndex = contentVC.getNavigationIndex(forKeyCode: keyCode) else {
                     return false

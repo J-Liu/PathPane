@@ -224,23 +224,29 @@ class TabItemView: NSView {
     }
 
     private func updateAppearance() {
+        wantsLayer = true
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+
         if isActive {
-            // Use rounded selection style like Finder tabs
-            wantsLayer = true
-            // Choose color based on appearance
-            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             if isDark {
-                layer?.backgroundColor = NSColor.selectedContentBackgroundColor.cgColor
+                // Dark mode: active tab is slightly lighter
+                layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.6).cgColor
             } else {
-                // Light mode: use a subtle gray background
-                layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.8).cgColor
+                // Light mode: active tab is lighter (white-ish like Safari)
+                layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
             }
             layer?.cornerRadius = 6
             titleLabel.font = .systemFont(ofSize: 10, weight: .medium)
             closeButton.isHidden = false
         } else {
-            layer?.backgroundColor = nil
-            layer?.cornerRadius = 0
+            if isDark {
+                // Dark mode: inactive tab has no background
+                layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.3).cgColor
+            } else {
+                // Light mode: inactive tab is slightly darker
+                layer?.backgroundColor = NSColor.underPageBackgroundColor.cgColor
+            }
+            layer?.cornerRadius = 6
             titleLabel.font = .systemFont(ofSize: 10)
             closeButton.isHidden = true
         }
@@ -281,7 +287,12 @@ class TabItemView: NSView {
         isHovered = true
         if !isActive {
             wantsLayer = true
-            layer?.backgroundColor = NSColor.underPageBackgroundColor.cgColor
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            if isDark {
+                layer?.backgroundColor = NSColor.underPageBackgroundColor.cgColor
+            } else {
+                layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.7).cgColor
+            }
             closeButton.isHidden = false
         }
     }
@@ -289,7 +300,12 @@ class TabItemView: NSView {
     override func mouseExited(with event: NSEvent) {
         isHovered = false
         if !isActive {
-            layer?.backgroundColor = nil
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            if isDark {
+                layer?.backgroundColor = nil
+            } else {
+                layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.5).cgColor
+            }
             closeButton.isHidden = true
         }
     }
