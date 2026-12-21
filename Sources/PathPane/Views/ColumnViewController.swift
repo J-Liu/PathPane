@@ -504,7 +504,10 @@ class ColumnViewController: NSViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         rootItems = directoryState.filteredItems
-        browser.loadColumnZero()
+        // Only load if we have items
+        if !rootItems.isEmpty {
+            browser.loadColumnZero()
+        }
     }
     
     @objc private func directoryItemsDidChange() {
@@ -782,30 +785,36 @@ extension ColumnViewController: NSBrowserDelegate {
     // MARK: - Row height
 
     func browser(_ browser: NSBrowser, heightOfRow row: Int, inColumn columnIndex: Int) -> CGFloat {
-        // Check if this row shows a preview - use browser's item method
+        // For column 0, we know items are FileItem (not preview)
+        if columnIndex == 0 {
+            return 24
+        }
+        // For other columns, check if it's a preview
         if browser.item(atRow: row, inColumn: columnIndex) is PreviewItem {
             return browser.frame.height - 20
         }
         return 24
     }
-    
+
     // MARK: - Cell configuration - set icon
 
     func browser(_ browser: NSBrowser, willDisplayCell cell: Any, atRow row: Int, column: Int) {
         guard let browserCell = cell as? FileBrowserCell else { return }
 
-        // Get the item directly from browser - no filesystem access
-        let item = browser.item(atRow: row, inColumn: column)
-
-        if let item = item as? FileItem {
-            // Set the icon using cache
+        // For column 0, use rootItems directly (most reliable)
+        if column == 0 && row < rootItems.count {
+            let item = rootItems[row]
             browserCell.image = getCachedIcon(for: item.url)
-
-            // Set tag color indicator using cache
             browserCell.tagColor = getCachedTagColor(for: item.url)
-
-            // Set leaf status - files show preview column, so they have children
             browserCell.isLeaf = false
+        } else {
+            // For other columns, try browser's item method
+            let item = browser.item(atRow: row, inColumn: column)
+            if let item = item as? FileItem {
+                browserCell.image = getCachedIcon(for: item.url)
+                browserCell.tagColor = getCachedTagColor(for: item.url)
+                browserCell.isLeaf = false
+            }
         }
 
         // Disable default highlight rendering - we handle it in draw()
