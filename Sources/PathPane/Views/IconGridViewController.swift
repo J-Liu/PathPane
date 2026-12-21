@@ -1300,7 +1300,19 @@ class IconGridItem: NSCollectionViewItem {
         let placeholder = NSWorkspace.shared.icon(forFile: item.url.path)
         let rendered = IconRenderer.bitmap(placeholder, pixels: pixels)
         iconView.image = rendered
-        
+
+        // Check if this is an empty text file - don't generate white thumbnail
+        let ext = item.url.pathExtension.lowercased()
+        let textExtensions = ["txt", "md", "json", "xml", "swift", "py", "js", "ts", "css", "html"]
+        if textExtensions.contains(ext) {
+            if let data = try? Data(contentsOf: item.url, options: .mappedIfSafe),
+               data.isEmpty || String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
+                PPLog("[IconView] Empty text file, using system icon: \(item.name)")
+                updateCutAppearance()
+                return // Keep the placeholder icon
+            }
+        }
+
         // Generate thumbnail asynchronously
         let currentItemURL = item.url
         thumbnailTask = Task { @MainActor in
@@ -1311,7 +1323,7 @@ class IconGridItem: NSCollectionViewItem {
                 scale: 1,
                 representationTypes: [.thumbnail, .lowQualityThumbnail]
             )
-            
+
             let thumbnail = await withCheckedContinuation { (continuation: CheckedContinuation<NSImage?, Never>) in
                 QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, error in
                     if let representation = representation {
@@ -1331,7 +1343,7 @@ class IconGridItem: NSCollectionViewItem {
                     }
                 }
             }
-            
+
             // Only update if cell still represents the same item
             guard !Task.isCancelled,
                   let thumbnail = thumbnail,
@@ -1339,7 +1351,7 @@ class IconGridItem: NSCollectionViewItem {
             ThumbnailCache.shared.store(thumbnail, for: currentItemURL, size: size)
             iconView.image = thumbnail
         }
-        
+
         updateCutAppearance()
     }
 
