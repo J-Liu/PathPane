@@ -1913,7 +1913,7 @@ class MainWindowController: NSWindowController {
             }
 
             // Ctrl+Shift+Tab - Previous tab in active pane
-            if modifiers == [.control, .shift] && event.keyCode == 48 {
+            if modifiers.contains(.control) && modifiers.contains(.shift) && event.keyCode == 48 {
                 if self.isDualPaneMode {
                     let activePane = self.activePane == .left ? self.dualPaneContainer?.leftPaneContainer : self.dualPaneContainer?.rightPaneContainer
                     activePane?.selectPreviousTab()
@@ -1923,20 +1923,26 @@ class MainWindowController: NSWindowController {
                 return nil
             }
 
+            // Cmd+Shift+N - New folder (check this BEFORE Cmd+N)
+            if modifiers.contains(.command) && modifiers.contains(.shift) && event.keyCode == 45 {
+                self.createNewFolder(nil)
+                return nil
+            }
+
             // Cmd+N - New window
             if modifiers == .command && event.keyCode == 45 {
                 AppDelegate.shared.createWindow()
                 return nil
             }
 
-            // Cmd+Shift+N - New folder
-            if modifiers == [.command, .shift] && event.keyCode == 45 {
-                self.createNewFolder(nil)
+            // Cmd+Shift+T - New text file
+            if modifiers.contains(.command) && modifiers.contains(.shift) && event.keyCode == 17 {
+                self.createNewTextFile(nil)
                 return nil
             }
 
             // Cmd+Shift+. - Toggle hidden files
-            if modifiers == [.command, .shift] && event.keyCode == 47 {
+            if modifiers.contains(.command) && modifiers.contains(.shift) && event.keyCode == 47 {
                 self.toggleHiddenFiles(nil)
                 return nil
             }
@@ -1954,7 +1960,7 @@ class MainWindowController: NSWindowController {
             }
 
             // Cmd+Option+O - Open file picker
-            if modifiers == [.command, .option] && event.keyCode == 31 {
+            if modifiers.contains(.command) && modifiers.contains(.option) && event.keyCode == 31 {
                 self.showOpenPanel()
                 return nil
             }
