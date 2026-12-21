@@ -308,13 +308,15 @@ enum ContextMenuBuilder {
         let handler = ContextMenuHandler.shared
         
         // New Folder
-        let newFolderItem = NSMenuItem(title: L("menu.newFolder"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let newFolderItem = NSMenuItem(title: L("menu.newFolder"), action: #selector(handler.performAction(_:)), keyEquivalent: "n")
+        newFolderItem.keyEquivalentModifierMask = [.shift, .command]
         newFolderItem.target = handler
         newFolderItem.representedObject = newFolderAction
         menu.addItem(newFolderItem)
-        
+
         // New Text File
-        let newTextFileItem = NSMenuItem(title: L("menu.newTextFile"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
+        let newTextFileItem = NSMenuItem(title: L("menu.newTextFile"), action: #selector(handler.performAction(_:)), keyEquivalent: "t")
+        newTextFileItem.keyEquivalentModifierMask = [.shift, .command]
         newTextFileItem.target = handler
         newTextFileItem.representedObject = newTextFileAction
         menu.addItem(newTextFileItem)

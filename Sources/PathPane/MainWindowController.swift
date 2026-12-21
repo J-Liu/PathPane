@@ -677,12 +677,14 @@ class MainWindowController: NSWindowController {
         menu.addItem(NSMenuItem.separator())
 
         // New Folder
-        let newFolderItem = NSMenuItem(title: L("menu.newFolder"), action: #selector(createNewFolder(_:)), keyEquivalent: "")
+        let newFolderItem = NSMenuItem(title: L("menu.newFolder"), action: #selector(createNewFolder(_:)), keyEquivalent: "n")
+        newFolderItem.keyEquivalentModifierMask = [.shift, .command]
         newFolderItem.target = self
         menu.addItem(newFolderItem)
 
         // New Text File
-        let newTextFileItem = NSMenuItem(title: L("menu.newTextFile"), action: #selector(createNewTextFile(_:)), keyEquivalent: "")
+        let newTextFileItem = NSMenuItem(title: L("menu.newTextFile"), action: #selector(createNewTextFile(_:)), keyEquivalent: "t")
+        newTextFileItem.keyEquivalentModifierMask = [.shift, .command]
         newTextFileItem.target = self
         menu.addItem(newTextFileItem)
 
