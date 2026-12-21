@@ -608,12 +608,18 @@ class MainWindowController: NSWindowController {
 
     @objc private func showActionsMenu(_ sender: NSButton) {
         let menu = NSMenu()
-        
-        let hasSelection = !getSelectedItems().isEmpty
-        
+
+        let selectedItems = getSelectedItems()
+        let hasSelection = !selectedItems.isEmpty
+        let selectedIsDirectory = selectedItems.first?.isDirectory ?? false
+        let isColumnView = (activePane == .left ? leftContentViewController : rightContentViewController)?.currentViewMode == .columns
+
         // Open / Open With
-        let openItem = NSMenuItem(title: L("menu.open"), action: hasSelection ? #selector(openSelected(_:)) : nil, keyEquivalent: "o")
+        // In column view, disable Open for directories
+        let openEnabled = hasSelection && !(isColumnView && selectedIsDirectory)
+        let openItem = NSMenuItem(title: L("menu.open"), action: openEnabled ? #selector(openSelected(_:)) : nil, keyEquivalent: "o")
         openItem.target = self
+        openItem.isEnabled = openEnabled
         menu.addItem(openItem)
         
         let openWithItem = NSMenuItem(title: L("menu.openWith"), action: nil, keyEquivalent: "")
@@ -1248,13 +1254,21 @@ class MainWindowController: NSWindowController {
             firstResponder.paste(sender)
             return
         }
-        
+
         guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else { return }
+
+        // For Column View, use its own pasteItems method which handles column-specific reload
+        if contentVC.currentViewMode == .columns, let columnVC = contentVC.columnViewController {
+            columnVC.pasteItems()
+            return
+        }
 
         let clipboard = FileClipboard.shared
         guard clipboard.hasContent() else { return }
 
-        let destinationURL = contentVC.directoryState.currentURL
+        // Get the current browse URL - for Column View this is the selected directory
+        // For other views, this is the current directory
+        let destinationURL = contentVC.getCurrentBrowseURL()
 
         clipboard.transfer(clipboard.urls, to: destinationURL, move: clipboard.isCut) { _ in
             clipboard.finish(true, changeCount: clipboard.pasteboard.changeCount)
@@ -1924,7 +1938,7 @@ class MainWindowController: NSWindowController {
             }
 
             // Cmd+Shift+N - New folder (check this BEFORE Cmd+N)
-            if modifiers.contains(.command) && modifiers.contains(.shift) && event.keyCode == 45 {
+            if modifiers == [.command, .shift] && event.keyCode == 45 {
                 self.createNewFolder(nil)
                 return nil
             }
@@ -1936,7 +1950,7 @@ class MainWindowController: NSWindowController {
             }
 
             // Cmd+Shift+T - New text file
-            if modifiers.contains(.command) && modifiers.contains(.shift) && event.keyCode == 17 {
+            if modifiers == [.command, .shift] && event.keyCode == 17 {
                 self.createNewTextFile(nil)
                 return nil
             }
@@ -2373,20 +2387,16 @@ extension MainWindowController: QLPreviewPanelDelegate {
                 case 126: keyCodeName = "Up"
                 default: keyCodeName = "\(keyCode)"
                 }
-                PPLog("[QL-Nav] Arrow key pressed: \(keyCodeName)")
 
                 // Get navigation target based on view layout
                 guard let newIndex = contentVC.getNavigationIndex(forKeyCode: keyCode) else {
-                    PPLog("[QL-Nav] No navigation index returned for keyCode \(keyCodeName)")
                     return false
                 }
 
                 if newIndex == 0 {
-                    PPLog("[QL-Nav] ⚠️⚠️⚠️ JUMP_TO_FIRST: newIndex = 0 from arrow key \(keyCodeName)")
                 }
 
                 let currentIndex = contentVC.getSelectedIndex() ?? -1
-                PPLog("[QL-Nav] currentIndex=\(currentIndex), newIndex=\(newIndex)")
 
                 if newIndex != currentIndex {
                     // Select the new item
@@ -2398,7 +2408,6 @@ extension MainWindowController: QLPreviewPanelDelegate {
                     // Check if selection is still valid after reloadData
                     let afterSelection = contentVC.getSelectedIndex()
                     if afterSelection == nil {
-                        PPLog("[QL-Nav] ⚠️⚠️⚠️ SELECTION LOST after panel.reloadData()")
                     }
                 }
                 return true

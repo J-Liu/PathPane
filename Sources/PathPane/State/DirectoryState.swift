@@ -12,6 +12,7 @@ extension Notification.Name {
     static let openInNewTab = Notification.Name("PathPaneOpenInNewTab")
     static let selectionDidChange = Notification.Name("SelectionDidChange")
     static let searchScopeDidChange = Notification.Name("SearchScopeDidChange")
+    static let fileSystemDidChange = Notification.Name("FileSystemDidChange")
 }
 
 // MARK: - Virtual Mode

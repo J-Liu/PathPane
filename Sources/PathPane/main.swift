@@ -140,7 +140,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupKeyHandlers() {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.modifierFlags.contains(.command) && event.keyCode == 45 { // Cmd+N
+            // Only handle Cmd+N (NOT Cmd+Shift+N which is for new folder)
+            if event.modifierFlags.contains(.command) &&
+               !event.modifierFlags.contains(.shift) &&
+               event.keyCode == 45 { // Cmd+N
                 self?.createMainWindow()
                 return nil
             }

@@ -174,7 +174,6 @@ class IconGridViewController: NSViewController {
     var selectedItems: [FileItem]? {
         let selectedIndexPaths = collectionView.selectionIndexPaths
         if selectedIndexPaths.isEmpty {
-            PPLog("[QL-Nav] ⚠️⚠️⚠️ IconGrid.selectedItems: selectionIndexPaths is EMPTY")
         }
         return selectedIndexPaths.compactMap { indexPath in
             guard indexPath.item < directoryState.filteredItems.count else { return nil }
@@ -401,7 +400,6 @@ class IconGridViewController: NSViewController {
                 if let index = self.directoryState.filteredItems.firstIndex(where: { $0.url == url }) {
                     let indexPath = IndexPath(item: index, section: 0)
                     self.collectionView.selectItems(at: [indexPath], scrollPosition: [])
-                    PPLog("[QL-Nav] IconGrid.reloadData restored selection by URL: \(url.lastPathComponent)")
                 }
             }
         }
@@ -482,14 +480,12 @@ class IconGridViewController: NSViewController {
 
     func selectItemAtIndex(_ index: Int) {
         guard index >= 0 && index < directoryState.filteredItems.count else {
-            PPLog("[QL-Nav] ⚠️⚠️⚠️ IconGrid.selectItemAtIndex: invalid index \(index)")
             return
         }
         collectionView.deselectAll(nil)
         let indexPath = Set([IndexPath(item: index, section: 0)])
         collectionView.selectItems(at: indexPath, scrollPosition: .centeredVertically)
         if collectionView.selectionIndexPaths.isEmpty {
-            PPLog("[QL-Nav] ⚠️⚠️⚠️ IconGrid.selectItemAtIndex: selection FAILED for index \(index)")
         }
     }
     
@@ -724,27 +720,18 @@ class IconGridViewController: NSViewController {
 
     @objc private func createNewFolder() {
         let currentURL = directoryState.currentURL
-        var name = "New Folder"
-        var counter = 1
-        while FileManager.default.fileExists(atPath: currentURL.appendingPathComponent(name).path) {
-            name = "New Folder \(counter)"
-            counter += 1
-        }
-        let newFolderURL = currentURL.appendingPathComponent(name)
-        do {
-            directoryState.pauseWatcher()
-            try FileManager.default.createDirectory(at: newFolderURL, withIntermediateDirectories: false)
-            pendingSelectAndEditURL = newFolderURL
-            // Optimistically add the new folder to the list
-            if let newFolderItem = FileItem(url: newFolderURL) {
-                directoryState.addItemOptimistically(newFolderItem)
-            } else {
-                // Fallback to reload if FileItem creation fails
-                directoryState.reload()
-            }
-        } catch {
-            directoryState.resumeWatcher()
-            print("Failed to create folder: \(error)")
+        guard let newFolderURL = FileCreationUtils.createFolder(
+            in: currentURL,
+            pauseWatcherHandler: { [weak self] in self?.directoryState.pauseWatcher() }
+        ) else { return }
+
+        pendingSelectAndEditURL = newFolderURL
+        // Optimistically add the new folder to the list
+        if let newFolderItem = FileItem(url: newFolderURL) {
+            directoryState.addItemOptimistically(newFolderItem)
+        } else {
+            // Fallback to reload if FileItem creation fails
+            directoryState.reload()
         }
     }
 
@@ -1307,7 +1294,6 @@ class IconGridItem: NSCollectionViewItem {
         if textExtensions.contains(ext) {
             if let data = try? Data(contentsOf: item.url, options: .mappedIfSafe),
                data.isEmpty || String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
-                PPLog("[IconView] Empty text file, using system icon: \(item.name)")
                 updateCutAppearance()
                 return // Keep the placeholder icon
             }
@@ -1645,8 +1631,8 @@ extension IconGridViewController: DropTargetViewDelegate {
             clearTagsAction: { [weak self] in
                 self?.clearTags()
             },
-            trashAction: { [weak self] items in
-                self?.trashItems(items)
+            trashAction: { items in
+                FileDeletionUtils.trashItems(items)
             }
         )
     }
@@ -1995,31 +1981,19 @@ extension IconGridViewController: DropTargetViewDelegate {
         directoryState.reload()
     }
     
-    private func trashItems(_ items: [FileItem]) {
-        for item in items {
-            do {
-                try FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
-            } catch {
-                print("Error trashing: \(error)")
-            }
-        }
+    func trashSelected() {
+        guard let items = selectedItems, !items.isEmpty else { return }
+        FileDeletionUtils.trashItems(items)
         directoryState.reload()
     }
     
     private func createNewTextFile() {
         let baseURL = directoryState.currentURL
-        var fileName = "New Text File.txt"
-        var fileURL = baseURL.appendingPathComponent(fileName)
-        var counter = 1
+        guard let fileURL = FileCreationUtils.createTextFile(
+            in: baseURL,
+            pauseWatcherHandler: { [weak self] in self?.directoryState.pauseWatcher() }
+        ) else { return }
 
-        while FileManager.default.fileExists(atPath: fileURL.path) {
-            fileName = "New Text File \(counter).txt"
-            fileURL = baseURL.appendingPathComponent(fileName)
-            counter += 1
-        }
-
-        directoryState.pauseWatcher()
-        FileManager.default.createFile(atPath: fileURL.path, contents: nil, attributes: nil)
         pendingSelectAndEditURL = fileURL
         // Optimistically add the new file to the list
         if let newFileItem = FileItem(url: fileURL) {

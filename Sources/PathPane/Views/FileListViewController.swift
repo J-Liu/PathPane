@@ -858,27 +858,24 @@ class FileListViewController: NSViewController {
 
     @objc private func createNewFolder() {
         let currentURL = directoryState.currentURL
-        var name = "New Folder"
-        var counter = 1
-        while FileManager.default.fileExists(atPath: currentURL.appendingPathComponent(name).path) {
-            name = "New Folder \(counter)"
-            counter += 1
+        guard let newFolderURL = FileCreationUtils.createFolder(
+            in: currentURL,
+            pauseWatcherHandler: { [weak self] in self?.directoryState.pauseWatcher() }
+        ) else { return }
+
+        pendingSelectAndEditURL = newFolderURL
+        // Optimistically add the new folder to the list
+        if let newFolderItem = FileItem(url: newFolderURL) {
+            directoryState.addItemOptimistically(newFolderItem)
+        } else {
+            directoryState.reload()
         }
-        let newFolderURL = currentURL.appendingPathComponent(name)
-        do {
-            directoryState.pauseWatcher()
-            try FileManager.default.createDirectory(at: newFolderURL, withIntermediateDirectories: false)
-            pendingSelectAndEditURL = newFolderURL
-            // Optimistically add the new folder to the list
-            if let newFolderItem = FileItem(url: newFolderURL) {
-                directoryState.addItemOptimistically(newFolderItem)
-            } else {
-                directoryState.reload()
-            }
-        } catch {
-            directoryState.resumeWatcher()
-            print("Failed to create folder: \(error)")
-        }
+    }
+
+    func trashSelected() {
+        guard !selectedItems.isEmpty else { return }
+        FileDeletionUtils.trashItems(selectedItems)
+        directoryState.reload()
     }
 
     // MARK: - Navigation

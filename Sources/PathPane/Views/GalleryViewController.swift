@@ -353,6 +353,12 @@ class GalleryViewController: NSViewController {
         thumbnailCollectionView.selectItems(at: indexPaths, scrollPosition: [])
     }
 
+    func trashSelected() {
+        guard !selectedItems.isEmpty else { return }
+        FileDeletionUtils.trashItems(selectedItems)
+        directoryState.reload()
+    }
+
     func selectItemAtIndex(_ index: Int) {
         guard index >= 0 && index < directoryState.filteredItems.count else { return }
         thumbnailCollectionView.deselectAll(nil)
@@ -564,7 +570,6 @@ class GalleryViewController: NSViewController {
         let docImage = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)?
             .withSymbolConfiguration(config)
         iconPreview.image = docImage
-        PPLog("[Gallery] Empty text file, showing doc.text icon, image: \(docImage != nil ? "OK" : "NIL")")
     }
     
     // MARK: - Helpers

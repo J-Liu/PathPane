@@ -474,63 +474,39 @@ class ContentViewController: NSViewController {
         infoController.showInfoWindow()
     }
     
-    func createNewFolder() {
-        let baseURL = directoryState.currentURL
-        var folderName = "New Folder"
-        var folderURL = baseURL.appendingPathComponent(folderName)
-        var counter = 1
+    func createNewFolder(in directory: URL? = nil) {
+        let baseURL = directory ?? directoryState.currentURL
+        guard let folderURL = FileCreationUtils.createFolder(
+            in: baseURL,
+            pauseWatcherHandler: { [weak self] in self?.directoryState.pauseWatcher() }
+        ) else { return }
 
-        while FileManager.default.fileExists(atPath: folderURL.path) {
-            folderName = "New Folder \(counter)"
-            folderURL = baseURL.appendingPathComponent(folderName)
-            counter += 1
-        }
-
-        do {
-            directoryState.pauseWatcher()
-            try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
-            setPendingSelectAndEdit(url: folderURL)
-            // Optimistically add the new folder to the list
-            if let newFolderItem = FileItem(url: folderURL) {
-                directoryState.addItemOptimistically(newFolderItem)
-                // Trigger immediate reloadData to handle pending select and edit
-                reloadCurrentView()
-            } else {
-                directoryState.reload()
-            }
-        } catch {
-            directoryState.resumeWatcher()
-            print("Error creating folder: \(error)")
+        setPendingSelectAndEdit(url: folderURL)
+        // Optimistically add the new folder to the list
+        if let newFolderItem = FileItem(url: folderURL) {
+            directoryState.addItemOptimistically(newFolderItem)
+            // Trigger immediate reloadData to handle pending select and edit
+            reloadCurrentView()
+        } else {
+            directoryState.reload()
         }
     }
 
-    func createNewTextFile() {
-        let baseURL = directoryState.currentURL
-        var fileName = "New Text File.txt"
-        var fileURL = baseURL.appendingPathComponent(fileName)
-        var counter = 1
+    func createNewTextFile(in directory: URL? = nil) {
+        let baseURL = directory ?? directoryState.currentURL
+        guard let fileURL = FileCreationUtils.createTextFile(
+            in: baseURL,
+            pauseWatcherHandler: { [weak self] in self?.directoryState.pauseWatcher() }
+        ) else { return }
 
-        while FileManager.default.fileExists(atPath: fileURL.path) {
-            fileName = "New Text File \(counter).txt"
-            fileURL = baseURL.appendingPathComponent(fileName)
-            counter += 1
-        }
-
-        do {
-            directoryState.pauseWatcher()
-            try "".write(to: fileURL, atomically: true, encoding: .utf8)
-            setPendingSelectAndEdit(url: fileURL)
-            // Optimistically add the new file to the list
-            if let newFileItem = FileItem(url: fileURL) {
-                directoryState.addItemOptimistically(newFileItem)
-                // Trigger immediate reloadData to handle pending select and edit
-                reloadCurrentView()
-            } else {
-                directoryState.reload()
-            }
-        } catch {
-            directoryState.resumeWatcher()
-            print("Error creating text file: \(error)")
+        setPendingSelectAndEdit(url: fileURL)
+        // Optimistically add the new file to the list
+        if let newFileItem = FileItem(url: fileURL) {
+            directoryState.addItemOptimistically(newFileItem)
+            // Trigger immediate reloadData to handle pending select and edit
+            reloadCurrentView()
+        } else {
+            directoryState.reload()
         }
     }
 
@@ -548,15 +524,17 @@ class ContentViewController: NSViewController {
     }
 
     func trashSelected() {
-        let selectedItems = getSelectedItems()
-        for item in selectedItems {
-            do {
-                try FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
-            } catch {
-                print("Error trashing: \(error)")
-            }
+        // Delegate to the appropriate view controller
+        switch currentViewMode {
+        case .columns:
+            columnViewController?.trashSelected()
+        case .icon:
+            iconGridViewController?.trashSelected()
+        case .list:
+            fileListViewController?.trashSelected()
+        case .gallery:
+            galleryViewController?.trashSelected()
         }
-        directoryState.reload()
     }
     
     func applyTag(_ tag: String) {
@@ -635,6 +613,16 @@ class ContentViewController: NSViewController {
         }
         return []
     }
+
+    /// Get the current browse URL - for Column View this is the selected directory
+    /// For other views, this is the current directory
+    func getCurrentBrowseURL() -> URL {
+        // For Column View, get the directory of the selected item or the last column
+        if let columnVC = columnViewController, _currentViewMode == .columns {
+            return columnVC.getCurrentBrowseURL()
+        }
+        return directoryState.currentURL
+    }
     
     func clearSelection() {
         switch currentViewMode {
@@ -672,11 +660,9 @@ class ContentViewController: NSViewController {
         let items = directoryState.filteredItems
         let selected = getSelectedItems()
         guard let firstSelected = selected.first else {
-            PPLog("[QL-Nav] getSelectedIndex: no selection")
             return nil
         }
         let index = items.firstIndex { $0.url == firstSelected.url }
-        PPLog("[QL-Nav] getSelectedIndex: \(index ?? -1), selected=\(firstSelected.name)")
         return index
     }
 
@@ -690,7 +676,6 @@ class ContentViewController: NSViewController {
         let currentIndex = getSelectedIndex()
 
         if currentIndex == nil {
-            PPLog("[QL-Nav] ⚠️ JUMP_TO_FIRST: no current selection, defaulting to 0")
         }
 
         let resolvedIndex = currentIndex ?? 0
@@ -702,7 +687,6 @@ class ContentViewController: NSViewController {
             case 126: // Up
                 let target = max(0, resolvedIndex - 1)
                 if target == 0 && resolvedIndex != 0 {
-                    PPLog("[QL-Nav] ⚠️ JUMP_TO_FIRST: Up from \(resolvedIndex) to 0")
                 }
                 return target
             case 125: // Down
@@ -714,14 +698,12 @@ class ContentViewController: NSViewController {
         case .icon:
             let result = iconGridViewController?.navigationIndex(forKeyCode: keyCode, currentIndex: resolvedIndex, totalItems: items.count)
             if result == 0 && resolvedIndex != 0 {
-                PPLog("[QL-Nav] ⚠️ JUMP_TO_FIRST: Icon nav from \(resolvedIndex) to 0, keyCode=\(keyCode)")
             }
             return result
 
         case .gallery:
             let result = galleryViewController?.navigationIndex(forKeyCode: keyCode, currentIndex: resolvedIndex, totalItems: items.count)
             if result == 0 && resolvedIndex != 0 {
-                PPLog("[QL-Nav] ⚠️ JUMP_TO_FIRST: Gallery nav from \(resolvedIndex) to 0, keyCode=\(keyCode)")
             }
             return result
         }
@@ -731,11 +713,9 @@ class ContentViewController: NSViewController {
     func selectItemAtIndex(_ index: Int) {
         let items = directoryState.filteredItems
         guard index >= 0 && index < items.count else {
-            PPLog("[QL-Nav] selectItemAtIndex: invalid index \(index)")
             return
         }
 
-        PPLog("[QL-Nav] selectItemAtIndex: \(index) -> \(items[index].name)")
 
         switch currentViewMode {
         case .list:
@@ -816,20 +796,16 @@ class ContentViewController: NSViewController {
     private func restoreSavedSelection() {
         let currentURL = directoryState.currentURL
         guard let itemName = directoryState.getSavedSelection(for: currentURL) else {
-            PPLog("[Nav] No saved selection for: \(currentURL.lastPathComponent)")
             return
         }
-        PPLog("[Nav] Restoring saved selection: \(itemName) in \(currentURL.lastPathComponent)")
         // Clear the saved selection after using it
         directoryState.saveSelection(for: currentURL, itemName: nil)
 
         // Find the item index
         let items = directoryState.filteredItems
         guard let index = items.firstIndex(where: { $0.name == itemName }) else {
-            PPLog("[Nav] Item not found: \(itemName)")
             return
         }
-        PPLog("[Nav] Found at index: \(index) of \(items.count)")
 
         // Select and scroll to the item
         selectItemAtIndex(index)
