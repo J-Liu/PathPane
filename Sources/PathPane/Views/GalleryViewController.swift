@@ -419,14 +419,23 @@ class GalleryViewController: NSViewController {
         
         // Determine file type and show appropriate preview
         let type = getFileType(for: item)
-        
+
         switch type {
         case .image:
             showImagePreview(for: item)
         case .video:
             showVideoPreview(for: item)
         case .text:
-            showTextPreview(for: item)
+            // Check if file is empty
+            if let data = try? Data(contentsOf: item.url, options: .mappedIfSafe),
+               !data.isEmpty,
+               let text = String(data: data.prefix(100 * 1024), encoding: .utf8),
+               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                showTextPreview(for: item)
+            } else {
+                // Empty text file - show document icon
+                showIconPreview(for: item)
+            }
         case .other:
             showIconPreview(for: item)
         }

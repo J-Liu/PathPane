@@ -490,7 +490,14 @@ class ContentViewController: NSViewController {
             directoryState.pauseWatcher()
             try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
             setPendingSelectAndEdit(url: folderURL)
-            directoryState.reload()
+            // Optimistically add the new folder to the list
+            if let newFolderItem = FileItem(url: folderURL) {
+                directoryState.addItemOptimistically(newFolderItem)
+                // Trigger immediate reloadData to handle pending select and edit
+                reloadCurrentView()
+            } else {
+                directoryState.reload()
+            }
         } catch {
             directoryState.resumeWatcher()
             print("Error creating folder: \(error)")
@@ -513,7 +520,14 @@ class ContentViewController: NSViewController {
             directoryState.pauseWatcher()
             try "".write(to: fileURL, atomically: true, encoding: .utf8)
             setPendingSelectAndEdit(url: fileURL)
-            directoryState.reload()
+            // Optimistically add the new file to the list
+            if let newFileItem = FileItem(url: fileURL) {
+                directoryState.addItemOptimistically(newFileItem)
+                // Trigger immediate reloadData to handle pending select and edit
+                reloadCurrentView()
+            } else {
+                directoryState.reload()
+            }
         } catch {
             directoryState.resumeWatcher()
             print("Error creating text file: \(error)")

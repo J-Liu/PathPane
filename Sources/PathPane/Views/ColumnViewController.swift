@@ -205,12 +205,16 @@ class ColumnPreviewView: NSView {
                 }
             }
         } else if ["txt", "md", "json", "xml", "swift", "py", "js", "ts", "css", "html"].contains(ext) {
-            textView.isHidden = false
             if let data = try? Data(contentsOf: item.url, options: .mappedIfSafe),
-               let text = String(data: data.prefix(50000), encoding: .utf8) {
+               let text = String(data: data.prefix(50000), encoding: .utf8),
+               !text.isEmpty {
+                // Show text preview for non-empty files
+                textView.isHidden = false
                 textContent.string = text
             } else {
-                textContent.string = "Unable to read file"
+                // Show document icon for empty files
+                iconView.isHidden = false
+                iconView.image = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
             }
         } else {
             iconView.isHidden = false
