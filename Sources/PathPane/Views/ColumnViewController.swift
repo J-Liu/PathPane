@@ -996,36 +996,67 @@ class ColumnViewController: NSViewController, QLPreviewPanelDataSource {
     // MARK: - Quick Look
 
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        DispatchQueue.main.sync {
-            panel.dataSource = self
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                panel.dataSource = self
+            }
+        } else {
+            DispatchQueue.main.sync {
+                panel.dataSource = self
+            }
         }
     }
 
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        DispatchQueue.main.sync {
-            panel.dataSource = nil
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                panel.dataSource = nil
+            }
+        } else {
+            DispatchQueue.main.sync {
+                panel.dataSource = nil
+            }
         }
     }
 
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
-        return DispatchQueue.main.sync {
-            !quickLookURLs.isEmpty
+        if Thread.isMainThread {
+            return MainActor.assumeIsolated {
+                !quickLookURLs.isEmpty
+            }
+        } else {
+            return DispatchQueue.main.sync {
+                !quickLookURLs.isEmpty
+            }
         }
     }
 
     // QLPreviewPanelDataSource
     nonisolated func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
-        return DispatchQueue.main.sync {
-            quickLookURLs.count
+        if Thread.isMainThread {
+            return MainActor.assumeIsolated {
+                quickLookURLs.count
+            }
+        } else {
+            return DispatchQueue.main.sync {
+                quickLookURLs.count
+            }
         }
     }
 
     nonisolated func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
-        let url = DispatchQueue.main.sync {
-            guard index < quickLookURLs.count else { return nil as URL? }
-            return quickLookURLs[index]
+        if Thread.isMainThread {
+            return MainActor.assumeIsolated {
+                guard index < quickLookURLs.count else { return nil }
+                return quickLookURLs[index] as QLPreviewItem
+            }
+        } else {
+            let url = DispatchQueue.main.sync {
+                guard index < quickLookURLs.count else { return nil as URL? }
+                return quickLookURLs[index]
+            }
+            return url.map { $0 as QLPreviewItem }
         }
-        return url.map { $0 as QLPreviewItem }
     }
 }
 

@@ -1530,7 +1530,7 @@ class MainWindowController: NSWindowController {
     @objc func quickLookSelected(_ sender: Any?) {
         let items = getSelectedItems()
         guard !items.isEmpty else { return }
-        
+
         // Use QLPreviewPanel
         if QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible {
             QLPreviewPanel.shared().orderOut(nil)
@@ -2317,16 +2317,30 @@ extension MainWindowController {
     }
 
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        DispatchQueue.main.sync {
-            panel.dataSource = self
-            panel.delegate = self
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                panel.dataSource = self
+                panel.delegate = self
+            }
+        } else {
+            DispatchQueue.main.sync {
+                panel.dataSource = self
+                panel.delegate = self
+            }
         }
     }
 
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        DispatchQueue.main.sync {
-            panel.dataSource = nil
-            panel.delegate = nil
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                panel.dataSource = nil
+                panel.delegate = nil
+            }
+        } else {
+            DispatchQueue.main.sync {
+                panel.dataSource = nil
+                panel.delegate = nil
+            }
         }
     }
 }
@@ -2336,26 +2350,44 @@ extension MainWindowController {
 extension MainWindowController: QLPreviewPanelDataSource {
 
     nonisolated func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
-        // QLPreviewPanel may call this from any thread - use synchronous main thread dispatch
-        return DispatchQueue.main.sync {
-            guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
-                return 0
+        if Thread.isMainThread {
+            return MainActor.assumeIsolated {
+                guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
+                    return 0
+                }
+                return contentVC.getSelectedItems().count
             }
-            return contentVC.getSelectedItems().count
+        } else {
+            return DispatchQueue.main.sync {
+                guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
+                    return 0
+                }
+                return contentVC.getSelectedItems().count
+            }
         }
     }
 
     nonisolated func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
-        // QLPreviewPanel may call this from any thread - use synchronous main thread dispatch
-        let url = DispatchQueue.main.sync {
-            guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
-                return nil as URL?
+        if Thread.isMainThread {
+            return MainActor.assumeIsolated {
+                guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
+                    return nil
+                }
+                let selectedItems = contentVC.getSelectedItems()
+                guard index < selectedItems.count else { return nil }
+                return selectedItems[index].url as NSURL
             }
-            let selectedItems = contentVC.getSelectedItems()
-            guard index < selectedItems.count else { return nil as URL? }
-            return selectedItems[index].url
+        } else {
+            let url = DispatchQueue.main.sync {
+                guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
+                    return nil as URL?
+                }
+                let selectedItems = contentVC.getSelectedItems()
+                guard index < selectedItems.count else { return nil as URL? }
+                return selectedItems[index].url
+            }
+            return url.map { $0 as NSURL }
         }
-        return url.map { $0 as NSURL }
     }
 }
 
@@ -2364,40 +2396,42 @@ extension MainWindowController: QLPreviewPanelDataSource {
 extension MainWindowController: QLPreviewPanelDelegate {
 
     nonisolated func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
-        // Extract event values before entering main thread
         let isKeyDown = event.type == .keyDown
         let keyCode = event.keyCode
 
-        return DispatchQueue.main.sync {
-            guard isKeyDown else { return false }
-
-            if keyCode == 49 || keyCode == 53 { // Space or Escape
-                panel.close()
-                return true
+        if Thread.isMainThread {
+            return MainActor.assumeIsolated {
+                handleQuickLookKeyEvent(panel: panel, isKeyDown: isKeyDown, keyCode: keyCode)
             }
-            // Handle arrow keys - navigate based on view layout
-            if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 { // Left, Right, Down, Up
-                guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
-                    return false
-                }
-
-                // Get navigation target based on view layout
-                guard let newIndex = contentVC.getNavigationIndex(forKeyCode: keyCode) else {
-                    return false
-                }
-
-                let currentIndex = contentVC.getSelectedIndex() ?? -1
-
-                if newIndex != currentIndex {
-                    // Select the new item
-                    contentVC.selectItemAtIndex(newIndex)
-                    // Update the preview panel's data source and refresh
-                    panel.dataSource = self
-                    panel.reloadData()
-                }
-                return true
+        } else {
+            return DispatchQueue.main.sync {
+                handleQuickLookKeyEvent(panel: panel, isKeyDown: isKeyDown, keyCode: keyCode)
             }
-            return false
         }
+    }
+
+    private func handleQuickLookKeyEvent(panel: QLPreviewPanel, isKeyDown: Bool, keyCode: UInt16) -> Bool {
+        guard isKeyDown else { return false }
+
+        if keyCode == 49 || keyCode == 53 { // Space or Escape
+            panel.close()
+            return true
+        }
+        if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
+            guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
+                return false
+            }
+            guard let newIndex = contentVC.getNavigationIndex(forKeyCode: keyCode) else {
+                return false
+            }
+            let currentIndex = contentVC.getSelectedIndex() ?? -1
+            if newIndex != currentIndex {
+                contentVC.selectItemAtIndex(newIndex)
+                panel.dataSource = self
+                panel.reloadData()
+            }
+            return true
+        }
+        return false
     }
 }
