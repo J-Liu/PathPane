@@ -2317,14 +2317,14 @@ extension MainWindowController {
     }
 
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        MainActor.assumeIsolated {
+        DispatchQueue.main.sync {
             panel.dataSource = self
             panel.delegate = self
         }
     }
 
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        MainActor.assumeIsolated {
+        DispatchQueue.main.sync {
             panel.dataSource = nil
             panel.delegate = nil
         }
@@ -2336,24 +2336,26 @@ extension MainWindowController {
 extension MainWindowController: QLPreviewPanelDataSource {
 
     nonisolated func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
-        MainActor.assumeIsolated {
+        // QLPreviewPanel may call this from any thread - use synchronous main thread dispatch
+        return DispatchQueue.main.sync {
             guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
                 return 0
             }
-            let selectedItems = contentVC.getSelectedItems()
-            return selectedItems.count
+            return contentVC.getSelectedItems().count
         }
     }
 
     nonisolated func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
-        MainActor.assumeIsolated {
+        // QLPreviewPanel may call this from any thread - use synchronous main thread dispatch
+        let url = DispatchQueue.main.sync {
             guard let contentVC = activePane == .left ? leftContentViewController : rightContentViewController else {
-                return nil
+                return nil as URL?
             }
             let selectedItems = contentVC.getSelectedItems()
-            guard index < selectedItems.count else { return nil }
-            return selectedItems[index].url as NSURL
+            guard index < selectedItems.count else { return nil as URL? }
+            return selectedItems[index].url
         }
+        return url.map { $0 as NSURL }
     }
 }
 
@@ -2362,11 +2364,11 @@ extension MainWindowController: QLPreviewPanelDataSource {
 extension MainWindowController: QLPreviewPanelDelegate {
 
     nonisolated func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
-        // Extract event values before entering MainActor context
+        // Extract event values before entering main thread
         let isKeyDown = event.type == .keyDown
         let keyCode = event.keyCode
 
-        return MainActor.assumeIsolated {
+        return DispatchQueue.main.sync {
             guard isKeyDown else { return false }
 
             if keyCode == 49 || keyCode == 53 { // Space or Escape
@@ -2384,9 +2386,6 @@ extension MainWindowController: QLPreviewPanelDelegate {
                     return false
                 }
 
-                if newIndex == 0 {
-                }
-
                 let currentIndex = contentVC.getSelectedIndex() ?? -1
 
                 if newIndex != currentIndex {
@@ -2395,11 +2394,6 @@ extension MainWindowController: QLPreviewPanelDelegate {
                     // Update the preview panel's data source and refresh
                     panel.dataSource = self
                     panel.reloadData()
-
-                    // Check if selection is still valid after reloadData
-                    let afterSelection = contentVC.getSelectedIndex()
-                    if afterSelection == nil {
-                    }
                 }
                 return true
             }
