@@ -1051,8 +1051,8 @@ extension SidebarView: NSTableViewDelegate {
             }
         }
 
-        // Reload to update custom selection background
-        tableView.reloadData()
+        // Focus browser view for keyboard navigation
+        // The selection background is handled by SidebarRowView automatically
     }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
