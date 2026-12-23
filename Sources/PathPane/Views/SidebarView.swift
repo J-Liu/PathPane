@@ -4,41 +4,22 @@
 import AppKit
 import UniformTypeIdentifiers
 
-// MARK: - Sidebar Cell with Custom Selection
+// MARK: - Sidebar Row View with Custom Selection
+
+class SidebarRowView: NSTableRowView {
+    override func drawSelection(in dirtyRect: NSRect) {
+        // Draw selection background with non-active style (gray instead of blue)
+        let selectionRect = bounds.insetBy(dx: 2, dy: 1)
+        let path = NSBezierPath(roundedRect: selectionRect, xRadius: 4, yRadius: 4)
+        NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3).setFill()
+        path.fill()
+    }
+}
+
+// MARK: - Sidebar Cell
 
 class SidebarCellView: NSTableCellView {
-    private var isSelectedState = false
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-    }
-
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        wantsLayer = true
-    }
-
-    func setSelected(_ selected: Bool) {
-        isSelectedState = selected
-        updateSelectionBackground()
-    }
-
-    private func updateSelectionBackground() {
-        if isSelectedState {
-            layer?.backgroundColor = NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3).cgColor
-            layer?.cornerRadius = 4
-        } else {
-            layer?.backgroundColor = NSColor.clear.cgColor
-        }
-    }
-
-    override var wantsUpdateLayer: Bool { true }
-
-    override func updateLayer() {
-        super.updateLayer()
-        updateSelectionBackground()
-    }
+    // Simple cell - selection background handled by SidebarRowView
 }
 
 // MARK: - Sidebar Tags
@@ -1017,10 +998,6 @@ extension SidebarView: NSTableViewDelegate {
             (cell.viewWithTag(100) as? NSButton)?.isHidden = true
         }
 
-        // Set selection state for custom background
-        let isSelected = tableView.selectedRow == row
-        cell.setSelected(isSelected)
-
         return cell
     }
 
@@ -1046,6 +1023,11 @@ extension SidebarView: NSTableViewDelegate {
 
         // Reload to update custom selection background
         tableView.reloadData()
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let rowView = SidebarRowView()
+        return rowView
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
