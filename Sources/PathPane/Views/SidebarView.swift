@@ -1002,6 +1002,11 @@ extension SidebarView: NSTableViewDelegate {
                 onItemSelect?(URL(fileURLWithPath: path))
             }
         }
+
+        // Clear selection to avoid highlight flash - sidebar items should not stay highlighted
+        DispatchQueue.main.async { [weak self] in
+            self?.tableView.deselectAll(nil)
+        }
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
