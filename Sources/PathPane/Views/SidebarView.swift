@@ -141,6 +141,7 @@ class SidebarView: NSView {
         tableView.headerView = nil
         tableView.allowsEmptySelection = true
         tableView.allowsMultipleSelection = false
+        tableView.selectionHighlightStyle = .none  // Disable selection highlight
         tableView.rowHeight = itemRowHeight
         tableView.refusesFirstResponder = false
         tableView.floatsGroupRows = false
@@ -990,6 +991,9 @@ extension SidebarView: NSTableViewDelegate {
         let selectedRow = tableView.selectedRow
         guard selectedRow >= 0 && selectedRow < items.count else { return }
 
+        // Clear selection immediately to avoid highlight
+        tableView.deselectAll(nil)
+
         if window?.isKeyWindow == false {
             window?.makeKey()
         }
@@ -1001,11 +1005,6 @@ extension SidebarView: NSTableViewDelegate {
             } else {
                 onItemSelect?(URL(fileURLWithPath: path))
             }
-        }
-
-        // Clear selection to avoid highlight flash - sidebar items should not stay highlighted
-        DispatchQueue.main.async { [weak self] in
-            self?.tableView.deselectAll(nil)
         }
     }
 
