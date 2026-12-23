@@ -485,6 +485,7 @@ class IconGridViewController: NSViewController {
     private func selectAndScrollToItem(_ index: Int) {
         guard index >= 0 && index < directoryState.filteredItems.count else { return }
         let indexPath = IndexPath(item: index, section: 0)
+        collectionView.deselectAll(nil)
         collectionView.selectItems(at: [indexPath], scrollPosition: .centeredVertically)
     }
 
