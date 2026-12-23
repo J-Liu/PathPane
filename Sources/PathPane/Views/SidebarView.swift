@@ -7,36 +7,37 @@ import UniformTypeIdentifiers
 // MARK: - Sidebar Cell with Custom Selection
 
 class SidebarCellView: NSTableCellView {
-    private let selectionBackground = NSView()
+    private var isSelectedState = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        setupSelectionBackground()
+        wantsLayer = true
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
-        setupSelectionBackground()
-    }
-
-    private func setupSelectionBackground() {
-        selectionBackground.wantsLayer = true
-        // Use selectedContentBackgroundColor with reduced alpha for visible but subtle selection
-        selectionBackground.layer?.backgroundColor = NSColor.selectedContentBackgroundColor.withAlphaComponent(0.25).cgColor
-        selectionBackground.layer?.cornerRadius = 4
-        addSubview(selectionBackground, positioned: .below, relativeTo: nil)
-
-        selectionBackground.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            selectionBackground.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
-            selectionBackground.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
-            selectionBackground.topAnchor.constraint(equalTo: topAnchor, constant: 1),
-            selectionBackground.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1)
-        ])
+        wantsLayer = true
     }
 
     func setSelected(_ selected: Bool) {
-        selectionBackground.isHidden = !selected
+        isSelectedState = selected
+        updateSelectionBackground()
+    }
+
+    private func updateSelectionBackground() {
+        if isSelectedState {
+            layer?.backgroundColor = NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3).cgColor
+            layer?.cornerRadius = 4
+        } else {
+            layer?.backgroundColor = NSColor.clear.cgColor
+        }
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        super.updateLayer()
+        updateSelectionBackground()
     }
 }
 
