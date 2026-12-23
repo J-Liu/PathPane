@@ -582,40 +582,39 @@ class SettingsWindowController: NSWindowController {
 
     private func setupKeyHandlers() {
         keyEventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self = self, self.window?.isVisible == true else { return event }
+            guard let self = self else { return event }
             
-            // Only handle if settings window is key window
-            guard self.window?.isKeyWindow == true else { return event }
+            // Check if settings window or its sheet is involved
+            guard let settingsWindow = self.window else { return event }
             
-            // Handle Esc - close sheet or window
+            // Handle Esc
             if event.keyCode == 53 {
+                // If sheet is active, close it
                 if let sheet = self.activeSheet {
-                    self.window?.endSheet(sheet.window)
+                    settingsWindow.endSheet(sheet.window)
                     return nil
                 }
-                self.window?.close()
-                return nil
+                // Otherwise close settings window if it's visible
+                if settingsWindow.isVisible {
+                    settingsWindow.close()
+                    return nil
+                }
             }
             
-            // Handle Cmd+W - close sheet or window
+            // Handle Cmd+W
             if event.modifierFlags.contains(.command) && event.keyCode == 13 {
+                // If sheet is active, close it
                 if let sheet = self.activeSheet {
-                    self.window?.endSheet(sheet.window)
+                    settingsWindow.endSheet(sheet.window)
                     return nil
                 }
-                // Check if any main window is in front of settings window
-                if let settingsWindow = self.window {
-                    let settingsLevel = settingsWindow.level
-                    for window in NSApp.windows {
-                        if window !== settingsWindow && window.isVisible && window.level >= settingsLevel {
-                            // Another window is at or above settings window level, don't close settings
-                            return event
-                        }
-                    }
+                // Otherwise close settings window if it's visible
+                if settingsWindow.isVisible {
+                    settingsWindow.close()
+                    return nil
                 }
-                self.window?.close()
-                return nil
             }
+            
             return event
         }
     }
