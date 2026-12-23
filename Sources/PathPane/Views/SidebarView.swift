@@ -13,12 +13,24 @@ class SidebarRowView: NSTableRowView {
         }
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         // Draw custom selection background if selected
         if isSelected {
             let selectionRect = bounds.insetBy(dx: 2, dy: 1)
             let path = NSBezierPath(roundedRect: selectionRect, xRadius: 4, yRadius: 4)
-            NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3).setFill()
+            // Use system color that adapts to dark mode
+            let selectionColor: NSColor
+            if effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
+                selectionColor = NSColor.white.withAlphaComponent(0.15)
+            } else {
+                selectionColor = NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3)
+            }
+            selectionColor.setFill()
             path.fill()
         }
         // Don't call super to avoid system's blue highlight
