@@ -7,12 +7,29 @@ import UniformTypeIdentifiers
 // MARK: - Sidebar Row View with Custom Selection
 
 class SidebarRowView: NSTableRowView {
+    override var isSelected: Bool {
+        didSet {
+            needsDisplay = true
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        // Draw custom selection background if selected
+        if isSelected {
+            let selectionRect = bounds.insetBy(dx: 2, dy: 1)
+            let path = NSBezierPath(roundedRect: selectionRect, xRadius: 4, yRadius: 4)
+            NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3).setFill()
+            path.fill()
+        }
+        // Don't call super to avoid system's blue highlight
+    }
+
     override func drawSelection(in dirtyRect: NSRect) {
-        // Draw selection background with non-active style (gray instead of blue)
-        let selectionRect = bounds.insetBy(dx: 2, dy: 1)
-        let path = NSBezierPath(roundedRect: selectionRect, xRadius: 4, yRadius: 4)
-        NSColor.selectedContentBackgroundColor.withAlphaComponent(0.3).setFill()
-        path.fill()
+        // Already handled in draw
+    }
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        // Don't draw default background
     }
 }
 
