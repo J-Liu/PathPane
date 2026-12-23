@@ -313,8 +313,14 @@ class IconGridViewController: NSViewController {
 
         // Setup keyboard search
         collectionView.keyboardSearchHandler = keyboardSearchHandler
-        keyboardSearchHandler.onNavigate = { [weak self] searchString, repeated in
-            self?.navigateToItem(matching: searchString, repeated: repeated)
+        keyboardSearchHandler.itemsProvider = { [weak self] in
+            self?.directoryState.filteredItems ?? []
+        }
+        keyboardSearchHandler.selectedIndexProvider = { [weak self] in
+            self?.collectionView.selectionIndexPaths.first?.item ?? -1
+        }
+        keyboardSearchHandler.selectHandler = { [weak self] index in
+            self?.selectAndScrollToItem(index)
         }
 
         // Handle return key for renaming
@@ -472,45 +478,6 @@ class IconGridViewController: NSViewController {
         for item in collectionView.visibleItems() {
             if let iconItem = item as? IconGridItem {
                 iconItem.updateIconSize(iconSize)
-            }
-        }
-    }
-
-    // MARK: - Keyboard Search
-
-    private func navigateToItem(matching searchString: String, repeated: Bool) {
-        let items = directoryState.filteredItems
-        guard !items.isEmpty else { return }
-
-        let searchPrefix = KeyboardSearchHandler.effectiveSearchPrefix(searchString, maxLength: searchString.count)
-
-        // Find matching items
-        var matchingIndices: [Int] = []
-        for (index, item) in items.enumerated() {
-            let itemPrefix = KeyboardSearchHandler.effectiveSearchPrefix(item.name, maxLength: searchString.count)
-            if itemPrefix.hasPrefix(searchPrefix) {
-                matchingIndices.append(index)
-            }
-        }
-
-        guard !matchingIndices.isEmpty else { return }
-
-        // If repeated search (single character pressed again), go to next match
-        if repeated && matchingIndices.count > 1 {
-            let currentIndex = collectionView.selectionIndexPaths.first?.item ?? -1
-            if let nextIndex = matchingIndices.first(where: { $0 > currentIndex }) {
-                selectAndScrollToItem(nextIndex)
-            } else {
-                // Wrap around to first match
-                selectAndScrollToItem(matchingIndices[0])
-            }
-        } else {
-            // Find first match at or after current selection
-            let currentIndex = collectionView.selectionIndexPaths.first?.item ?? -1
-            if let matchIndex = matchingIndices.first(where: { $0 >= currentIndex }) {
-                selectAndScrollToItem(matchIndex)
-            } else if let firstMatch = matchingIndices.first {
-                selectAndScrollToItem(firstMatch)
             }
         }
     }

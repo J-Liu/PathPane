@@ -27,7 +27,7 @@ class QuickLookAwareTableView: NSTableView {
             let char = characters.first!
             // Only handle printable characters (letters, numbers, and space)
             if char.isLetter || char.isNumber || char == " " {
-                keyboardSearchHandler?.handleKey(characters: characters)
+                _ = keyboardSearchHandler?.handleKey(characters: characters)
                 return
             }
         }
@@ -378,45 +378,14 @@ class FileListViewController: NSViewController {
     private func setupKeyboardSearch() {
         tableView.keyboardSearchHandler = keyboardSearchHandler
 
-        keyboardSearchHandler.onNavigate = { [weak self] searchString, isRepeatedSearch in
-            self?.navigateToItem(matching: searchString, repeated: isRepeatedSearch)
+        keyboardSearchHandler.itemsProvider = { [weak self] in
+            self?.directoryState.filteredItems ?? []
         }
-    }
-
-    private func navigateToItem(matching searchString: String, repeated: Bool) {
-        let items = directoryState.filteredItems
-        guard !items.isEmpty else { return }
-
-        let searchPrefix = KeyboardSearchHandler.effectiveSearchPrefix(searchString, maxLength: searchString.count)
-
-        // Find matching items
-        var matchingIndices: [Int] = []
-        for (index, item) in items.enumerated() {
-            let itemPrefix = KeyboardSearchHandler.effectiveSearchPrefix(item.name, maxLength: searchString.count)
-            if itemPrefix.hasPrefix(searchPrefix) {
-                matchingIndices.append(index)
-            }
+        keyboardSearchHandler.selectedIndexProvider = { [weak self] in
+            self?.tableView.selectedRow ?? -1
         }
-
-        guard !matchingIndices.isEmpty else { return }
-
-        // If repeated search (single character pressed again), go to next match
-        if repeated && matchingIndices.count > 1 {
-            let currentIndex = tableView.selectedRow
-            if let nextIndex = matchingIndices.first(where: { $0 > currentIndex }) {
-                selectAndScrollToRow(nextIndex)
-            } else {
-                // Wrap around to first match
-                selectAndScrollToRow(matchingIndices[0])
-            }
-        } else {
-            // Find first match at or after current selection
-            let currentIndex = tableView.selectedRow
-            if let matchIndex = matchingIndices.first(where: { $0 >= currentIndex }) {
-                selectAndScrollToRow(matchIndex)
-            } else if let firstMatch = matchingIndices.first {
-                selectAndScrollToRow(firstMatch)
-            }
+        keyboardSearchHandler.selectHandler = { [weak self] index in
+            self?.selectAndScrollToRow(index)
         }
     }
 

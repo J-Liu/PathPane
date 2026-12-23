@@ -26,11 +26,14 @@ class KeyboardSearchHandler {
 
     // MARK: - Callbacks
 
-    /// Called when search should navigate to matching item
-    var onNavigate: ((String, Bool) -> Void)?
+    /// Called to get the current file list
+    var itemsProvider: (() -> [FileItem])?
 
-    /// Called when search string changes
-    var onSearchStringChanged: ((String) -> Void)?
+    /// Called to get the currently selected index (-1 if none)
+    var selectedIndexProvider: (() -> Int)?
+
+    /// Called to select and scroll to an item at index
+    var selectHandler: ((Int) -> Void)?
 
     // MARK: - Public Methods
 
@@ -66,12 +69,8 @@ class KeyboardSearchHandler {
         lastKeypressTime = now
         isActive = true
 
-        // Notify search string changed
-        onSearchStringChanged?(searchString)
-
         // Navigate to matching item
-        // isRepeatedSameChar means "find next match"
-        onNavigate?(searchString, isRepeatedSameChar)
+        navigateToMatch(searchString: searchString, repeated: isRepeatedSameChar)
 
         return true
     }
@@ -81,7 +80,47 @@ class KeyboardSearchHandler {
         searchString = ""
         lastKeypressTime = nil
         isActive = false
-        onSearchStringChanged?("")
+    }
+
+    // MARK: - Navigation
+
+    private func navigateToMatch(searchString: String, repeated: Bool) {
+        guard let items = itemsProvider?(), !items.isEmpty else { return }
+
+        let searchPrefix = Self.effectiveSearchPrefix(searchString, maxLength: searchString.count)
+
+        // Find matching items
+        var matchingIndices: [Int] = []
+        for (index, item) in items.enumerated() {
+            let itemPrefix = Self.effectiveSearchPrefix(item.name, maxLength: searchString.count)
+            if itemPrefix.hasPrefix(searchPrefix) {
+                matchingIndices.append(index)
+            }
+        }
+
+        guard !matchingIndices.isEmpty else { return }
+
+        let currentIndex = selectedIndexProvider?() ?? -1
+
+        // If repeated search (single character pressed again), go to next match
+        let targetIndex: Int
+        if repeated && matchingIndices.count > 1 {
+            if let nextIndex = matchingIndices.first(where: { $0 > currentIndex }) {
+                targetIndex = nextIndex
+            } else {
+                // Wrap around to first match
+                targetIndex = matchingIndices[0]
+            }
+        } else {
+            // Find first match at or after current selection
+            if let matchIndex = matchingIndices.first(where: { $0 >= currentIndex }) {
+                targetIndex = matchIndex
+            } else {
+                targetIndex = matchingIndices[0]
+            }
+        }
+
+        selectHandler?(targetIndex)
     }
 
     /// Get the effective search prefix from a string
