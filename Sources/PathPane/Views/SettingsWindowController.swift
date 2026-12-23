@@ -199,41 +199,59 @@ class SettingsWindowController: NSWindowController {
         viewModePopup.widthAnchor.constraint(equalToConstant: controlWidth).isActive = true
         stack.addArrangedSubview(makeRow(label: L("settings.viewmode"), control: viewModePopup))
 
-        // Row: Default New Tab Location
-        let locationPopup = NSPopUpButton()
+        // Row: Default New Window Location
+        let windowLocationPopup = NSPopUpButton()
         // Add standard locations (excluding custom)
-        for location in DefaultNewTabLocation.allCases where location != .custom {
-            locationPopup.addItem(withTitle: location.displayName)
-            locationPopup.lastItem?.representedObject = location
+        for location in DefaultNewWindowLocation.allCases where location != .custom {
+            windowLocationPopup.addItem(withTitle: location.displayName)
+            windowLocationPopup.lastItem?.representedObject = location
         }
 
         // Add custom location item if already configured
-        let currentLocation = SettingsManager.shared.defaultNewTabLocation
-        let customPath = SettingsManager.shared.customNewTabPath
-        if let path = customPath {
+        let currentWindowLocation = SettingsManager.shared.defaultNewWindowLocation
+        let customWindowPath = SettingsManager.shared.customNewWindowPath
+        if let path = customWindowPath {
             let url = URL(fileURLWithPath: path)
             // Insert custom item before "Other..."
-            let customIndex = locationPopup.numberOfItems
-            locationPopup.insertItem(withTitle: url.lastPathComponent, at: customIndex)
-            locationPopup.itemArray[customIndex].representedObject = DefaultNewTabLocation.custom
+            let customIndex = windowLocationPopup.numberOfItems
+            windowLocationPopup.insertItem(withTitle: url.lastPathComponent, at: customIndex)
+            windowLocationPopup.itemArray[customIndex].representedObject = DefaultNewWindowLocation.custom
         }
 
         // Always add "Other..." at the end
-        locationPopup.addItem(withTitle: DefaultNewTabLocation.custom.displayName)
-        locationPopup.lastItem?.representedObject = "Other" // Special marker for "Other..."
+        windowLocationPopup.addItem(withTitle: DefaultNewWindowLocation.custom.displayName)
+        windowLocationPopup.lastItem?.representedObject = "Other"
 
         // Select current location
-        for (index, menuItem) in locationPopup.itemArray.enumerated() {
-            if let loc = menuItem.representedObject as? DefaultNewTabLocation, loc == currentLocation {
-                locationPopup.selectItem(at: index)
+        for (index, menuItem) in windowLocationPopup.itemArray.enumerated() {
+            if let loc = menuItem.representedObject as? DefaultNewWindowLocation, loc == currentWindowLocation {
+                windowLocationPopup.selectItem(at: index)
                 break
             }
         }
 
-        locationPopup.target = self
-        locationPopup.action = #selector(newTabLocationChanged(_:))
-        locationPopup.widthAnchor.constraint(equalToConstant: controlWidth).isActive = true
-        stack.addArrangedSubview(makeRow(label: L("settings.newtab.location"), control: locationPopup))
+        windowLocationPopup.target = self
+        windowLocationPopup.action = #selector(newWindowLocationChanged(_:))
+        windowLocationPopup.widthAnchor.constraint(equalToConstant: controlWidth).isActive = true
+        stack.addArrangedSubview(makeRow(label: L("settings.newwindow.location"), control: windowLocationPopup))
+
+        // Row: Default New Tab Location
+        let tabLocationPopup = NSPopUpButton()
+        for location in DefaultNewTabLocation.allCases {
+            tabLocationPopup.addItem(withTitle: location.displayName)
+            tabLocationPopup.lastItem?.representedObject = location
+        }
+
+        // Select current location
+        let currentTabLocation = SettingsManager.shared.defaultNewTabLocation
+        if let index = DefaultNewTabLocation.allCases.firstIndex(of: currentTabLocation) {
+            tabLocationPopup.selectItem(at: index)
+        }
+
+        tabLocationPopup.target = self
+        tabLocationPopup.action = #selector(newTabLocationChanged(_:))
+        tabLocationPopup.widthAnchor.constraint(equalToConstant: controlWidth).isActive = true
+        stack.addArrangedSubview(makeRow(label: L("settings.newtab.location"), control: tabLocationPopup))
 
         // Row: Update
         let updateFrequencyPopup = NSPopUpButton()
@@ -310,6 +328,11 @@ class SettingsWindowController: NSWindowController {
     }
 
     @objc private func newTabLocationChanged(_ sender: NSPopUpButton) {
+        guard let selected = sender.selectedItem?.representedObject as? DefaultNewTabLocation else { return }
+        SettingsManager.shared.defaultNewTabLocation = selected
+    }
+
+    @objc private func newWindowLocationChanged(_ sender: NSPopUpButton) {
         // Check if "Other..." was selected
         if let selected = sender.selectedItem?.representedObject as? String, selected == "Other" {
             // Show open panel
@@ -317,14 +340,14 @@ class SettingsWindowController: NSWindowController {
             panel.canChooseFiles = false
             panel.canChooseDirectories = true
             panel.allowsMultipleSelection = false
-            panel.message = L("settings.newtab.selectfolder")
+            panel.message = L("settings.newwindow.selectfolder")
 
             if panel.runModal() == .OK, let url = panel.url {
-                SettingsManager.shared.defaultNewTabLocation = .custom
-                SettingsManager.shared.customNewTabPath = url.path
+                SettingsManager.shared.defaultNewWindowLocation = .custom
+                SettingsManager.shared.customNewWindowPath = url.path
 
                 // Check if custom item already exists (before "Other...")
-                if let existingCustomItem = sender.itemArray.first(where: { ($0.representedObject as? DefaultNewTabLocation) == .custom }) {
+                if let existingCustomItem = sender.itemArray.first(where: { ($0.representedObject as? DefaultNewWindowLocation) == .custom }) {
                     // Update existing custom item
                     existingCustomItem.title = url.lastPathComponent
                     sender.select(existingCustomItem)
@@ -332,21 +355,21 @@ class SettingsWindowController: NSWindowController {
                     // Add new custom item before "Other..."
                     let customIndex = sender.numberOfItems - 1 // Before "Other..." which is last
                     sender.insertItem(withTitle: url.lastPathComponent, at: customIndex)
-                    sender.itemArray[customIndex].representedObject = DefaultNewTabLocation.custom
+                    sender.itemArray[customIndex].representedObject = DefaultNewWindowLocation.custom
                     sender.selectItem(at: customIndex)
                 }
             } else {
                 // Cancelled, revert to previous selection
-                let currentLocation = SettingsManager.shared.defaultNewTabLocation
+                let currentLocation = SettingsManager.shared.defaultNewWindowLocation
                 for (index, menuItem) in sender.itemArray.enumerated() {
-                    if let loc = menuItem.representedObject as? DefaultNewTabLocation, loc == currentLocation {
+                    if let loc = menuItem.representedObject as? DefaultNewWindowLocation, loc == currentLocation {
                         sender.selectItem(at: index)
                         break
                     }
                 }
             }
-        } else if let selected = sender.selectedItem?.representedObject as? DefaultNewTabLocation {
-            SettingsManager.shared.defaultNewTabLocation = selected
+        } else if let selected = sender.selectedItem?.representedObject as? DefaultNewWindowLocation {
+            SettingsManager.shared.defaultNewWindowLocation = selected
         }
     }
 

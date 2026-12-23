@@ -33,6 +33,46 @@ enum DefaultNewTabLocation: String, CaseIterable {
     case downloads = "downloads"
     case documents = "documents"
     case home = "home"
+    case currentTab = "currentTab"
+
+    var displayName: String {
+        switch self {
+        case .desktop:
+            return L("newtab.desktop")
+        case .downloads:
+            return L("newtab.downloads")
+        case .documents:
+            return L("newtab.documents")
+        case .home:
+            return L("newtab.home")
+        case .currentTab:
+            return L("newtab.currentTab")
+        }
+    }
+
+    func resolvedURL(currentURL: URL? = nil) -> URL {
+        switch self {
+        case .desktop:
+            return FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first!
+        case .downloads:
+            return FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!
+        case .documents:
+            return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        case .home:
+            return FileManager.default.homeDirectoryForCurrentUser
+        case .currentTab:
+            return currentURL ?? FileManager.default.homeDirectoryForCurrentUser
+        }
+    }
+}
+
+// MARK: - Default New Window Location
+
+enum DefaultNewWindowLocation: String, CaseIterable {
+    case desktop = "desktop"
+    case downloads = "downloads"
+    case documents = "documents"
+    case home = "home"
     case custom = "custom"
 
     var displayName: String {
@@ -79,7 +119,8 @@ enum SettingsKey {
     static let windowSize = "windowSize"
     static let lastVisitedDirectory = "lastVisitedDirectory"
     static let defaultNewTabLocation = "defaultNewTabLocation"
-    static let customNewTabPath = "customNewTabPath"
+    static let defaultNewWindowLocation = "defaultNewWindowLocation"
+    static let customNewWindowPath = "customNewWindowPath"
     static let sidebarVisible = "sidebarVisible"
     static let directoryViewModes = "directoryViewModes"
     static let openBehavior = "openBehavior"
@@ -207,25 +248,45 @@ class SettingsManager {
                let location = DefaultNewTabLocation(rawValue: rawValue) {
                 return location
             }
-            return .desktop
+            return .currentTab
         }
         set {
             defaults.set(newValue.rawValue, forKey: SettingsKey.defaultNewTabLocation)
         }
     }
 
-    var customNewTabPath: String? {
+    func newTabURL(currentURL: URL? = nil) -> URL {
+        let location = defaultNewTabLocation
+        return location.resolvedURL(currentURL: currentURL)
+    }
+
+    // MARK: - Default New Window Location
+
+    var defaultNewWindowLocation: DefaultNewWindowLocation {
         get {
-            defaults.string(forKey: SettingsKey.customNewTabPath)
+            if let rawValue = defaults.string(forKey: SettingsKey.defaultNewWindowLocation),
+               let location = DefaultNewWindowLocation(rawValue: rawValue) {
+                return location
+            }
+            return .desktop
         }
         set {
-            defaults.set(newValue, forKey: SettingsKey.customNewTabPath)
+            defaults.set(newValue.rawValue, forKey: SettingsKey.defaultNewWindowLocation)
         }
     }
 
-    var newTabURL: URL {
-        let location = defaultNewTabLocation
-        return location.resolvedURL(customPath: customNewTabPath)
+    var customNewWindowPath: String? {
+        get {
+            defaults.string(forKey: SettingsKey.customNewWindowPath)
+        }
+        set {
+            defaults.set(newValue, forKey: SettingsKey.customNewWindowPath)
+        }
+    }
+
+    var newWindowURL: URL {
+        let location = defaultNewWindowLocation
+        return location.resolvedURL(customPath: customNewWindowPath)
     }
 
     // MARK: - Sidebar Visibility

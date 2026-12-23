@@ -213,7 +213,8 @@ class PaneContainerView: NSView {
     
     /// Create a new tab in this pane
     func createNewTab(url: URL? = nil) {
-        let tabURL = url ?? SettingsManager.shared.newTabURL
+        let currentURL = directoryState?.currentURL
+        let tabURL = url ?? SettingsManager.shared.newTabURL(currentURL: currentURL)
         tabManager.createNewTab(url: tabURL)
         switchToActiveTab()
         updateTabBar()

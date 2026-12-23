@@ -229,15 +229,25 @@ enum LocalizationManager {
             .simplifiedChinese: "其他...",
             .traditionalChinese: "其他..."
         ],
+        "newtab.currentTab": [
+            .english: "Current Directory",
+            .simplifiedChinese: "当前目录",
+            .traditionalChinese: "當前目錄"
+        ],
+        "settings.newwindow.location": [
+            .english: "New Window Opens:",
+            .simplifiedChinese: "新窗口打开：",
+            .traditionalChinese: "新視窗開啟："
+        ],
+        "settings.newwindow.selectfolder": [
+            .english: "Select a folder for new windows",
+            .simplifiedChinese: "选择新窗口打开的文件夹",
+            .traditionalChinese: "選擇新視窗開啟的資料夾"
+        ],
         "settings.newtab.location": [
             .english: "New Tab Opens:",
             .simplifiedChinese: "新标签页打开：",
             .traditionalChinese: "新分頁開啟："
-        ],
-        "settings.newtab.selectfolder": [
-            .english: "Select a folder for new tabs",
-            .simplifiedChinese: "选择新标签页打开的文件夹",
-            .traditionalChinese: "選擇新分頁開啟的資料夾"
         ],
         
         // Update Frequency

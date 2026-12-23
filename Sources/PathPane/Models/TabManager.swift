@@ -14,30 +14,29 @@ class TabManager {
     private(set) var activeTabIndex: Int = 0
     
     // MARK: - Initialization
-    
+
     init() {
-        // Use default new tab location
-        let initialURL = SettingsManager.shared.newTabURL
+        // Use default new tab location (no current URL available at startup)
+        let initialURL = SettingsManager.shared.newTabURL(currentURL: nil)
         let initialTab = Tab(initialURL: initialURL)
         tabs = [initialTab]
     }
-    
+
     init(url: URL, provider: FileSystemProvider? = nil) {
         // Initialize with specific URL
         let initialTab = Tab(initialURL: url, provider: provider)
         tabs = [initialTab]
     }
-    
+
     // MARK: - Tab Management
-    
+
     var activeTab: Tab? {
         guard activeTabIndex >= 0 && activeTabIndex < tabs.count else { return nil }
         return tabs[activeTabIndex]
     }
-    
-    func createNewTab(url: URL? = nil, provider: FileSystemProvider? = nil) {
-        let tabURL = url ?? SettingsManager.shared.newTabURL
-        let newTab = Tab(initialURL: tabURL, provider: provider)
+
+    func createNewTab(url: URL, provider: FileSystemProvider? = nil) {
+        let newTab = Tab(initialURL: url, provider: provider)
         tabs.append(newTab)
         activeTabIndex = tabs.count - 1
     }
