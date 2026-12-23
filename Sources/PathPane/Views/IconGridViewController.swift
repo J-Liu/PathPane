@@ -242,7 +242,8 @@ class KeyHandlingCollectionView: NSCollectionView {
         for item in 0..<numberOfItems {
             let indexPath = IndexPath(item: item, section: 0)
             if let attributes = layoutAttributesForItem(at: indexPath) {
-                let itemRect = attributes.frame
+                // Shrink item rect by 10% on each side for more precise selection
+                let itemRect = attributes.frame.insetBy(dx: attributes.frame.width * 0.1, dy: attributes.frame.height * 0.1)
                 // Check if item intersects rubber band
                 if itemRect.intersects(rubberRect) {
                     newSelection.insert(indexPath)
