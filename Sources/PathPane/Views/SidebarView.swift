@@ -4,6 +4,41 @@
 import AppKit
 import UniformTypeIdentifiers
 
+// MARK: - Sidebar Cell with Custom Selection
+
+class SidebarCellView: NSTableCellView {
+    private let selectionBackground = NSView()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setupSelectionBackground()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setupSelectionBackground()
+    }
+
+    private func setupSelectionBackground() {
+        selectionBackground.wantsLayer = true
+        selectionBackground.layer?.backgroundColor = NSColor.unemphasizedSelectedContentBackgroundColor.cgColor
+        selectionBackground.layer?.cornerRadius = 4
+        addSubview(selectionBackground, positioned: .below, relativeTo: nil)
+
+        selectionBackground.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            selectionBackground.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            selectionBackground.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+            selectionBackground.topAnchor.constraint(equalTo: topAnchor, constant: 1),
+            selectionBackground.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1)
+        ])
+    }
+
+    func setSelected(_ selected: Bool) {
+        selectionBackground.isHidden = !selected
+    }
+}
+
 // MARK: - Sidebar Tags
 
 enum SidebarTags {
@@ -898,7 +933,7 @@ extension SidebarView: NSTableViewDelegate {
         }
 
         // Regular item
-        let cell = NSTableCellView()
+        let cell = SidebarCellView()
 
         let imageView = NSImageView()
         imageView.translatesAutoresizingMaskIntoConstraints = false
@@ -981,6 +1016,10 @@ extension SidebarView: NSTableViewDelegate {
             (cell.viewWithTag(100) as? NSButton)?.isHidden = true
         }
 
+        // Set selection state for custom background
+        let isSelected = tableView.selectedRow == row
+        cell.setSelected(isSelected)
+
         return cell
     }
 
@@ -990,9 +1029,6 @@ extension SidebarView: NSTableViewDelegate {
 
         let selectedRow = tableView.selectedRow
         guard selectedRow >= 0 && selectedRow < items.count else { return }
-
-        // Clear selection immediately to avoid highlight
-        tableView.deselectAll(nil)
 
         if window?.isKeyWindow == false {
             window?.makeKey()
@@ -1006,6 +1042,9 @@ extension SidebarView: NSTableViewDelegate {
                 onItemSelect?(URL(fileURLWithPath: path))
             }
         }
+
+        // Reload to update custom selection background
+        tableView.reloadData()
     }
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
