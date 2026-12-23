@@ -116,19 +116,25 @@ class FileSystemWatcher {
     
     // MARK: - Private Methods
     
-    private func handleEvent() {
-        // Debounce: cancel existing work item and create new one
-        debounceWorkItem?.cancel()
-        
-        let workItem = DispatchWorkItem { [weak self] in
-            self?.eventHandler?()
+    /// Called from FSEvents callback via DispatchQueue.main.async
+    /// Uses nonisolated to avoid Swift concurrency executor assertion
+    nonisolated private func handleEvent() {
+        // Since this is called from DispatchQueue.main.async, we're already on main queue
+        // Use MainActor.assumeIsolated to safely access MainActor-isolated state
+        MainActor.assumeIsolated {
+            // Debounce: cancel existing work item and create new one
+            self.debounceWorkItem?.cancel()
+            
+            let workItem = DispatchWorkItem { [weak self] in
+                self?.eventHandler?()
+            }
+            
+            self.debounceWorkItem = workItem
+            
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + self.debounceInterval,
+                execute: workItem
+            )
         }
-        
-        debounceWorkItem = workItem
-        
-        DispatchQueue.main.asyncAfter(
-            deadline: .now() + debounceInterval,
-            execute: workItem
-        )
     }
 }
