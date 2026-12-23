@@ -178,7 +178,6 @@ class SidebarView: NSView {
         tableView.headerView = nil
         tableView.allowsEmptySelection = true
         tableView.allowsMultipleSelection = false
-        tableView.selectionHighlightStyle = .none  // Disable selection highlight
         tableView.rowHeight = itemRowHeight
         tableView.refusesFirstResponder = false
         tableView.floatsGroupRows = false
