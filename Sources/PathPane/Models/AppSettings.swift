@@ -29,14 +29,16 @@ enum OpenBehavior: String, CaseIterable {
 // MARK: - Default New Tab Location
 
 enum DefaultNewTabLocation: String, CaseIterable {
+    case currentTab = "currentTab"
     case desktop = "desktop"
     case downloads = "downloads"
     case documents = "documents"
     case home = "home"
-    case currentTab = "currentTab"
 
     var displayName: String {
         switch self {
+        case .currentTab:
+            return L("newtab.currentTab")
         case .desktop:
             return L("newtab.desktop")
         case .downloads:
@@ -45,13 +47,13 @@ enum DefaultNewTabLocation: String, CaseIterable {
             return L("newtab.documents")
         case .home:
             return L("newtab.home")
-        case .currentTab:
-            return L("newtab.currentTab")
         }
     }
 
     func resolvedURL(currentURL: URL? = nil) -> URL {
         switch self {
+        case .currentTab:
+            return currentURL ?? FileManager.default.homeDirectoryForCurrentUser
         case .desktop:
             return FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first!
         case .downloads:
@@ -60,8 +62,6 @@ enum DefaultNewTabLocation: String, CaseIterable {
             return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         case .home:
             return FileManager.default.homeDirectoryForCurrentUser
-        case .currentTab:
-            return currentURL ?? FileManager.default.homeDirectoryForCurrentUser
         }
     }
 }

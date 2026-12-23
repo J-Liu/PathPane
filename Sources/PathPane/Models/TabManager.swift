@@ -15,13 +15,15 @@ class TabManager {
     
     // MARK: - Initialization
 
-    init() {
-        // Use default new tab location (no current URL available at startup)
-        let initialURL = SettingsManager.shared.newTabURL(currentURL: nil)
+    /// Initialize for a new window - uses newWindowURL setting
+    init(forNewWindow: Bool = true) {
+        // Use default new window location
+        let initialURL = SettingsManager.shared.newWindowURL
         let initialTab = Tab(initialURL: initialURL)
         tabs = [initialTab]
     }
 
+    /// Initialize with a specific URL
     init(url: URL, provider: FileSystemProvider? = nil) {
         // Initialize with specific URL
         let initialTab = Tab(initialURL: url, provider: provider)

@@ -952,7 +952,9 @@ class MainWindowController: NSWindowController {
     }
 
     @objc func createNewTab() {
-        tabManager.createNewTab()
+        let currentURL = tabManager.activeTab?.directoryState.currentURL
+        let newTabURL = SettingsManager.shared.newTabURL(currentURL: currentURL)
+        tabManager.createNewTab(url: newTabURL)
         updateActiveTab()
     }
 
