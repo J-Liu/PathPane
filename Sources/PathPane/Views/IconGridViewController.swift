@@ -116,6 +116,13 @@ class KeyHandlingCollectionView: NSCollectionView {
     private var lastClickPoint: NSPoint = .zero
     private let doubleClickInterval: TimeInterval = 0.3
 
+    // Rubber band selection
+    private var rubberBandView: NSView?
+    private var rubberBandStartPoint: NSPoint?
+    private var isRubberBanding = false
+    private var previousSelection: Set<IndexPath> = []
+    var onRubberBandUpdate: ((NSRect, Bool) -> Void)?
+
     override func keyDown(with event: NSEvent) {
         // If Quick Look panel is visible, forward arrow keys to the panel
         if QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible {
@@ -155,6 +162,16 @@ class KeyHandlingCollectionView: NSCollectionView {
         lastClickTime = currentTime
         lastClickPoint = currentPoint
 
+        // Check if clicking on empty space (no item at this location)
+        let indexPath = indexPathForItem(at: currentPoint)
+        if indexPath == nil && !isDouble {
+            // Start rubber band selection
+            rubberBandStartPoint = currentPoint
+            previousSelection = selectionIndexPaths
+            isRubberBanding = true
+            onMouseDown?()
+            return
+        }
 
         if isDouble {
             onDoubleClick?()
@@ -163,6 +180,98 @@ class KeyHandlingCollectionView: NSCollectionView {
         }
 
         super.mouseDown(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard isRubberBanding, let startPoint = rubberBandStartPoint else {
+            super.mouseDragged(with: event)
+            return
+        }
+
+        let currentPoint = convert(event.locationInWindow, from: nil)
+        let rubberRect = normalizeRect(NSRect(x: min(startPoint.x, currentPoint.x),
+                                              y: min(startPoint.y, currentPoint.y),
+                                              width: abs(currentPoint.x - startPoint.x),
+                                              height: abs(currentPoint.y - startPoint.y)))
+
+        // Update or create rubber band view
+        if rubberBandView == nil {
+            let view = NSView()
+            view.wantsLayer = true
+            view.layer?.borderWidth = 1
+            view.layer?.borderColor = NSColor.controlAccentColor.cgColor
+            view.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.1).cgColor
+            view.layer?.cornerRadius = 2
+            addSubview(view, positioned: .above, relativeTo: nil)
+            rubberBandView = view
+        }
+        rubberBandView?.frame = rubberRect
+
+        // Calculate which items are in the rubber band
+        updateSelectionForRubberBand(rubberRect, withOption: event.modifierFlags.contains(.command))
+
+        onRubberBandUpdate?(rubberRect, true)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if isRubberBanding {
+            isRubberBanding = false
+            rubberBandStartPoint = nil
+            rubberBandView?.removeFromSuperview()
+            rubberBandView = nil
+            onRubberBandUpdate?(.zero, false)
+            previousSelection.removeAll()
+        } else {
+            super.mouseUp(with: event)
+        }
+    }
+
+    private func normalizeRect(_ rect: NSRect) -> NSRect {
+        let x = rect.width < 0 ? rect.origin.x + rect.width : rect.origin.x
+        let y = rect.height < 0 ? rect.origin.y + rect.height : rect.origin.y
+        let width = abs(rect.width)
+        let height = abs(rect.height)
+        return NSRect(x: x, y: y, width: width, height: height)
+    }
+
+    private func updateSelectionForRubberBand(_ rubberRect: NSRect, withOption isAdditive: Bool) {
+        let layout = collectionViewLayout as? NSCollectionViewFlowLayout
+        let sectionInset = layout?.sectionInset ?? NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+        let itemSize = layout?.itemSize ?? NSSize(width: 100, height: 100)
+        let spacing = layout?.minimumInteritemSpacing ?? 0
+        let lineSpacing = layout?.minimumLineSpacing ?? 0
+
+        var newSelection: Set<IndexPath> = isAdditive ? previousSelection : []
+
+        // Calculate items per row
+        let availableWidth = bounds.width - sectionInset.left - sectionInset.right
+        let itemsPerRow = max(1, Int(availableWidth / (itemSize.width + spacing)))
+
+        // Check each item against rubber band
+        let numberOfItems = dataSource?.collectionView(self, numberOfItemsInSection: 0) ?? 0
+        for item in 0..<numberOfItems {
+            let row = item / itemsPerRow
+            let col = item % itemsPerRow
+
+            let x = sectionInset.left + CGFloat(col) * (itemSize.width + spacing)
+            let y = sectionInset.top + CGFloat(row) * (itemSize.height + lineSpacing)
+            let itemRect = NSRect(x: x, y: y, width: itemSize.width, height: itemSize.height)
+
+            // Check if item intersects rubber band (with some tolerance)
+            let tolerance: CGFloat = 2
+            let expandedRubberRect = rubberRect.insetBy(dx: -tolerance, dy: -tolerance)
+            if itemRect.intersects(expandedRubberRect) {
+                newSelection.insert(IndexPath(item: item, section: 0))
+            }
+        }
+
+        // Apply selection changes only if different
+        if newSelection != selectionIndexPaths {
+            deselectAll(nil)
+            if !newSelection.isEmpty {
+                selectItems(at: newSelection, scrollPosition: [])
+            }
+        }
     }
 }
 
