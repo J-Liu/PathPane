@@ -24,13 +24,19 @@ class KeyboardSearchHandler {
     /// Whether search is active
     private(set) var isActive: Bool = false
 
+    /// Last search string used for matching (to detect search change)
+    private var lastSearchString: String = ""
+
+    /// Current index in matching items (for next/prev navigation)
+    private var currentMatchPosition: Int = 0
+
+    /// Cached matching indices for the current search
+    private var cachedMatchingIndices: [Int] = []
+
     // MARK: - Callbacks
 
     /// Called to get the current file list
     var itemsProvider: (() -> [FileItem])?
-
-    /// Called to get the currently selected index (-1 if none)
-    var selectedIndexProvider: (() -> Int)?
 
     /// Called to select and scroll to an item at index
     var selectHandler: ((Int) -> Void)?
@@ -50,6 +56,7 @@ class KeyboardSearchHandler {
         if let lastTime = lastKeypressTime {
             if now.timeIntervalSince(lastTime) > inputTimeout {
                 searchString = ""
+                cachedMatchingIndices = []
             }
         }
 
@@ -70,7 +77,7 @@ class KeyboardSearchHandler {
         isActive = true
 
         // Navigate to matching item
-        navigateToMatch(searchString: searchString, repeated: isRepeatedSameChar)
+        navigateToMatch(searchString: searchString, nextMatch: isRepeatedSameChar)
 
         return true
     }
@@ -80,46 +87,38 @@ class KeyboardSearchHandler {
         searchString = ""
         lastKeypressTime = nil
         isActive = false
+        cachedMatchingIndices = []
+        currentMatchPosition = 0
     }
 
     // MARK: - Navigation
 
-    private func navigateToMatch(searchString: String, repeated: Bool) {
+    private func navigateToMatch(searchString: String, nextMatch: Bool) {
         guard let items = itemsProvider?(), !items.isEmpty else { return }
 
         let searchPrefix = Self.effectiveSearchPrefix(searchString, maxLength: searchString.count)
 
-        // Find matching items
-        var matchingIndices: [Int] = []
-        for (index, item) in items.enumerated() {
-            let itemPrefix = Self.effectiveSearchPrefix(item.name, maxLength: searchString.count)
-            if itemPrefix.hasPrefix(searchPrefix) {
-                matchingIndices.append(index)
+        // Recompute matching indices if search string changed
+        if searchString != lastSearchString {
+            cachedMatchingIndices = []
+            for (index, item) in items.enumerated() {
+                let itemPrefix = Self.effectiveSearchPrefix(item.name, maxLength: searchString.count)
+                if itemPrefix.hasPrefix(searchPrefix) {
+                    cachedMatchingIndices.append(index)
+                }
             }
+            currentMatchPosition = 0
+            lastSearchString = searchString
         }
 
-        guard !matchingIndices.isEmpty else { return }
+        guard !cachedMatchingIndices.isEmpty else { return }
 
-        let currentIndex = selectedIndexProvider?() ?? -1
-
-        // If repeated search (single character pressed again), go to next match
-        let targetIndex: Int
-        if repeated && matchingIndices.count > 1 {
-            if let nextIndex = matchingIndices.first(where: { $0 > currentIndex }) {
-                targetIndex = nextIndex
-            } else {
-                // Wrap around to first match
-                targetIndex = matchingIndices[0]
-            }
-        } else {
-            // Find first match at or after current selection
-            if let matchIndex = matchingIndices.first(where: { $0 >= currentIndex }) {
-                targetIndex = matchIndex
-            } else {
-                targetIndex = matchingIndices[0]
-            }
+        // If next match requested, advance position
+        if nextMatch && cachedMatchingIndices.count > 1 {
+            currentMatchPosition = (currentMatchPosition + 1) % cachedMatchingIndices.count
         }
 
+        let targetIndex = cachedMatchingIndices[currentMatchPosition]
         selectHandler?(targetIndex)
     }
 

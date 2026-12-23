@@ -316,9 +316,6 @@ class IconGridViewController: NSViewController {
         keyboardSearchHandler.itemsProvider = { [weak self] in
             self?.directoryState.filteredItems ?? []
         }
-        keyboardSearchHandler.selectedIndexProvider = { [weak self] in
-            self?.collectionView.selectionIndexPaths.first?.item ?? -1
-        }
         keyboardSearchHandler.selectHandler = { [weak self] index in
             self?.selectAndScrollToItem(index)
         }

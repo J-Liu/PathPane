@@ -381,9 +381,6 @@ class FileListViewController: NSViewController {
         keyboardSearchHandler.itemsProvider = { [weak self] in
             self?.directoryState.filteredItems ?? []
         }
-        keyboardSearchHandler.selectedIndexProvider = { [weak self] in
-            self?.tableView.selectedRow ?? -1
-        }
         keyboardSearchHandler.selectHandler = { [weak self] index in
             self?.selectAndScrollToRow(index)
         }
