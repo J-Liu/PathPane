@@ -821,4 +821,26 @@ class ContentViewController: NSViewController {
             directoryState.saveSelection(for: currentURL, itemName: nil)
         }
     }
+
+    /// Make the browser view (list/grid/column/gallery) the first responder
+    func focusBrowserView() {
+        switch _currentViewMode {
+        case .list:
+            if let vc = fileListViewController {
+                view.window?.makeFirstResponder(vc.view)
+            }
+        case .icon:
+            if let vc = iconGridViewController {
+                view.window?.makeFirstResponder(vc.view)
+            }
+        case .gallery:
+            if let vc = galleryViewController {
+                view.window?.makeFirstResponder(vc.view)
+            }
+        case .columns:
+            if let vc = columnViewController {
+                view.window?.makeFirstResponder(vc.view)
+            }
+        }
+    }
 }

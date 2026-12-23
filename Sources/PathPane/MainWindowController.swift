@@ -1331,6 +1331,8 @@ class MainWindowController: NSWindowController {
             let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
             contentVC?.updateSearchMode(isSearching: false)
             contentVC?.directoryState.load(url: url)
+            // Focus browser view for keyboard navigation
+            contentVC?.focusBrowserView()
         } else {
             dualPaneContainer?.leftPaneContainer?.updateStatusText(nil)
             leftContentViewController?.updateSearchMode(isSearching: false)
@@ -1341,6 +1343,8 @@ class MainWindowController: NSWindowController {
                     case .success:
                         self?.updateActiveTab()
                         self?.updatePathBar()
+                        // Focus browser view for keyboard navigation
+                        self?.leftContentViewController?.focusBrowserView()
                     case .failure(let error):
                         self?.handleNavigationError(error, for: url)
                     }
