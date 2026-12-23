@@ -13,6 +13,8 @@ class SettingsWindowController: NSWindowController {
     private var tabView: NSTabView!
     private var generalTab: NSView!
     private var aboutTab: NSView!
+    private var activeSheet: NSAlert?
+    private var keyEventMonitor: Any?
 
     // Layout constants
     private let labelWidth: CGFloat = 120
@@ -534,7 +536,10 @@ class SettingsWindowController: NSWindowController {
         alert.messageText = L("settings.about.license")
         alert.accessoryView = scrollView
         alert.addButton(withTitle: L("OK"))
-        alert.beginSheetModal(for: window!)
+        activeSheet = alert
+        alert.beginSheetModal(for: window!) { [weak self] _ in
+            self?.activeSheet = nil
+        }
     }
 
     @objc private func showNotice() {
@@ -567,23 +572,37 @@ class SettingsWindowController: NSWindowController {
         alert.messageText = L("settings.about.notice")
         alert.accessoryView = scrollView
         alert.addButton(withTitle: L("OK"))
-        alert.beginSheetModal(for: window!)
+        activeSheet = alert
+        alert.beginSheetModal(for: window!) { [weak self] _ in
+            self?.activeSheet = nil
+        }
     }
 
     // MARK: - Key Handlers
 
     private func setupKeyHandlers() {
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        keyEventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self, self.window?.isVisible == true else { return event }
             
             // Only handle if settings window is key window
             guard self.window?.isKeyWindow == true else { return event }
             
-            if event.keyCode == 53 { // Esc
+            // Handle Esc - close sheet or window
+            if event.keyCode == 53 {
+                if let sheet = self.activeSheet {
+                    self.window?.endSheet(sheet.window)
+                    return nil
+                }
                 self.window?.close()
                 return nil
             }
-            if event.modifierFlags.contains(.command) && event.keyCode == 13 { // Cmd+W
+            
+            // Handle Cmd+W - close sheet or window
+            if event.modifierFlags.contains(.command) && event.keyCode == 13 {
+                if let sheet = self.activeSheet {
+                    self.window?.endSheet(sheet.window)
+                    return nil
+                }
                 // Check if any main window is in front of settings window
                 if let settingsWindow = self.window {
                     let settingsLevel = settingsWindow.level
