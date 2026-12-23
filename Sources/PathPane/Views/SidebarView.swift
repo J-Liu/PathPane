@@ -21,7 +21,8 @@ class SidebarCellView: NSTableCellView {
 
     private func setupSelectionBackground() {
         selectionBackground.wantsLayer = true
-        selectionBackground.layer?.backgroundColor = NSColor.unemphasizedSelectedContentBackgroundColor.cgColor
+        // Use selectedContentBackgroundColor with reduced alpha for visible but subtle selection
+        selectionBackground.layer?.backgroundColor = NSColor.selectedContentBackgroundColor.withAlphaComponent(0.25).cgColor
         selectionBackground.layer?.cornerRadius = 4
         addSubview(selectionBackground, positioned: .below, relativeTo: nil)
 
