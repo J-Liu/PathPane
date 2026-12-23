@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 // MARK: - Quick Look Aware Table View
 
 class QuickLookAwareTableView: NSTableView {
+    weak var keyboardSearchHandler: KeyboardSearchHandler?
+
     override func keyDown(with event: NSEvent) {
         // If Quick Look panel is visible, forward arrow keys to the panel
         if QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible {
@@ -19,6 +21,17 @@ class QuickLookAwareTableView: NSTableView {
                 return
             }
         }
+
+        // Handle keyboard search
+        if let characters = event.characters, !characters.isEmpty {
+            let char = characters.first!
+            // Only handle printable characters (letters, numbers, and space)
+            if char.isLetter || char.isNumber || char == " " {
+                keyboardSearchHandler?.handleKey(characters: characters)
+                return
+            }
+        }
+
         super.keyDown(with: event)
     }
 }
@@ -26,7 +39,7 @@ class QuickLookAwareTableView: NSTableView {
 // MARK: - File List View Controller
 
 class FileListViewController: NSViewController {
-    
+
     // MARK: - Properties
 
     let directoryState: DirectoryState
@@ -35,6 +48,9 @@ class FileListViewController: NSViewController {
 
     // Pending selection and edit after reload
     var pendingSelectAndEditURL: URL?
+
+    // Keyboard search
+    private lazy var keyboardSearchHandler = KeyboardSearchHandler()
 
     var selectedItems: [FileItem] {
         let selectedRows = tableView.selectedRowIndexes
@@ -136,7 +152,8 @@ class FileListViewController: NSViewController {
         setupConstraints()
         setupTrackingArea()
         loadInitialData()
-        
+        setupKeyboardSearch()
+
         // Observe clipboard changes for cut appearance
         NotificationCenter.default.addObserver(
             self,
@@ -349,7 +366,7 @@ class FileListViewController: NSViewController {
             .activeInKeyWindow,
             .inVisibleRect
         ]
-        
+
         trackingArea = NSTrackingArea(
             rect: NSRect.zero,
             options: options,
@@ -357,12 +374,63 @@ class FileListViewController: NSViewController {
             userInfo: nil
         )
     }
-    
+
+    private func setupKeyboardSearch() {
+        tableView.keyboardSearchHandler = keyboardSearchHandler
+
+        keyboardSearchHandler.onNavigate = { [weak self] searchString, isRepeatedSearch in
+            self?.navigateToItem(matching: searchString, repeated: isRepeatedSearch)
+        }
+    }
+
+    private func navigateToItem(matching searchString: String, repeated: Bool) {
+        let items = directoryState.filteredItems
+        guard !items.isEmpty else { return }
+
+        let searchPrefix = KeyboardSearchHandler.effectiveSearchPrefix(searchString, maxLength: searchString.count)
+
+        // Find matching items
+        var matchingIndices: [Int] = []
+        for (index, item) in items.enumerated() {
+            let itemPrefix = KeyboardSearchHandler.effectiveSearchPrefix(item.name, maxLength: searchString.count)
+            if itemPrefix.hasPrefix(searchPrefix) {
+                matchingIndices.append(index)
+            }
+        }
+
+        guard !matchingIndices.isEmpty else { return }
+
+        // If repeated search (single character pressed again), go to next match
+        if repeated && matchingIndices.count > 1 {
+            let currentIndex = tableView.selectedRow
+            if let nextIndex = matchingIndices.first(where: { $0 > currentIndex }) {
+                selectAndScrollToRow(nextIndex)
+            } else {
+                // Wrap around to first match
+                selectAndScrollToRow(matchingIndices[0])
+            }
+        } else {
+            // Find first match at or after current selection
+            let currentIndex = tableView.selectedRow
+            if let matchIndex = matchingIndices.first(where: { $0 >= currentIndex }) {
+                selectAndScrollToRow(matchIndex)
+            } else if let firstMatch = matchingIndices.first {
+                selectAndScrollToRow(firstMatch)
+            }
+        }
+    }
+
+    private func selectAndScrollToRow(_ row: Int) {
+        guard row >= 0 && row < directoryState.filteredItems.count else { return }
+        tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        tableView.scrollRowToVisible(row)
+    }
+
     private func updateTrackingArea() {
         if let area = trackingArea {
             tableView.removeTrackingArea(area)
         }
-        
+
         if settings.selectionBehavior == .hoverSelect {
             if let area = trackingArea {
                 tableView.addTrackingArea(area)
