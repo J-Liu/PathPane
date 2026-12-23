@@ -235,33 +235,18 @@ class KeyHandlingCollectionView: NSCollectionView {
     }
 
     private func updateSelectionForRubberBand(_ rubberRect: NSRect, withOption isAdditive: Bool) {
-        let layout = collectionViewLayout as? NSCollectionViewFlowLayout
-        let sectionInset = layout?.sectionInset ?? NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
-        let itemSize = layout?.itemSize ?? NSSize(width: 100, height: 100)
-        let spacing = layout?.minimumInteritemSpacing ?? 0
-        let lineSpacing = layout?.minimumLineSpacing ?? 0
-
         var newSelection: Set<IndexPath> = isAdditive ? previousSelection : []
 
-        // Calculate items per row
-        let availableWidth = bounds.width - sectionInset.left - sectionInset.right
-        let itemsPerRow = max(1, Int(availableWidth / (itemSize.width + spacing)))
-
-        // Check each item against rubber band
+        // Use layout attributes to get accurate item frames
         let numberOfItems = dataSource?.collectionView(self, numberOfItemsInSection: 0) ?? 0
         for item in 0..<numberOfItems {
-            let row = item / itemsPerRow
-            let col = item % itemsPerRow
-
-            let x = sectionInset.left + CGFloat(col) * (itemSize.width + spacing)
-            let y = sectionInset.top + CGFloat(row) * (itemSize.height + lineSpacing)
-            let itemRect = NSRect(x: x, y: y, width: itemSize.width, height: itemSize.height)
-
-            // Check if item intersects rubber band (with some tolerance)
-            let tolerance: CGFloat = 2
-            let expandedRubberRect = rubberRect.insetBy(dx: -tolerance, dy: -tolerance)
-            if itemRect.intersects(expandedRubberRect) {
-                newSelection.insert(IndexPath(item: item, section: 0))
+            let indexPath = IndexPath(item: item, section: 0)
+            if let attributes = layoutAttributesForItem(at: indexPath) {
+                let itemRect = attributes.frame
+                // Check if item intersects rubber band
+                if itemRect.intersects(rubberRect) {
+                    newSelection.insert(indexPath)
+                }
             }
         }
 
