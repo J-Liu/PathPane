@@ -110,6 +110,7 @@ class KeyHandlingCollectionView: NSCollectionView {
     var onReturnKey: (() -> Void)?
     var onMouseDown: (() -> Void)?
     var onDoubleClick: (() -> Void)?
+    weak var keyboardSearchHandler: KeyboardSearchHandler?
 
     private var lastClickTime: TimeInterval = 0
     private var lastClickPoint: NSPoint = .zero
@@ -123,6 +124,15 @@ class KeyHandlingCollectionView: NSCollectionView {
             if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
                 // Send event to app level so QLPreviewPanel can handle it
                 NSApp.sendEvent(event)
+                return
+            }
+        }
+
+        // Handle keyboard search
+        if let characters = event.characters, !characters.isEmpty {
+            let char = characters.first!
+            if char.isLetter || char.isNumber || char == " " {
+                _ = keyboardSearchHandler?.handleKey(characters: characters)
                 return
             }
         }
@@ -159,18 +169,21 @@ class KeyHandlingCollectionView: NSCollectionView {
 // MARK: - Icon Grid View Controller
 
 class IconGridViewController: NSViewController {
-    
+
     // MARK: - Properties
-    
+
     let directoryState: DirectoryState
     private let settings = SettingsManager.shared
-    
+
+    // Keyboard search
+    private lazy var keyboardSearchHandler = KeyboardSearchHandler()
+
     var iconSize: Double = 64 {
         didSet {
             updateLayout()
         }
     }
-    
+
     var selectedItems: [FileItem]? {
         let selectedIndexPaths = collectionView.selectionIndexPaths
         if selectedIndexPaths.isEmpty {
@@ -297,6 +310,12 @@ class IconGridViewController: NSViewController {
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.register(IconGridItem.self, forItemWithIdentifier: NSUserInterfaceItemIdentifier("IconGridItem"))
+
+        // Setup keyboard search
+        collectionView.keyboardSearchHandler = keyboardSearchHandler
+        keyboardSearchHandler.onNavigate = { [weak self] searchString, repeated in
+            self?.navigateToItem(matching: searchString, repeated: repeated)
+        }
 
         // Handle return key for renaming
         collectionView.onReturnKey = { [weak self] in
@@ -456,7 +475,52 @@ class IconGridViewController: NSViewController {
             }
         }
     }
-    
+
+    // MARK: - Keyboard Search
+
+    private func navigateToItem(matching searchString: String, repeated: Bool) {
+        let items = directoryState.filteredItems
+        guard !items.isEmpty else { return }
+
+        let searchPrefix = KeyboardSearchHandler.effectiveSearchPrefix(searchString, maxLength: searchString.count)
+
+        // Find matching items
+        var matchingIndices: [Int] = []
+        for (index, item) in items.enumerated() {
+            let itemPrefix = KeyboardSearchHandler.effectiveSearchPrefix(item.name, maxLength: searchString.count)
+            if itemPrefix.hasPrefix(searchPrefix) {
+                matchingIndices.append(index)
+            }
+        }
+
+        guard !matchingIndices.isEmpty else { return }
+
+        // If repeated search (single character pressed again), go to next match
+        if repeated && matchingIndices.count > 1 {
+            let currentIndex = collectionView.selectionIndexPaths.first?.item ?? -1
+            if let nextIndex = matchingIndices.first(where: { $0 > currentIndex }) {
+                selectAndScrollToItem(nextIndex)
+            } else {
+                // Wrap around to first match
+                selectAndScrollToItem(matchingIndices[0])
+            }
+        } else {
+            // Find first match at or after current selection
+            let currentIndex = collectionView.selectionIndexPaths.first?.item ?? -1
+            if let matchIndex = matchingIndices.first(where: { $0 >= currentIndex }) {
+                selectAndScrollToItem(matchIndex)
+            } else if let firstMatch = matchingIndices.first {
+                selectAndScrollToItem(firstMatch)
+            }
+        }
+    }
+
+    private func selectAndScrollToItem(_ index: Int) {
+        guard index >= 0 && index < directoryState.filteredItems.count else { return }
+        let indexPath = IndexPath(item: index, section: 0)
+        collectionView.selectItems(at: [indexPath], scrollPosition: .centeredVertically)
+    }
+
     func startRenamingSelected() {
         let selectedIndexPaths = collectionView.selectionIndexPaths
         guard let indexPath = selectedIndexPaths.first else { return }
