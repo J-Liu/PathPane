@@ -486,6 +486,10 @@ class IconGridViewController: NSViewController {
         collectionView.selectItems(at: [indexPath], scrollPosition: .centeredVertically)
     }
 
+    func makeCollectionViewFirstResponder() {
+        view.window?.makeFirstResponder(collectionView)
+    }
+
     func startRenamingSelected() {
         let selectedIndexPaths = collectionView.selectionIndexPaths
         guard let indexPath = selectedIndexPaths.first else { return }

@@ -271,7 +271,11 @@ class FileListViewController: NSViewController {
         emptyStateView.isHidden = !isEmpty
         scrollView.isHidden = isEmpty
     }
-    
+
+    func makeTableViewFirstResponder() {
+        view.window?.makeFirstResponder(tableView)
+    }
+
     func startRenamingSelected() {
         let selectedRow = tableView.selectedRow
         guard selectedRow >= 0 && selectedRow < directoryState.filteredItems.count else { return }

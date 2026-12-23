@@ -826,21 +826,13 @@ class ContentViewController: NSViewController {
     func focusBrowserView() {
         switch _currentViewMode {
         case .list:
-            if let vc = fileListViewController {
-                view.window?.makeFirstResponder(vc.view)
-            }
+            fileListViewController?.makeTableViewFirstResponder()
         case .icon:
-            if let vc = iconGridViewController {
-                view.window?.makeFirstResponder(vc.view)
-            }
+            iconGridViewController?.makeCollectionViewFirstResponder()
         case .gallery:
-            if let vc = galleryViewController {
-                view.window?.makeFirstResponder(vc.view)
-            }
+            galleryViewController?.view.window?.makeFirstResponder(galleryViewController?.view)
         case .columns:
-            if let vc = columnViewController {
-                view.window?.makeFirstResponder(vc.view)
-            }
+            columnViewController?.view.window?.makeFirstResponder(columnViewController?.view)
         }
     }
 }
