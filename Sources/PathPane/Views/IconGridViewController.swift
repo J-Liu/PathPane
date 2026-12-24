@@ -162,8 +162,8 @@ class KeyHandlingCollectionView: NSCollectionView {
         lastClickTime = currentTime
         lastClickPoint = currentPoint
 
-        // Check if clicking on empty space (no item at this location)
-        let indexPath = indexPathForItem(at: currentPoint)
+        // Check if clicking on empty space (outside of item's actual selection box)
+        let indexPath = indexPathForSelectionBox(at: currentPoint)
         if indexPath == nil && !isDouble {
             // Start rubber band selection
             rubberBandStartPoint = currentPoint
@@ -185,6 +185,32 @@ class KeyHandlingCollectionView: NSCollectionView {
         }
 
         super.mouseDown(with: event)
+    }
+
+    /// Check if point is within an item's actual selection box (icon + label + padding)
+    /// Returns the item's indexPath if found, nil otherwise
+    func indexPathForSelectionBox(at point: NSPoint) -> IndexPath? {
+        for item in visibleItems() {
+            guard let gridItem = item as? IconGridItem else { continue }
+
+            // Calculate selection box frame
+            let iconFrame = gridItem.iconView.frame
+            let labelFrame = gridItem.nameLabel.frame
+            let contentRect = iconFrame.union(labelFrame)
+            let padding: CGFloat = 6
+            let selectionRect = contentRect.insetBy(dx: -padding, dy: -padding)
+
+            // Convert to collection view coordinates
+            let selectionRectInCollectionView = convert(selectionRect, from: gridItem.view)
+
+            if selectionRectInCollectionView.contains(point) {
+                // Get indexPath from the item's representedObject index
+                if let indexPath = indexPath(for: gridItem) {
+                    return indexPath
+                }
+            }
+        }
+        return nil
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -1704,9 +1730,9 @@ extension IconGridViewController: DropTargetViewDelegate {
         // Convert to collection view coordinates
         let collectionViewPoint = collectionView.convert(point, from: self.view)
 
-        // Check if clicking on an item
-        if let indexPath = collectionView.indexPathForItem(at: collectionViewPoint),
-           indexPath.item < directoryState.filteredItems.count {
+        // Check if clicking on an item's actual selection box
+        let indexPath = collectionView.indexPathForSelectionBox(at: collectionViewPoint)
+        if let indexPath = indexPath, indexPath.item < directoryState.filteredItems.count {
             let item = directoryState.filteredItems[indexPath.item]
 
             // If item is not selected, select only this item
