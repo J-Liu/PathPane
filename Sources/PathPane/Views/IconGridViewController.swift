@@ -170,6 +170,11 @@ class KeyHandlingCollectionView: NSCollectionView {
             previousSelection = selectionIndexPaths
             isRubberBanding = true
             onMouseDown?()
+
+            // If not in additive mode (Cmd key), immediately deselect all
+            if !event.modifierFlags.contains(.command) {
+                deselectAll(nil)
+            }
             return
         }
 
@@ -1716,6 +1721,9 @@ extension IconGridViewController: DropTargetViewDelegate {
             }
             return buildItemContextMenu(for: item)
         }
+
+        // Clicking on empty space - deselect all first
+        collectionView.deselectAll(nil)
 
         // Show background context menu (Trash-specific if in Trash)
         if directoryState.isTrashDirectory {
