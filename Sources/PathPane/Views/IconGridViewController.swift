@@ -237,15 +237,36 @@ class KeyHandlingCollectionView: NSCollectionView {
     private func updateSelectionForRubberBand(_ rubberRect: NSRect, withOption isAdditive: Bool) {
         var newSelection: Set<IndexPath> = isAdditive ? previousSelection : []
 
-        // Use layout attributes to get accurate item frames
+        // Use layout attributes to get item frames
         let numberOfItems = dataSource?.collectionView(self, numberOfItemsInSection: 0) ?? 0
-        for item in 0..<numberOfItems {
-            let indexPath = IndexPath(item: item, section: 0)
+        for itemIndex in 0..<numberOfItems {
+            let indexPath = IndexPath(item: itemIndex, section: 0)
             if let attributes = layoutAttributesForItem(at: indexPath) {
-                // Shrink item rect by 10% on each side for more precise selection
-                let itemRect = attributes.frame.insetBy(dx: attributes.frame.width * 0.1, dy: attributes.frame.height * 0.1)
-                // Check if item intersects rubber band
-                if itemRect.intersects(rubberRect) {
+                // For visible items, use actual selection frame (icon + label + padding)
+                // For non-visible items, use layout frame with 10% inset
+                var selectionFrame: NSRect
+                if let gridItem = self.item(at: indexPath) as? IconGridItem,
+                   let iconSelectionView = gridItem.iconSelectionView {
+                    // Use actual selection frame from visible item
+                    selectionFrame = convert(iconSelectionView.frame, from: gridItem.view)
+                } else if let gridItem = self.item(at: indexPath) as? IconGridItem {
+                    // Calculate selection frame from icon and label
+                    let iconView = gridItem.iconView
+                    let nameLabel = gridItem.nameLabel
+                    let iconFrameInItem = iconView.frame
+                    let labelFrameInItem = nameLabel.frame
+                    let contentRect = iconFrameInItem.union(labelFrameInItem)
+                    let padding: CGFloat = 6
+                    let selectionRectInItem = contentRect.insetBy(dx: -padding, dy: -padding)
+                    selectionFrame = convert(selectionRectInItem, from: gridItem.view)
+                } else {
+                    // Fallback: use layout frame with 10% inset
+                    let frame = attributes.frame
+                    selectionFrame = frame.insetBy(dx: frame.width * 0.1, dy: frame.height * 0.1)
+                }
+
+                // Check if selection frame intersects rubber band
+                if selectionFrame.intersects(rubberRect) {
                     newSelection.insert(indexPath)
                 }
             }
@@ -1171,14 +1192,14 @@ class IconGridItem: NSCollectionViewItem {
 
     // MARK: - UI Elements
 
-    private lazy var iconView: NSImageView = {
+    private(set) lazy var iconView: NSImageView = {
         let imageView = NSImageView()
         imageView.imageScaling = .scaleProportionallyUpOrDown
         imageView.translatesAutoresizingMaskIntoConstraints = false
         return imageView
     }()
 
-    private lazy var nameLabel: NSTextField = {
+    private(set) lazy var nameLabel: NSTextField = {
         let label = NSTextField(labelWithString: "")
         label.font = .systemFont(ofSize: 12)
         label.alignment = .center
@@ -1213,7 +1234,7 @@ class IconGridItem: NSCollectionViewItem {
         return view
     }()
 
-    private var iconSelectionView: NSView?
+    private(set) var iconSelectionView: NSView?
     private var labelSelectionView: NSView?
     private var dropHighlightView: NSView?
     private(set) var currentURL: URL?
