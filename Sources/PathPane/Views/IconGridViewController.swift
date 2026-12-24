@@ -164,16 +164,19 @@ class KeyHandlingCollectionView: NSCollectionView {
 
         // Check if clicking on empty space (outside of item's actual selection box)
         let indexPath = indexPathForSelectionBox(at: currentPoint)
-        if indexPath == nil && !isDouble {
-            // Start rubber band selection
-            rubberBandStartPoint = currentPoint
-            previousSelection = selectionIndexPaths
-            isRubberBanding = true
-            onMouseDown?()
+        if indexPath == nil {
+            // Clicking on empty space
+            if !isDouble {
+                // Start rubber band selection
+                rubberBandStartPoint = currentPoint
+                previousSelection = selectionIndexPaths
+                isRubberBanding = true
+                onMouseDown?()
 
-            // If not in additive mode (Cmd key), immediately deselect all
-            if !event.modifierFlags.contains(.command) {
-                deselectAll(nil)
+                // If not in additive mode (Cmd key), immediately deselect all
+                if !event.modifierFlags.contains(.command) {
+                    deselectAll(nil)
+                }
             }
             return
         }
@@ -483,7 +486,8 @@ class IconGridViewController: NSViewController {
         collectionView.onDoubleClick = { [weak self] in
             guard let self = self else { return }
             let point = self.collectionView.convert(self.view.window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
-            guard let indexPath = self.collectionView.indexPathForItem(at: point) else { return }
+            // Use selection box for hit testing, not layout frame
+            guard let indexPath = self.collectionView.indexPathForSelectionBox(at: point) else { return }
             NotificationCenter.default.post(name: .paneDidBecomeActive, object: self.directoryState)
             self.openSelectedItem(at: indexPath.item)
         }
