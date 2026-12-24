@@ -5,6 +5,16 @@ import Foundation
 
 // MARK: - File System Watcher
 
+/// Wrapper to safely pass MainActor-isolated watcher to FSEvents callback
+/// without triggering Swift concurrency actor checks
+final class FileSystemWatcherCallbackContext: @unchecked Sendable {
+    weak var watcher: FileSystemWatcher?
+    
+    init(watcher: FileSystemWatcher) {
+        self.watcher = watcher
+    }
+}
+
 @MainActor
 class FileSystemWatcher {
     
@@ -19,6 +29,7 @@ class FileSystemWatcher {
     // MARK: - Private Properties
     
     private nonisolated(unsafe) var eventStream: FSEventStreamRef?
+    private nonisolated(unsafe) var callbackContext: FileSystemWatcherCallbackContext?
     private var eventHandler: EventHandler?
     private var debounceWorkItem: DispatchWorkItem?
     private let debounceInterval: TimeInterval
@@ -37,6 +48,7 @@ class FileSystemWatcher {
             FSEventStreamInvalidate(stream)
             FSEventStreamRelease(stream)
         }
+        callbackContext?.watcher = nil
     }
     
     // MARK: - Public Methods
@@ -50,10 +62,14 @@ class FileSystemWatcher {
         
         self.eventHandler = handler
         
+        // Create callback context that can be safely passed to FSEvents
+        let context = FileSystemWatcherCallbackContext(watcher: self)
+        self.callbackContext = context
+        
         // Create FSEventStream
-        var context = FSEventStreamContext(
+        var streamContext = FSEventStreamContext(
             version: 0,
-            info: Unmanaged.passUnretained(self).toOpaque(),
+            info: Unmanaged.passRetained(context).toOpaque(),
             retain: nil,
             release: nil,
             copyDescription: nil
@@ -71,13 +87,14 @@ class FileSystemWatcher {
             kCFAllocatorDefault,
             { (_, streamCallBackInfo, _, _, eventFlags, _) in
                 guard let info = streamCallBackInfo else { return }
-                let watcher = Unmanaged<FileSystemWatcher>.fromOpaque(info).takeUnretainedValue()
-                // Use DispatchQueue.main instead of Task to avoid executor assertion
+                let context = Unmanaged<FileSystemWatcherCallbackContext>.fromOpaque(info).takeUnretainedValue()
+                guard let watcher = context.watcher else { return }
+                // Schedule on main queue - we'll handle the MainActor isolation there
                 DispatchQueue.main.async {
-                    watcher.handleEvent()
+                    watcher.handleEventFromCallback()
                 }
             },
-            &context,
+            &streamContext,
             [url.path] as CFArray,
             FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
             debounceInterval,
@@ -107,6 +124,8 @@ class FileSystemWatcher {
         FSEventStreamRelease(stream)
         
         eventStream = nil
+        callbackContext?.watcher = nil
+        callbackContext = nil
         eventHandler = nil
         isWatching = false
         
@@ -117,24 +136,26 @@ class FileSystemWatcher {
     // MARK: - Private Methods
     
     /// Called from FSEvents callback via DispatchQueue.main.async
-    /// Uses nonisolated to avoid Swift concurrency executor assertion
-    nonisolated private func handleEvent() {
-        // Since this is called from DispatchQueue.main.async, we're already on main queue
-        // Use MainActor.assumeIsolated to safely access MainActor-isolated state
+    /// Since we're on main queue, we can use MainActor.assumeIsolated
+    nonisolated private func handleEventFromCallback() {
         MainActor.assumeIsolated {
-            // Debounce: cancel existing work item and create new one
-            self.debounceWorkItem?.cancel()
-            
-            let workItem = DispatchWorkItem { [weak self] in
-                self?.eventHandler?()
-            }
-            
-            self.debounceWorkItem = workItem
-            
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + self.debounceInterval,
-                execute: workItem
-            )
+            handleEvent()
         }
+    }
+    
+    private func handleEvent() {
+        // Debounce: cancel existing work item and create new one
+        debounceWorkItem?.cancel()
+        
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.eventHandler?()
+        }
+        
+        debounceWorkItem = workItem
+        
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + debounceInterval,
+            execute: workItem
+        )
     }
 }
