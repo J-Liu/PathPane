@@ -5,18 +5,9 @@ import Foundation
 
 // MARK: - File System Watcher
 
-/// Wrapper to safely pass MainActor-isolated watcher to FSEvents callback
+/// A non-isolated file system watcher that safely handles FSEvents callbacks
 /// without triggering Swift concurrency actor checks
-final class FileSystemWatcherCallbackContext: @unchecked Sendable {
-    weak var watcher: FileSystemWatcher?
-    
-    init(watcher: FileSystemWatcher) {
-        self.watcher = watcher
-    }
-}
-
-@MainActor
-class FileSystemWatcher {
+final class FileSystemWatcher: @unchecked Sendable {
     
     // MARK: - Types
     
@@ -28,12 +19,13 @@ class FileSystemWatcher {
     
     // MARK: - Private Properties
     
-    private nonisolated(unsafe) var eventStream: FSEventStreamRef?
-    private nonisolated(unsafe) var callbackContext: FileSystemWatcherCallbackContext?
+    private var eventStream: FSEventStreamRef?
+    private var callbackContext: AnyObject?
     private var eventHandler: EventHandler?
     private var debounceWorkItem: DispatchWorkItem?
     private let debounceInterval: TimeInterval
     private let eventQueue = DispatchQueue(label: "com.pathpane.fsevents", qos: .utility)
+    private let mainQueue = DispatchQueue.main
     
     // MARK: - Initialization
     
@@ -42,13 +34,13 @@ class FileSystemWatcher {
     }
     
     deinit {
-        // Clean up stream in non-isolated context
+        // Clean up stream
         if let stream = eventStream {
             FSEventStreamStop(stream)
             FSEventStreamInvalidate(stream)
             FSEventStreamRelease(stream)
         }
-        callbackContext?.watcher = nil
+        eventHandler = nil
     }
     
     // MARK: - Public Methods
@@ -62,14 +54,22 @@ class FileSystemWatcher {
         
         self.eventHandler = handler
         
-        // Create callback context that can be safely passed to FSEvents
-        let context = FileSystemWatcherCallbackContext(watcher: self)
-        self.callbackContext = context
+        // Create a retain cycle to keep self alive during callback
+        // We use a box to hold a weak reference
+        final class CallbackBox: @unchecked Sendable {
+            weak var watcher: FileSystemWatcher?
+            init(watcher: FileSystemWatcher) {
+                self.watcher = watcher
+            }
+        }
+        
+        let box = CallbackBox(watcher: self)
+        self.callbackContext = box
         
         // Create FSEventStream
         var streamContext = FSEventStreamContext(
             version: 0,
-            info: Unmanaged.passRetained(context).toOpaque(),
+            info: Unmanaged.passRetained(box).toOpaque(),
             retain: nil,
             release: nil,
             copyDescription: nil
@@ -87,12 +87,9 @@ class FileSystemWatcher {
             kCFAllocatorDefault,
             { (_, streamCallBackInfo, _, _, eventFlags, _) in
                 guard let info = streamCallBackInfo else { return }
-                let context = Unmanaged<FileSystemWatcherCallbackContext>.fromOpaque(info).takeUnretainedValue()
-                guard let watcher = context.watcher else { return }
-                // Schedule on main queue - we'll handle the MainActor isolation there
-                DispatchQueue.main.async {
-                    watcher.handleEventFromCallback()
-                }
+                let box = Unmanaged<CallbackBox>.fromOpaque(info).takeUnretainedValue()
+                guard let watcher = box.watcher else { return }
+                watcher.handleEventFromCallback()
             },
             &streamContext,
             [url.path] as CFArray,
@@ -124,7 +121,6 @@ class FileSystemWatcher {
         FSEventStreamRelease(stream)
         
         eventStream = nil
-        callbackContext?.watcher = nil
         callbackContext = nil
         eventHandler = nil
         isWatching = false
@@ -135,26 +131,23 @@ class FileSystemWatcher {
     
     // MARK: - Private Methods
     
-    /// Called from FSEvents callback via DispatchQueue.main.async
-    /// Since we're on main queue, we can use MainActor.assumeIsolated
-    nonisolated private func handleEventFromCallback() {
-        MainActor.assumeIsolated {
-            handleEvent()
-        }
-    }
-    
-    private func handleEvent() {
+    /// Called from FSEvents callback - schedule event handler on main queue
+    private func handleEventFromCallback() {
         // Debounce: cancel existing work item and create new one
         debounceWorkItem?.cancel()
         
-        let workItem = DispatchWorkItem { [weak self] in
-            self?.eventHandler?()
+        let handler = eventHandler
+        let interval = debounceInterval
+        
+        let workItem = DispatchWorkItem {
+            // Execute handler on main queue
+            handler?()
         }
         
         debounceWorkItem = workItem
         
-        DispatchQueue.main.asyncAfter(
-            deadline: .now() + debounceInterval,
+        mainQueue.asyncAfter(
+            deadline: .now() + interval,
             execute: workItem
         )
     }
