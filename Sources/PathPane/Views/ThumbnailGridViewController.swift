@@ -870,7 +870,23 @@ extension ThumbnailGridViewController: NSCollectionViewDelegate {
     }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 36 { // Return key
+        let keyCode = event.keyCode
+        let isArrowKey = keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126
+
+        // Handle arrow keys - check if nothing is selected
+        if isArrowKey {
+            let hasSelection = !collectionView.selectionIndexPaths.isEmpty
+            if !hasSelection {
+                // Nothing selected - select first item
+                let items = directoryState.filteredItems
+                if !items.isEmpty {
+                    collectionView.selectItems(at: [IndexPath(item: 0, section: 0)], scrollPosition: .centeredVertically)
+                }
+                return
+            }
+        }
+
+        if keyCode == 36 { // Return key
             let selectedIndexPaths = collectionView.selectionIndexPaths
             if let indexPath = selectedIndexPaths.first,
                let item = collectionView.item(at: indexPath) as? ThumbnailGridItem {

@@ -110,6 +110,7 @@ class KeyHandlingCollectionView: NSCollectionView {
     var onReturnKey: (() -> Void)?
     var onMouseDown: (() -> Void)?
     var onDoubleClick: (() -> Void)?
+    var onArrowKey: ((UInt16) -> Void)?
     weak var keyboardSearchHandler: KeyboardSearchHandler?
 
     private var lastClickTime: TimeInterval = 0
@@ -123,16 +124,25 @@ class KeyHandlingCollectionView: NSCollectionView {
     private var previousSelection: Set<IndexPath> = []
     var onRubberBandUpdate: ((NSRect, Bool) -> Void)?
 
+    override var acceptsFirstResponder: Bool { true }
+
     override func keyDown(with event: NSEvent) {
+        let keyCode = event.keyCode
+        let isArrowKey = keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126
+
         // If Quick Look panel is visible, forward arrow keys to the panel
         if QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible {
-            let keyCode = event.keyCode
-            // 123=Left, 124=Right, 125=Down, 126=Up
-            if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
+            if isArrowKey {
                 // Send event to app level so QLPreviewPanel can handle it
                 NSApp.sendEvent(event)
                 return
             }
+        }
+
+        // Handle arrow keys - always use callback for custom navigation
+        if isArrowKey {
+            onArrowKey?(keyCode)
+            return
         }
 
         // Handle keyboard search
@@ -144,7 +154,7 @@ class KeyHandlingCollectionView: NSCollectionView {
             }
         }
 
-        if event.keyCode == 36 { // Return key
+        if keyCode == 36 { // Return key
             onReturnKey?()
         } else {
             super.keyDown(with: event)
@@ -451,7 +461,7 @@ class IconGridViewController: NSViewController {
 
     override func viewDidAppear() {
         super.viewDidAppear()
-        view.window?.makeFirstResponder(view)
+        view.window?.makeFirstResponder(collectionView)
     }
     
     // MARK: - Setup
@@ -480,6 +490,36 @@ class IconGridViewController: NSViewController {
             if let dirState = self?.directoryState {
                 NotificationCenter.default.post(name: .paneDidBecomeActive, object: dirState)
             }
+        }
+
+        // Handle arrow key navigation - always start from first item if nothing selected
+        collectionView.onArrowKey = { [weak self] keyCode in
+            guard let self = self else { return }
+            let items = self.directoryState.filteredItems
+            guard !items.isEmpty else { return }
+
+            // Get current selection
+            let selectedIndexPaths = self.collectionView.selectionIndexPaths
+            let currentIndex: Int
+
+            if let firstSelected = selectedIndexPaths.first {
+                currentIndex = firstSelected.item
+            } else {
+                // Nothing selected - always start from first item
+                // Select first item and return
+                self.collectionView.deselectAll(nil)
+                self.collectionView.selectItems(at: [IndexPath(item: 0, section: 0)], scrollPosition: .centeredVertically)
+                return
+            }
+
+            // Get target index based on arrow key
+            guard let targetIndex = self.navigationIndex(forKeyCode: keyCode, currentIndex: currentIndex, totalItems: items.count) else {
+                return
+            }
+
+            // Clear selection and select new item (move selection, not extend)
+            self.collectionView.deselectAll(nil)
+            self.collectionView.selectItems(at: [IndexPath(item: targetIndex, section: 0)], scrollPosition: .centeredVertically)
         }
 
         // Handle double-click to open items

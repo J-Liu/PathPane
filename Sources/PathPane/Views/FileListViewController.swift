@@ -9,15 +9,27 @@ import UniformTypeIdentifiers
 
 class QuickLookAwareTableView: NSTableView {
     weak var keyboardSearchHandler: KeyboardSearchHandler?
+    var onArrowKeyWhenNoSelection: (() -> Void)?
 
     override func keyDown(with event: NSEvent) {
+        let keyCode = event.keyCode
+        let isArrowKey = keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126
+
         // If Quick Look panel is visible, forward arrow keys to the panel
         if QLPreviewPanel.sharedPreviewPanelExists() && QLPreviewPanel.shared().isVisible {
-            let keyCode = event.keyCode
-            // 123=Left, 124=Right, 125=Down, 126=Up
-            if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
+            if isArrowKey {
                 // Send event to app level so QLPreviewPanel can handle it
                 NSApp.sendEvent(event)
+                return
+            }
+        }
+
+        // Handle arrow keys - check if nothing is selected
+        if isArrowKey {
+            let hasSelection = !selectedRowIndexes.isEmpty
+            if !hasSelection {
+                // Nothing selected - call callback to select first item
+                onArrowKeyWhenNoSelection?()
                 return
             }
         }
@@ -387,6 +399,14 @@ class FileListViewController: NSViewController {
         }
         keyboardSearchHandler.selectHandler = { [weak self] index in
             self?.selectAndScrollToRow(index)
+        }
+
+        // Handle arrow key when nothing is selected - select first item
+        tableView.onArrowKeyWhenNoSelection = { [weak self] in
+            guard let self = self else { return }
+            let items = self.directoryState.filteredItems
+            guard !items.isEmpty else { return }
+            self.selectAndScrollToRow(0)
         }
     }
 
