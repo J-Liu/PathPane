@@ -5,6 +5,18 @@
         <description>Most recent changes for PathPane</description>
         <language>en</language>
         <item>
+            <title>Version 0.1.5</title>
+            <pubDate>Mon, 28 Dec 2026 13:15:26 +0000</pubDate>
+            <sparkle:version>6</sparkle:version>
+            <sparkle:shortVersionString>0.1.5</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure
+                url="https://github.com/J-Liu/PathPane/releases/download/v0.1.5/PathPane-0.1.5.zip"
+                sparkle:edSignature="Jv6s0eGzOSqB8lg7zUZ+rRDmY9j3zKAYecEK2wYrT2ILg1Ed13V6R84J/9YDlMoc0nR48kvPdkmA51Il/2lRBg=="
+                length="3284334"
+                type="application/octet-stream"/>
+        </item>
+        <item>
             <title>Version 0.1.4</title>
             <pubDate>Thu, 24 Dec 2026 11:24:06 +0000</pubDate>
             <sparkle:version>5</sparkle:version>
