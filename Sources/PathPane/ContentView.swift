@@ -675,7 +675,9 @@ class ContentViewController: NSViewController {
         guard !items.isEmpty else { return nil }
         let currentIndex = getSelectedIndex()
 
+        // If no item is selected, select the first item (index 0)
         if currentIndex == nil {
+            return 0
         }
 
         let resolvedIndex = currentIndex ?? 0
@@ -686,8 +688,6 @@ class ContentViewController: NSViewController {
             switch keyCode {
             case 126: // Up
                 let target = max(0, resolvedIndex - 1)
-                if target == 0 && resolvedIndex != 0 {
-                }
                 return target
             case 125: // Down
                 return min(items.count - 1, resolvedIndex + 1)
@@ -696,16 +696,10 @@ class ContentViewController: NSViewController {
             }
 
         case .icon:
-            let result = iconGridViewController?.navigationIndex(forKeyCode: keyCode, currentIndex: resolvedIndex, totalItems: items.count)
-            if result == 0 && resolvedIndex != 0 {
-            }
-            return result
+            return iconGridViewController?.navigationIndex(forKeyCode: keyCode, currentIndex: resolvedIndex, totalItems: items.count)
 
         case .gallery:
-            let result = galleryViewController?.navigationIndex(forKeyCode: keyCode, currentIndex: resolvedIndex, totalItems: items.count)
-            if result == 0 && resolvedIndex != 0 {
-            }
-            return result
+            return galleryViewController?.navigationIndex(forKeyCode: keyCode, currentIndex: resolvedIndex, totalItems: items.count)
         }
     }
 
