@@ -585,10 +585,8 @@ final class ConnectionDialogController: NSWindowController {
             savePassword: savePassword
         )
         
-        // Only add if it's a new profile (edit mode handles update in caller)
-        if editingProfileId == nil {
-            ServerProfileManager.shared.addProfile(newProfile)
-        }
+        // Don't save here - let the caller decide
+        // In edit mode, caller will update; in add mode, caller will add
         
         if let monitor = keyMonitor {
             NSEvent.removeMonitor(monitor)

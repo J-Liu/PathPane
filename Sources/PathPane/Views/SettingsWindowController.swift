@@ -400,11 +400,12 @@ class SettingsWindowController: NSWindowController {
     private func createServersTab() -> NSView {
         let container = NSView()
         
-        // Create table view
+        // Create table view with row height for vertical centering
         serversTableView = NSTableView()
         serversTableView.allowsEmptySelection = true
         serversTableView.allowsMultipleSelection = false
         serversTableView.usesAlternatingRowBackgroundColors = true
+        serversTableView.rowHeight = 24
         serversTableView.translatesAutoresizingMaskIntoConstraints = false
         
         // Add columns
@@ -857,5 +858,49 @@ extension SettingsWindowController: NSTableViewDataSource {
 extension SettingsWindowController: NSTableViewDelegate {
     func tableViewSelectionDidChange(_ notification: Notification) {
         updateButtonStates()
+    }
+    
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard row < ServerProfileManager.shared.profiles.count else { return nil }
+        let profile = ServerProfileManager.shared.profiles[row]
+        
+        let identifier = tableColumn?.identifier.rawValue ?? ""
+        
+        // Create a centered text field
+        let textField = NSTextField()
+        textField.isBezeled = false
+        textField.drawsBackground = false
+        textField.isEditable = false
+        textField.isSelectable = false
+        textField.alignment = .left
+        textField.translatesAutoresizingMaskIntoConstraints = false
+        
+        switch identifier {
+        case "name":
+            textField.stringValue = profile.name
+        case "type":
+            textField.stringValue = profile.serverType.rawValue.uppercased()
+        case "address":
+            let port = profile.port ?? (profile.serverType == .sftp ? 22 : 445)
+            textField.stringValue = "\(profile.host):\(port)"
+        case "status":
+            let isDefault = profile.id == ServerProfileManager.shared.defaultProfileId
+            textField.stringValue = isDefault ? L("settings.servers.default") : ""
+        default:
+            return nil
+        }
+        
+        // Create cell view with centered content
+        let cellView = NSTableCellView()
+        cellView.addSubview(textField)
+        
+        // Center vertically
+        NSLayoutConstraint.activate([
+            textField.leadingAnchor.constraint(equalTo: cellView.leadingAnchor, constant: 4),
+            textField.trailingAnchor.constraint(equalTo: cellView.trailingAnchor, constant: -4),
+            textField.centerYAnchor.constraint(equalTo: cellView.centerYAnchor)
+        ])
+        
+        return cellView
     }
 }
