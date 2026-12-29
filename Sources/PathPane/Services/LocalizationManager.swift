@@ -862,6 +862,11 @@ enum LocalizationManager {
             .simplifiedChinese: "连接服务器",
             .traditionalChinese: "連接伺服器"
         ],
+        "menu.servers": [
+            .english: "Servers",
+            .simplifiedChinese: "服务器",
+            .traditionalChinese: "伺服器"
+        ],
         "menu.noServersConfigured": [
             .english: "No Servers Configured",
             .simplifiedChinese: "未配置服务器",

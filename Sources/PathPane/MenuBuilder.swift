@@ -216,10 +216,19 @@ struct MenuBuilder {
 
         fileMenu.addItem(NSMenuItem.separator())
         
-        // Connect to Server submenu
-        let connectMenuItem = NSMenuItem(title: L("menu.connectToServer"), action: nil, keyEquivalent: "")
-        connectMenuItem.submenu = buildConnectToServerMenu()
-        fileMenu.addItem(connectMenuItem)
+        // Connect to Server... - opens connection dialog
+        fileMenu.addItem(
+            NSMenuItem(
+                title: L("menu.connectToServer") + "...",
+                action: #selector(MainWindowController.showConnectServerDialog),
+                keyEquivalent: "k"
+            )
+        )
+        
+        // Server list submenu
+        let serversMenuItem = NSMenuItem(title: L("menu.servers"), action: nil, keyEquivalent: "")
+        serversMenuItem.submenu = buildServersMenu()
+        fileMenu.addItem(serversMenuItem)
         
         // Quick connect to default server
         let quickConnectItem = NSMenuItem(
@@ -577,7 +586,7 @@ struct MenuBuilder {
     }
     
     @MainActor
-    private static func buildConnectToServerMenu() -> NSMenu {
+    private static func buildServersMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.delegate = ServerMenuDelegate.shared

@@ -18,6 +18,7 @@ enum AuthType: String, Codable, Sendable {
 enum ServerType: String, Codable, Sendable {
     case smb = "smb"
     case sftp = "sftp"
+    case ftp = "ftp"
 }
 
 // MARK: - Server Profile

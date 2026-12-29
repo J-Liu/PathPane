@@ -56,6 +56,12 @@ final class ConnectionDialogController: NSWindowController {
         return btn
     }()
     
+    private lazy var ftpButton: NSButton = {
+        let btn = NSButton(radioButtonWithTitle: "FTP", target: self, action: #selector(typeChanged(_:)))
+        btn.refusesFirstResponder = false
+        return btn
+    }()
+    
     private lazy var passwordButton: NSButton = {
         let btn = NSButton(radioButtonWithTitle: "Password", target: self, action: #selector(authChanged(_:)))
         btn.refusesFirstResponder = false
@@ -119,15 +125,21 @@ final class ConnectionDialogController: NSWindowController {
         
         nameField.stringValue = profile.name
         hostField.stringValue = profile.host
-        portField.stringValue = "\(profile.port ?? (profile.serverType == .sftp ? 22 : 445))"
+        let defaultPort: Int
+        switch profile.serverType {
+        case .sftp: defaultPort = 22
+        case .smb: defaultPort = 445
+        case .ftp: defaultPort = 21
+        }
+        portField.stringValue = "\(profile.port ?? defaultPort)"
         usernameField.stringValue = profile.username ?? ""
         pathField.stringValue = profile.defaultPath ?? "~"
         
         // Set type
-        if profile.serverType == .sftp {
-            sftpButton.state = .on
-        } else {
-            smbButton.state = .on
+        switch profile.serverType {
+        case .sftp: sftpButton.state = .on
+        case .smb: smbButton.state = .on
+        case .ftp: ftpButton.state = .on
         }
         
         // Set auth type
@@ -179,6 +191,10 @@ final class ConnectionDialogController: NSWindowController {
         smbButton.frame = NSRect(x: padding + labelWidth + 94, y: y - rowHeight + 2, width: 70, height: controlHeight)
         contentView.addSubview(smbButton)
         keyViews.append(smbButton)
+        
+        ftpButton.frame = NSRect(x: padding + labelWidth + 176, y: y - rowHeight + 2, width: 70, height: controlHeight)
+        contentView.addSubview(ftpButton)
+        keyViews.append(ftpButton)
         y -= rowHeight + 10
         
         // Host
@@ -442,8 +458,13 @@ final class ConnectionDialogController: NSWindowController {
     }
     
     @objc func typeChanged(_ sender: NSButton) {
-        let isSFTP = sender == sftpButton
-        portField.stringValue = isSFTP ? "22" : "445"
+        if sender == sftpButton {
+            portField.stringValue = "22"
+        } else if sender == smbButton {
+            portField.stringValue = "445"
+        } else if sender == ftpButton {
+            portField.stringValue = "21"
+        }
         updateKeyTypeAvailability()
     }
     
@@ -458,6 +479,18 @@ final class ConnectionDialogController: NSWindowController {
             passwordButton.state = .on
             updateAuthVisibility()
         }
+    }
+    
+    private func getServerType() -> ServerType {
+        if sftpButton.state == .on { return .sftp }
+        if ftpButton.state == .on { return .ftp }
+        return .smb
+    }
+    
+    private func getDefaultPort() -> Int {
+        if sftpButton.state == .on { return 22 }
+        if ftpButton.state == .on { return 21 }
+        return 445
     }
     
     private func updateAuthVisibility() {
@@ -494,27 +527,14 @@ final class ConnectionDialogController: NSWindowController {
     }
     
     @objc func testClicked() {
-        // Use placeholder values as defaults
         let host = hostField.stringValue.isEmpty ? (hostField.placeholderString ?? "") : hostField.stringValue
-        let username = usernameField.stringValue.isEmpty ? (usernameField.placeholderString ?? "") : usernameField.stringValue
-        let isSFTP = sftpButton.state == .on
-        let isKeyAuth = sshKeyButton.state == .on
-        let port = Int(portField.stringValue) ?? (isSFTP ? 22 : 445)
+        let port = Int(portField.stringValue) ?? getDefaultPort()
         
         if host.isEmpty {
             showError(title: "Missing Host", message: "Please enter a host address to test.")
             return
         }
         
-        PPLog("=== Testing Connection ===")
-        PPLog("Type: \(isSFTP ? "SFTP" : "SMB")")
-        PPLog("Host: \(host)")
-        PPLog("Port: \(port)")
-        PPLog("Username: \(username)")
-        PPLog("Auth: \(isKeyAuth ? "SSH Key" : "Password")")
-        PPLog("=========================")
-        
-        // TODO: 实际测试连接逻辑
         let alert = NSAlert()
         alert.messageText = "Test Connection"
         alert.informativeText = "Testing connection to \(host):\(port)...\n\n(Connection test not yet implemented)"
@@ -523,21 +543,18 @@ final class ConnectionDialogController: NSWindowController {
     }
     
     @objc func saveClicked() {
-        // Use placeholder values as defaults
         let host = hostField.stringValue.isEmpty ? (hostField.placeholderString ?? "") : hostField.stringValue
         
-        // Host is required
         if host.isEmpty {
             showError(title: "Missing Host", message: "Please enter a host address.")
             return
         }
         
-        let isSFTP = sftpButton.state == .on
+        let serverType = getServerType()
         let isKeyAuth = sshKeyButton.state == .on
         
-        // Use placeholder values for other fields
         let username = usernameField.stringValue.isEmpty ? (usernameField.placeholderString ?? "") : usernameField.stringValue
-        let port = Int(portField.stringValue) ?? (isSFTP ? 22 : 445)
+        let port = Int(portField.stringValue) ?? getDefaultPort()
         let path = pathField.stringValue.isEmpty ? (pathField.placeholderString ?? "~") : pathField.stringValue
         let savePassword = savePasswordCheckbox.state == .on
         
@@ -553,23 +570,6 @@ final class ConnectionDialogController: NSWindowController {
             return
         }
         
-        PPLog("=== Connection Saved ===")
-        PPLog("Name: \(name)")
-        PPLog("Type: \(isSFTP ? "SFTP" : "SMB")")
-        PPLog("Host: \(host)")
-        PPLog("Port: \(port)")
-        PPLog("Username: \(username)")
-        PPLog("Auth: \(isKeyAuth ? "SSH Key" : "Password")")
-        if isKeyAuth {
-            PPLog("Key Path: \(selectedKeyPath ?? "(none)")")
-        } else {
-            PPLog("Password: \(passwordField.stringValue.isEmpty ? "(empty)" : "***")")
-            PPLog("Save Password: \(savePassword)")
-        }
-        PPLog("Path: \(path)")
-        PPLog("======================")
-        
-        let serverType: ServerType = isSFTP ? .sftp : .smb
         let authType: AuthType = isKeyAuth ? .sshKey : .password
         let profileId = editingProfileId ?? UUID()
         let newProfile = ServerProfile(
