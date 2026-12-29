@@ -210,7 +210,7 @@ final class ConnectionDialogController: NSWindowController {
         keyPathField.bezelStyle = .roundedBezel
         keyPathField.isBezeled = true
         keyPathField.drawsBackground = true
-        keyPathField.isEditable = false
+        keyPathField.isEditable = true
         keyPathField.refusesFirstResponder = false
         keyPathField.frame = NSRect(x: 0, y: 0, width: inputWidth - 92, height: controlHeight)
         keyRowView.addSubview(keyPathField)
