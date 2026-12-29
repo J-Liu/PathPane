@@ -1181,13 +1181,18 @@ extension IconGridViewController: NSCollectionViewDataSource {
     }
     
     func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forItemsAt indexPaths: Set<IndexPath>) {
-        // Save the URLs being dragged
         draggedURLs = indexPaths.compactMap { indexPath in
             guard indexPath.item < directoryState.filteredItems.count else { return nil }
             return directoryState.filteredItems[indexPath.item].url
         }
         
-        // Start a timer to check if files are deleted when drag ends
+        // Hide dragged items so hit testing works correctly
+        for indexPath in indexPaths {
+            if let item = collectionView.item(at: indexPath) {
+                item.view.isHidden = true
+            }
+        }
+        
         dragCheckTimer?.invalidate()
         dragCheckTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -1212,12 +1217,16 @@ extension IconGridViewController: NSCollectionViewDataSource {
     }
     
     func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        // Clean up drag tracking
         dragCheckTimer?.invalidate()
         dragCheckTimer = nil
         
-        // If dragged to trash, operation will be .delete
-        // System does NOT auto-delete, we must do it manually
+        // Restore visibility of dragged items
+        for indexPath in collectionView.selectionIndexPaths {
+            if let item = collectionView.item(at: indexPath) {
+                item.view.isHidden = false
+            }
+        }
+        
         if operation == .delete {
             let selectedIndexPaths = collectionView.selectionIndexPaths
             for indexPath in selectedIndexPaths {
@@ -1691,18 +1700,16 @@ extension IconGridViewController: DropTargetViewDelegate {
     }
 
     func dropTargetView(_ view: DropTargetView, draggingUpdated sender: NSDraggingInfo) -> NSDragOperation {
-        // Check which item is under the mouse
         let location = sender.draggingLocation
         let localLocation = collectionView.convert(location, from: nil)
         let indexPath = collectionView.indexPathForItem(at: localLocation)
         
-        // Clear previous highlights
         clearDropHighlight()
         
-        // If hovering over a directory, highlight it
         if let indexPath = indexPath, indexPath.item < directoryState.filteredItems.count {
             let item = directoryState.filteredItems[indexPath.item]
-            if item.isDirectory {
+            // Skip if this item is being dragged
+            if !draggedURLs.contains(item.url) && item.isDirectory {
                 if let iconItem = collectionView.item(at: indexPath) as? IconGridItem {
                     iconItem.isDropTarget = true
                 }
@@ -1725,35 +1732,30 @@ extension IconGridViewController: DropTargetViewDelegate {
 
         let isCopy = NSEvent.modifierFlags.contains(.option)
 
-        // Check if dropping on a directory item
         let location = sender.draggingLocation
         let localLocation = collectionView.convert(location, from: nil)
         let indexPath = collectionView.indexPathForItem(at: localLocation)
 
         var destinationDir = directoryState.currentURL
 
-        // If hovering over a directory, use that as destination
         if let indexPath = indexPath, indexPath.item < directoryState.filteredItems.count {
             let item = directoryState.filteredItems[indexPath.item]
-            if item.isDirectory {
+            // Skip if this item is being dragged
+            if !draggedURLs.contains(item.url) && item.isDirectory {
                 destinationDir = item.url
             }
         }
 
-        // Filter out items that are already in the destination directory
         let urlsToMove = urls.filter { sourceURL in
             let sourceDir = sourceURL.deletingLastPathComponent()
-            // Skip if source is already in the destination directory (no-op drag)
             return sourceDir != destinationDir
         }
 
         guard !urlsToMove.isEmpty else {
-            // No files to move - this was a no-op drag in the same directory
             clearDropHighlight()
             return true
         }
 
-        // Perform transfer with conflict dialog
         FileClipboard.shared.transfer(urlsToMove, to: destinationDir, move: !isCopy) { [weak self] _ in
             guard let self else { return }
             self.collectionView.deselectAll(nil)
