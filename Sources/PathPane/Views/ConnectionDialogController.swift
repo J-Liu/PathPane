@@ -189,6 +189,17 @@ final class ConnectionDialogController: NSWindowController {
         contentView.addSubview(passwordFieldView)
         keyViews.append(passwordField)
         
+        // Save Password (dynamic)
+        savePasswordView = NSView()
+        savePasswordCheckbox.setButtonType(.switch)
+        savePasswordCheckbox.title = "Save Password in Keychain"
+        savePasswordCheckbox.state = .on
+        savePasswordCheckbox.refusesFirstResponder = false
+        savePasswordCheckbox.frame = NSRect(x: 0, y: 0, width: 200, height: controlHeight)
+        savePasswordView.addSubview(savePasswordCheckbox)
+        contentView.addSubview(savePasswordView)
+        keyViews.append(savePasswordCheckbox)
+        
         // SSH Key row (dynamic)
         keyLabel = NSTextField(labelWithString: "SSH Key:")
         keyLabel.alignment = .right
@@ -200,6 +211,7 @@ final class ConnectionDialogController: NSWindowController {
         keyPathField.isBezeled = true
         keyPathField.drawsBackground = true
         keyPathField.isEditable = false
+        keyPathField.refusesFirstResponder = false
         keyPathField.frame = NSRect(x: 0, y: 0, width: inputWidth - 92, height: controlHeight)
         keyRowView.addSubview(keyPathField)
         
@@ -213,17 +225,6 @@ final class ConnectionDialogController: NSWindowController {
         contentView.addSubview(keyRowView)
         keyViews.append(keyPathField)
         keyViews.append(chooseKeyButton)
-        
-        // Save Password (dynamic)
-        savePasswordView = NSView()
-        savePasswordCheckbox.setButtonType(.switch)
-        savePasswordCheckbox.title = "Save Password in Keychain"
-        savePasswordCheckbox.state = .on
-        savePasswordCheckbox.refusesFirstResponder = false
-        savePasswordCheckbox.frame = NSRect(x: 0, y: 0, width: 200, height: controlHeight)
-        savePasswordView.addSubview(savePasswordCheckbox)
-        contentView.addSubview(savePasswordView)
-        keyViews.append(savePasswordCheckbox)
         
         // Path
         pathLabel.alignment = .right
