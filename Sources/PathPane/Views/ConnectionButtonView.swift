@@ -3,10 +3,10 @@
 
 import AppKit
 
-// MARK: - Connection Menu Handler
+// MARK: - Server Menu Handler
 
 @MainActor
-final class ConnectionMenuHandler: NSObject {
+final class ServerMenuHandler: NSObject {
     var onConnect: ((ServerProfile?) -> Void)?
     var onOpenConnectionDialog: (() -> Void)?
     
@@ -25,7 +25,7 @@ final class ConnectionMenuHandler: NSObject {
             for profile in profiles {
                 let item = NSMenuItem(
                     title: profile.displayName,
-                    action: #selector(connectToServer(_:)),
+                    action: #selector(selectServer(_:)),
                     keyEquivalent: ""
                 )
                 item.target = self
@@ -59,9 +59,9 @@ final class ConnectionMenuHandler: NSObject {
         return menu
     }
     
-    @objc func connectToServer(_ sender: NSMenuItem) {
+    @objc func selectServer(_ sender: NSMenuItem) {
         guard let profile = sender.representedObject as? ServerProfile else { return }
-        onConnect?(profile)
+        ServerProfileManager.shared.setDefaultProfile(profile)
     }
     
     @objc func connectToDefault() {
@@ -102,21 +102,18 @@ final class ConnectionButtonView: NSView {
     // MARK: - Setup
     
     private func setupView() {
-        // Configure stack view
         stackView.orientation = .horizontal
         stackView.alignment = .centerY
         stackView.spacing = 0
         stackView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stackView)
         
-        // Main button - opens connection dialog
         mainButton.title = "Connect"
         mainButton.bezelStyle = .rounded
         mainButton.target = self
         mainButton.action = #selector(mainButtonClicked)
         mainButton.translatesAutoresizingMaskIntoConstraints = false
         
-        // Dropdown button - shows server menu
         dropdownButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: "Server menu")
         dropdownButton.imagePosition = .imageOnly
         dropdownButton.bezelStyle = .rounded
@@ -127,7 +124,6 @@ final class ConnectionButtonView: NSView {
         stackView.addArrangedSubview(mainButton)
         stackView.addArrangedSubview(dropdownButton)
         
-        // Set button widths
         NSLayoutConstraint.activate([
             mainButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 65),
             dropdownButton.widthAnchor.constraint(equalToConstant: 24),
@@ -147,8 +143,8 @@ final class ConnectionButtonView: NSView {
     
     @objc private func showServerMenu() {
         let menu = NSMenu()
+        menu.autoenablesItems = false
         
-        // Add configured servers
         let profiles = ServerProfileManager.shared.profiles
         let defaultId = ServerProfileManager.shared.defaultProfileId
         
@@ -160,7 +156,7 @@ final class ConnectionButtonView: NSView {
             for profile in profiles {
                 let item = NSMenuItem(
                     title: profile.displayName,
-                    action: #selector(connectToServer(_:)),
+                    action: #selector(serverMenuItemClicked(_:)),
                     keyEquivalent: ""
                 )
                 item.target = self
@@ -172,7 +168,6 @@ final class ConnectionButtonView: NSView {
         
         menu.addItem(NSMenuItem.separator())
         
-        // Add "New Connection..." option
         let newItem = NSMenuItem(
             title: "New Connection...",
             action: #selector(openNewConnection),
@@ -181,16 +176,13 @@ final class ConnectionButtonView: NSView {
         newItem.target = self
         menu.addItem(newItem)
         
-        // Show menu
         let location = NSPoint(x: 0, y: dropdownButton.bounds.height + 4)
         menu.popUp(positioning: nil, at: location, in: dropdownButton)
     }
     
-    @objc private func connectToServer(_ sender: NSMenuItem) {
+    @objc private func serverMenuItemClicked(_ sender: NSMenuItem) {
         guard let profile = sender.representedObject as? ServerProfile else { return }
-        // Set as default when clicked
         ServerProfileManager.shared.setDefaultProfile(profile)
-        onConnect?(profile)
     }
     
     @objc private func openNewConnection() {

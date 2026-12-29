@@ -43,7 +43,7 @@ class MainWindowController: NSWindowController {
     }
     
     // Connection menu handler
-    private let connectionMenuHandler = ConnectionMenuHandler()
+    private let serverMenuHandler = ServerMenuHandler()
 
     // Dual pane support
     var isDualPaneMode: Bool = false {
@@ -93,10 +93,10 @@ class MainWindowController: NSWindowController {
         window.delegate = self
 
         // Setup connection menu handler
-        connectionMenuHandler.onConnect = { [weak self] profile in
+        serverMenuHandler.onConnect = { [weak self] profile in
             self?.connectToServer(profile)
         }
-        connectionMenuHandler.onOpenConnectionDialog = { [weak self] in
+        serverMenuHandler.onOpenConnectionDialog = { [weak self] in
             self?.showConnectionDialog()
         }
 
@@ -298,7 +298,7 @@ class MainWindowController: NSWindowController {
     }
     
     @objc private func showConnectMenu(_ sender: NSButton) {
-        let menu = connectionMenuHandler.createMenu()
+        let menu = serverMenuHandler.createMenu()
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
     }
 
