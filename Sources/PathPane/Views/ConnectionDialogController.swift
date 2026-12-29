@@ -3,374 +3,470 @@
 
 import AppKit
 
-// MARK: - Connection Dialog Controller
+class ConnectionDialogWindow: NSWindow {
+    override func cancelOperation(_ sender: Any?) {
+        if let parent = sheetParent {
+            parent.endSheet(self, returnCode: .cancel)
+        } else {
+            close()
+        }
+    }
+    
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.contains(.command) && event.keyCode == 13 {
+            if let parent = sheetParent {
+                parent.endSheet(self, returnCode: .cancel)
+            } else {
+                close()
+            }
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
 
-/// Dialog for creating/editing server connections
+@MainActor
 final class ConnectionDialogController: NSWindowController {
     
-    // MARK: - Callbacks
-    
-    var onConnect: ((ServerProfile, String?) -> Void)?  // profile, password (if not saved)
+    var onConnect: ((ServerProfile, String?) -> Void)?
     var onCancel: (() -> Void)?
     
-    // MARK: - Properties
+    private var selectedKeyPath: String?
+    private var keyMonitor: Any?
+    private var keyViews: [NSView] = []
     
-    private var profile: ServerProfile?
-    private var isNewConnection: Bool = true
+    private lazy var sftpButton: NSButton = {
+        let btn = NSButton(radioButtonWithTitle: "SFTP", target: self, action: #selector(typeChanged(_:)))
+        btn.refusesFirstResponder = false
+        return btn
+    }()
     
-    // UI Elements
+    private lazy var smbButton: NSButton = {
+        let btn = NSButton(radioButtonWithTitle: "SMB", target: self, action: #selector(typeChanged(_:)))
+        btn.refusesFirstResponder = false
+        return btn
+    }()
+    
+    private lazy var passwordButton: NSButton = {
+        let btn = NSButton(radioButtonWithTitle: "Password", target: self, action: #selector(authChanged(_:)))
+        btn.refusesFirstResponder = false
+        return btn
+    }()
+    
+    private lazy var sshKeyButton: NSButton = {
+        let btn = NSButton(radioButtonWithTitle: "SSH Key", target: self, action: #selector(authChanged(_:)))
+        btn.refusesFirstResponder = false
+        return btn
+    }()
+    
     private let nameField = NSTextField()
-    private let sftpRadio = NSButton()
-    private let smbRadio = NSButton()
-    private let typeRadioGroup = NSStackView()
     private let hostField = NSTextField()
     private let portField = NSTextField()
     private let usernameField = NSTextField()
     private let passwordField = NSSecureTextField()
-    private let pathField = NSTextField()
-    private let authTypePopup = NSPopUpButton()
-    private let keyPopup = NSPopUpButton()
+    private let keyPathField = NSTextField()
+    private let chooseKeyButton = NSButton()
     private let savePasswordCheckbox = NSButton()
-    private let connectButton = NSButton()
-    private let cancelButton = NSButton()
-    private let passwordContainer = NSStackView()
+    private let pathField = NSTextField()
+    private let pathLabel = NSTextField(labelWithString: "Path:")
     
-    // Available SSH keys
-    private var sshKeys: [(name: String, path: String)] = []
+    private var cancelButton: NSButton!
+    private var connectButton: NSButton!
     
-    // MARK: - Initialization
+    private var passwordLabel: NSTextField!
+    private var passwordFieldView: NSView!
+    private var keyLabel: NSTextField!
+    private var keyRowView: NSView!
+    private var savePasswordView: NSView!
     
-    init(profile: ServerProfile? = nil) {
-        self.profile = profile
-        self.isNewConnection = profile == nil
-        
-        // Create window
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 420, height: 400),
+    init() {
+        let window = ConnectionDialogWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 400),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
-        window.title = isNewConnection ? "New Connection" : "Edit Connection"
-        window.level = .floating
-        
+        window.title = "New Connection"
+        window.center()
         super.init(window: window)
         
         setupView()
-        loadSSHKeys()
-        
-        if let profile = profile {
-            populateFields(from: profile)
-        }
-        
-        updateKeyPopupVisibility()
+        sftpButton.state = .on
+        passwordButton.state = .on
+        savePasswordCheckbox.state = .on
+        updateAuthVisibility()
+        updateKeyTypeAvailability()
+        setupKeyMonitor()
     }
     
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    // MARK: - Setup
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     
     private func setupView() {
         guard let contentView = window?.contentView else { return }
         
-        let mainStack = NSStackView()
-        mainStack.orientation = .vertical
-        mainStack.spacing = 12
-        mainStack.translatesAutoresizingMaskIntoConstraints = false
-        mainStack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
+        let padding: CGFloat = 20
+        let rowHeight: CGFloat = 24
+        let labelWidth: CGFloat = 80
+        let inputWidth: CGFloat = 300
+        let controlHeight: CGFloat = 20
+        var y = contentView.bounds.height - padding
         
-        // Configure controls
-        configureControls()
+        // Name
+        nameField.placeholderString = "My Server"
+        nameField.bezelStyle = .roundedBezel
+        nameField.isBezeled = true
+        nameField.drawsBackground = true
+        y = addRow(contentView, label: "Name:", view: nameField, y: y)
+        keyViews.append(nameField)
         
-        // Add form rows - Name is optional, will auto-generate if empty
-        mainStack.addArrangedSubview(createFormRow(label: "Name:", view: nameField))
-        mainStack.addArrangedSubview(createFormRow(label: "Type:", view: typeRadioGroup))
-        mainStack.addArrangedSubview(createFormRow(label: "Host:", view: hostField))
-        mainStack.addArrangedSubview(createFormRow(label: "Port:", view: portField))
-        mainStack.addArrangedSubview(createFormRow(label: "Username:", view: usernameField))
-        mainStack.addArrangedSubview(createFormRow(label: "Auth:", view: authTypePopup))
+        // Type
+        let typeLabel = NSTextField(labelWithString: "Type:")
+        typeLabel.alignment = .right
+        typeLabel.frame = NSRect(x: padding, y: y - rowHeight + 2, width: labelWidth, height: controlHeight)
+        contentView.addSubview(typeLabel)
         
-        // Password/Key container
-        passwordContainer.orientation = .horizontal
-        passwordContainer.spacing = 8
-        passwordContainer.translatesAutoresizingMaskIntoConstraints = false
-        passwordContainer.addArrangedSubview(passwordField)
-        passwordContainer.addArrangedSubview(keyPopup)
+        sftpButton.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: 70, height: controlHeight)
+        contentView.addSubview(sftpButton)
+        keyViews.append(sftpButton)
         
-        let passwordRow = createFormRow(label: "Password:", view: passwordContainer)
-        mainStack.addArrangedSubview(passwordRow)
+        smbButton.frame = NSRect(x: padding + labelWidth + 94, y: y - rowHeight + 2, width: 70, height: controlHeight)
+        contentView.addSubview(smbButton)
+        keyViews.append(smbButton)
+        y -= rowHeight + 10
         
-        mainStack.addArrangedSubview(createFormRow(label: "Path:", view: pathField))
-        mainStack.addArrangedSubview(createFormRow(label: "", view: savePasswordCheckbox))
+        // Host
+        hostField.placeholderString = "192.168.1.1"
+        hostField.bezelStyle = .roundedBezel
+        hostField.isBezeled = true
+        hostField.drawsBackground = true
+        y = addRow(contentView, label: "Host:", view: hostField, y: y)
+        keyViews.append(hostField)
+        
+        // Port
+        portField.placeholderString = "22"
+        portField.stringValue = "22"
+        portField.bezelStyle = .roundedBezel
+        portField.isBezeled = true
+        portField.drawsBackground = true
+        y = addRow(contentView, label: "Port:", view: portField, y: y, inputWidth: 100)
+        keyViews.append(portField)
+        
+        // Username
+        usernameField.placeholderString = "username"
+        usernameField.bezelStyle = .roundedBezel
+        usernameField.isBezeled = true
+        usernameField.drawsBackground = true
+        y = addRow(contentView, label: "Username:", view: usernameField, y: y)
+        keyViews.append(usernameField)
+        
+        // Auth
+        let authLabel = NSTextField(labelWithString: "Auth:")
+        authLabel.alignment = .right
+        authLabel.frame = NSRect(x: padding, y: y - rowHeight + 2, width: labelWidth, height: controlHeight)
+        contentView.addSubview(authLabel)
+        
+        passwordButton.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: 90, height: controlHeight)
+        contentView.addSubview(passwordButton)
+        keyViews.append(passwordButton)
+        
+        sshKeyButton.frame = NSRect(x: padding + labelWidth + 114, y: y - rowHeight + 2, width: 90, height: controlHeight)
+        contentView.addSubview(sshKeyButton)
+        keyViews.append(sshKeyButton)
+        y -= rowHeight + 10
+        
+        // Password row (dynamic)
+        passwordLabel = NSTextField(labelWithString: "Password:")
+        passwordLabel.alignment = .right
+        contentView.addSubview(passwordLabel)
+        
+        passwordFieldView = NSView()
+        passwordField.placeholderString = "Password"
+        passwordField.bezelStyle = .roundedBezel
+        passwordField.isBezeled = true
+        passwordField.drawsBackground = true
+        passwordField.frame = NSRect(x: 0, y: 0, width: inputWidth, height: controlHeight)
+        passwordFieldView.addSubview(passwordField)
+        contentView.addSubview(passwordFieldView)
+        keyViews.append(passwordField)
+        
+        // SSH Key row (dynamic)
+        keyLabel = NSTextField(labelWithString: "SSH Key:")
+        keyLabel.alignment = .right
+        contentView.addSubview(keyLabel)
+        
+        keyRowView = NSView()
+        keyPathField.placeholderString = "Select SSH key file..."
+        keyPathField.bezelStyle = .roundedBezel
+        keyPathField.isBezeled = true
+        keyPathField.drawsBackground = true
+        keyPathField.isEditable = false
+        keyPathField.frame = NSRect(x: 0, y: 0, width: inputWidth - 92, height: controlHeight)
+        keyRowView.addSubview(keyPathField)
+        
+        chooseKeyButton.title = "Choose..."
+        chooseKeyButton.bezelStyle = .rounded
+        chooseKeyButton.target = self
+        chooseKeyButton.action = #selector(chooseKey)
+        chooseKeyButton.refusesFirstResponder = false
+        chooseKeyButton.frame = NSRect(x: inputWidth - 80, y: 0, width: 80, height: controlHeight)
+        keyRowView.addSubview(chooseKeyButton)
+        contentView.addSubview(keyRowView)
+        keyViews.append(keyPathField)
+        keyViews.append(chooseKeyButton)
+        
+        // Save Password (dynamic)
+        savePasswordView = NSView()
+        savePasswordCheckbox.setButtonType(.switch)
+        savePasswordCheckbox.title = "Save Password in Keychain"
+        savePasswordCheckbox.state = .on
+        savePasswordCheckbox.refusesFirstResponder = false
+        savePasswordCheckbox.frame = NSRect(x: 0, y: 0, width: 200, height: controlHeight)
+        savePasswordView.addSubview(savePasswordCheckbox)
+        contentView.addSubview(savePasswordView)
+        keyViews.append(savePasswordCheckbox)
+        
+        // Path
+        pathLabel.alignment = .right
+        contentView.addSubview(pathLabel)
+        pathField.placeholderString = "~"
+        pathField.stringValue = "~"
+        pathField.bezelStyle = .roundedBezel
+        pathField.isBezeled = true
+        pathField.drawsBackground = true
+        contentView.addSubview(pathField)
+        keyViews.append(pathField)
         
         // Buttons
-        let buttonStack = NSStackView()
-        buttonStack.orientation = .horizontal
-        buttonStack.spacing = 8
-        buttonStack.alignment = .right
-        buttonStack.translatesAutoresizingMaskIntoConstraints = false
-        
+        cancelButton = NSButton()
         cancelButton.title = "Cancel"
         cancelButton.bezelStyle = .rounded
         cancelButton.target = self
         cancelButton.action = #selector(cancelClicked)
+        cancelButton.refusesFirstResponder = false
+        contentView.addSubview(cancelButton)
+        keyViews.append(cancelButton)
         
-        connectButton.title = isNewConnection ? "Connect" : "Save"
+        connectButton = NSButton()
+        connectButton.title = "Connect"
         connectButton.bezelStyle = .rounded
         connectButton.target = self
         connectButton.action = #selector(connectClicked)
+        connectButton.refusesFirstResponder = false
         connectButton.keyEquivalent = "\r"
-        
-        buttonStack.addArrangedSubview(cancelButton)
-        buttonStack.addArrangedSubview(connectButton)
-        
-        mainStack.addArrangedSubview(buttonStack)
-        
-        contentView.addSubview(mainStack)
-        
-        NSLayoutConstraint.activate([
-            mainStack.topAnchor.constraint(equalTo: contentView.topAnchor),
-            mainStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            mainStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            mainStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-            
-            passwordField.widthAnchor.constraint(greaterThanOrEqualToConstant: 150),
-            keyPopup.widthAnchor.constraint(greaterThanOrEqualToConstant: 200)
-        ])
+        contentView.addSubview(connectButton)
+        keyViews.append(connectButton)
+
+        window?.initialFirstResponder = nameField
+        relayout()
     }
     
-    private func createFormRow(label: String, view: NSView) -> NSView {
-        let row = NSStackView()
-        row.orientation = .horizontal
-        row.spacing = 8
-        row.alignment = .centerY
-        row.translatesAutoresizingMaskIntoConstraints = false
+    private func addRow(_ contentView: NSView, label: String, view: NSView, y: CGFloat, inputWidth: CGFloat = 300) -> CGFloat {
+        let padding: CGFloat = 20
+        let rowHeight: CGFloat = 24
+        let labelWidth: CGFloat = 80
+        let controlHeight: CGFloat = 20
         
-        let labelField: NSView
-        if label.isEmpty {
-            labelField = NSView()
+        let labelView = NSTextField(labelWithString: label)
+        labelView.alignment = .right
+        labelView.frame = NSRect(x: padding, y: y - rowHeight + 2, width: labelWidth, height: controlHeight)
+        contentView.addSubview(labelView)
+        
+        view.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: inputWidth, height: controlHeight)
+        contentView.addSubview(view)
+        
+        return y - rowHeight - 10
+    }
+    
+    private func relayout() {
+        guard let contentView = window?.contentView else { return }
+        
+        let padding: CGFloat = 20
+        let rowHeight: CGFloat = 24
+        let labelWidth: CGFloat = 80
+        let inputWidth: CGFloat = 300
+        let controlHeight: CGFloat = 20
+        
+        var y = contentView.bounds.height - padding
+        
+        // Name, Type, Host, Port, Username, Auth (6 rows)
+        y -= (rowHeight + 10) * 6
+        
+        let isKeyAuth = sshKeyButton.state == .on
+        
+        // Dynamic rows
+        if isKeyAuth {
+            // SSH Key row only
+            keyLabel.frame = NSRect(x: padding, y: y - rowHeight + 2, width: labelWidth, height: controlHeight)
+            keyLabel.isHidden = false
+            keyRowView.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: inputWidth, height: controlHeight)
+            keyRowView.isHidden = false
+            
+            passwordLabel.isHidden = true
+            passwordFieldView.isHidden = true
+            savePasswordView.isHidden = true
         } else {
-            let textField = NSTextField(labelWithString: label)
-            textField.alignment = .right
-            textField.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                textField.widthAnchor.constraint(equalToConstant: 80)
-            ])
-            labelField = textField
+            // Password + Save Password rows
+            passwordLabel.frame = NSRect(x: padding, y: y - rowHeight + 2, width: labelWidth, height: controlHeight)
+            passwordLabel.isHidden = false
+            passwordFieldView.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: inputWidth, height: controlHeight)
+            passwordFieldView.isHidden = false
+            
+            keyLabel.isHidden = true
+            keyRowView.isHidden = true
+        }
+        y -= rowHeight + 10
+        
+        if !isKeyAuth {
+            savePasswordView.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: 200, height: controlHeight)
+            savePasswordView.isHidden = false
+            y -= rowHeight + 10
         }
         
-        row.addArrangedSubview(labelField)
-        row.addArrangedSubview(view)
+        // Path
+        pathLabel.frame = NSRect(x: padding, y: y - rowHeight + 2, width: labelWidth, height: controlHeight)
+        pathField.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: inputWidth, height: controlHeight)
+        y -= rowHeight + 10
         
-        return row
+        // Buttons
+        cancelButton.frame = NSRect(x: padding + labelWidth + 12 + inputWidth - 180, y: y - rowHeight + 2, width: 80, height: controlHeight)
+        connectButton.frame = NSRect(x: padding + labelWidth + 12 + inputWidth - 80, y: y - rowHeight + 2, width: 80, height: controlHeight)
     }
     
-    private func configureControls() {
-        // Type radio buttons
-        sftpRadio.setButtonType(.radio)
-        sftpRadio.title = "SFTP"
-        sftpRadio.state = .on
-        sftpRadio.target = self
-        sftpRadio.action = #selector(typeChanged)
-        
-        smbRadio.setButtonType(.radio)
-        smbRadio.title = "SMB"
-        smbRadio.target = self
-        smbRadio.action = #selector(typeChanged)
-        
-        typeRadioGroup.orientation = .horizontal
-        typeRadioGroup.spacing = 20
-        typeRadioGroup.translatesAutoresizingMaskIntoConstraints = false
-        typeRadioGroup.addArrangedSubview(sftpRadio)
-        typeRadioGroup.addArrangedSubview(smbRadio)
-        
-        // Auth type popup
-        authTypePopup.addItems(withTitles: ["Password", "SSH Key"])
-        authTypePopup.target = self
-        authTypePopup.action = #selector(authTypeChanged)
-        
-        // Key popup
-        keyPopup.isEnabled = false
-        
-        // Port field
-        portField.placeholderString = "Auto"
-        
-        // Path field
-        pathField.placeholderString = "/ (root)"
-        
-        // Name field - optional, will auto-generate from host
-        nameField.placeholderString = "(auto from host)"
-        
-        // Save password checkbox
-        savePasswordCheckbox.setButtonType(.switch)
-        savePasswordCheckbox.title = "Save password in Keychain"
-        savePasswordCheckbox.state = .on
-        
-        // Name field
-        nameField.placeholderString = "My Server"
-    }
-    
-    private func loadSSHKeys() {
-        let sshDir = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".ssh")
-        var keys: [(name: String, path: String)] = []
-        
-        if let contents = try? FileManager.default.contentsOfDirectory(at: sshDir, includingPropertiesForKeys: nil) {
-            for url in contents {
-                let name = url.lastPathComponent
-                // Skip public keys and known_hosts
-                if !name.hasSuffix(".pub") && !name.hasPrefix("known_") && !name.hasPrefix("config") {
-                    keys.append((name: name, path: url.path))
+    private func setupKeyMonitor() {
+        let controller = self
+        let keyViews = self.keyViews
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard let window = controller.window, window.isKeyWindow else { return event }
+            
+            if event.keyCode == 48 { // Tab
+                var currentResponder = window.firstResponder as? NSView
+                if let textView = currentResponder as? NSTextView {
+                    currentResponder = textView.superview?.superview as? NSTextField
+                }
+                if let current = currentResponder, let idx = keyViews.firstIndex(of: current) {
+                    let nextIdx = event.modifierFlags.contains(.shift)
+                        ? (idx - 1 + keyViews.count) % keyViews.count
+                        : (idx + 1) % keyViews.count
+                    window.makeFirstResponder(keyViews[nextIdx])
+                    return nil
                 }
             }
-        }
-        
-        sshKeys = keys
-        keyPopup.removeAllItems()
-        
-        if keys.isEmpty {
-            keyPopup.addItem(withTitle: "No SSH keys found")
-            keyPopup.isEnabled = false
-        } else {
-            for key in keys {
-                keyPopup.addItem(withTitle: key.name)
+            
+            if event.keyCode == 36 { // Enter
+                if let focusedButton = window.firstResponder as? NSButton {
+                    focusedButton.performClick(nil)
+                    return nil
+                }
             }
-            keyPopup.isEnabled = true
+            
+            return event
         }
     }
     
-    private func populateFields(from profile: ServerProfile) {
-        nameField.stringValue = profile.name
-        if profile.serverType == .sftp {
-            sftpRadio.state = .on
-        } else {
-            smbRadio.state = .on
+    @objc func typeChanged(_ sender: NSButton) {
+        let isSFTP = sender == sftpButton
+        portField.stringValue = isSFTP ? "22" : "445"
+        updateKeyTypeAvailability()
+    }
+    
+    @objc func authChanged(_ sender: NSButton) {
+        updateAuthVisibility()
+    }
+    
+    private func updateKeyTypeAvailability() {
+        let isSFTP = sftpButton.state == .on
+        sshKeyButton.isEnabled = isSFTP
+        if !isSFTP && sshKeyButton.state == .on {
+            passwordButton.state = .on
+            updateAuthVisibility()
         }
-        hostField.stringValue = profile.host
-        portField.stringValue = profile.port.map(String.init) ?? ""
-        usernameField.stringValue = profile.username ?? ""
-        pathField.stringValue = profile.defaultPath ?? ""
-        authTypePopup.selectItem(at: profile.authType == .password ? 0 : 1)
-        savePasswordCheckbox.state = profile.savePassword ? .on : .off
-        
-        // Load saved password from keychain if available
-        if profile.savePassword {
-            if let cred = CredentialStore.shared.loadCredential(
-                server: profile.credentialKey,
-                username: profile.username
-            ) {
-                passwordField.stringValue = cred.password
+    }
+    
+    private func updateAuthVisibility() {
+        relayout()
+    }
+    
+    @objc func chooseKey() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.showsHiddenFiles = true
+        panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
+        panel.message = "Select an SSH private key file"
+        if panel.runModal() == .OK, let url = panel.url {
+            selectedKeyPath = url.path
+            keyPathField.stringValue = url.lastPathComponent
+        }
+    }
+    
+    @objc func cancelClicked() {
+        if let monitor = keyMonitor {
+            NSEvent.removeMonitor(monitor)
+            keyMonitor = nil
+        }
+        if let sheetWindow = window {
+            if let parent = sheetWindow.sheetParent {
+                parent.endSheet(sheetWindow, returnCode: .cancel)
+            } else {
+                sheetWindow.close()
             }
         }
-        
-        // Select key if applicable
-        if let keyId = profile.keyId {
-            if let index = sshKeys.firstIndex(where: { $0.name == keyId }) {
-                keyPopup.selectItem(at: index)
-            }
-        }
-    }
-    
-    private func updateKeyPopupVisibility() {
-        let isKeyAuth = authTypePopup.indexOfSelectedItem == 1
-        passwordField.isHidden = isKeyAuth
-        keyPopup.isHidden = !isKeyAuth
-    }
-    
-    // MARK: - Actions
-    
-    @objc private func typeChanged() {
-        // Update default port placeholder
-        if portField.stringValue.isEmpty {
-            portField.placeholderString = sftpRadio.state == .on ? "22" : "445"
-        }
-    }
-    
-    @objc private func authTypeChanged() {
-        updateKeyPopupVisibility()
-    }
-    
-    @objc private func cancelClicked() {
-        close()
         onCancel?()
     }
     
-    @objc private func connectClicked() {
-        // Validate fields
-        guard !hostField.stringValue.isEmpty else {
-            showAlert(title: "Missing Host", message: "Please enter a server address.")
-            return
-        }
-        
-        let authType: AuthType = authTypePopup.indexOfSelectedItem == 0 ? .password : .sshKey
-        
-        if authType == .password && passwordField.stringValue.isEmpty {
-            showAlert(title: "Missing Password", message: "Please enter a password.")
-            return
-        }
-        
-        // Create or update profile
-        let profileId = profile?.id ?? UUID()
-        let serverType: ServerType = sftpRadio.state == .on ? .sftp : .smb
-        let port = portField.stringValue.isEmpty ? nil : Int(portField.stringValue)
+    @objc func connectClicked() {
+        let name = nameField.stringValue.isEmpty ? hostField.stringValue : nameField.stringValue
+        let isSFTP = sftpButton.state == .on
+        let isKeyAuth = sshKeyButton.state == .on
+        let port = Int(portField.stringValue) ?? (isSFTP ? 22 : 445)
         let savePassword = savePasswordCheckbox.state == .on
+        let path = pathField.stringValue.isEmpty ? "~" : pathField.stringValue
         
+        PPLog("=== Connection Info ===")
+        PPLog("Name: \(name)")
+        PPLog("Type: \(isSFTP ? "SFTP" : "SMB")")
+        PPLog("Host: \(hostField.stringValue)")
+        PPLog("Port: \(port)")
+        PPLog("Username: \(usernameField.stringValue)")
+        PPLog("Auth: \(isKeyAuth ? "SSH Key" : "Password")")
+        if isKeyAuth {
+            PPLog("Key Path: \(selectedKeyPath ?? "(none)")")
+        } else {
+            PPLog("Password: \(passwordField.stringValue.isEmpty ? "(empty)" : "***")")
+            PPLog("Save Password: \(savePassword)")
+        }
+        PPLog("Path: \(path)")
+        PPLog("======================")
+        
+        let serverType: ServerType = isSFTP ? .sftp : .smb
+        let authType: AuthType = isKeyAuth ? .sshKey : .password
         let newProfile = ServerProfile(
-            id: profileId,
-            name: nameField.stringValue.isEmpty ? hostField.stringValue : nameField.stringValue,
+            id: UUID(),
+            name: name,
             serverType: serverType,
             host: hostField.stringValue,
-            port: port ?? (serverType == .sftp ? 22 : 445),
+            port: port,
             username: usernameField.stringValue.isEmpty ? nil : usernameField.stringValue,
-            defaultPath: pathField.stringValue.isEmpty ? nil : pathField.stringValue,
+            defaultPath: path == "~" ? nil : path,
             authType: authType,
-            keyId: authType == .sshKey ? sshKeys[safe: keyPopup.indexOfSelectedItem]?.name : nil,
+            keyId: isKeyAuth ? selectedKeyPath : nil,
             savePassword: savePassword
         )
         
-        // Save to profile manager
-        if isNewConnection {
-            ServerProfileManager.shared.addProfile(newProfile)
-        } else {
-            ServerProfileManager.shared.updateProfile(newProfile)
+        ServerProfileManager.shared.addProfile(newProfile)
+        
+        if let monitor = keyMonitor {
+            NSEvent.removeMonitor(monitor)
+            keyMonitor = nil
         }
-        
-        // Save password to keychain if requested
-        if authType == .password && savePassword {
-            CredentialStore.shared.saveCredential(
-                server: newProfile.credentialKey,
-                username: newProfile.username ?? "",
-                password: passwordField.stringValue
-            )
+        if let sheetWindow = window {
+            if let parent = sheetWindow.sheetParent {
+                parent.endSheet(sheetWindow, returnCode: .OK)
+            } else {
+                sheetWindow.close()
+            }
         }
-        
-        close()
-        
-        // Return password if not saving
-        let password = savePassword ? nil : passwordField.stringValue
-        onConnect?(newProfile, password)
-    }
-    
-    private func showAlert(title: String, message: String) {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = message
-        alert.addButton(withTitle: "OK")
-        alert.beginSheetModal(for: window!)
-    }
-    
-    // MARK: - Window Delegate
-    
-    func windowWillClose(_ notification: Notification) {
-        NSApp.stopModal()
-    }
-}
-
-// MARK: - Array Extension
-
-private extension Array {
-    subscript(safe index: Int) -> Element? {
-        return indices.contains(index) ? self[index] : nil
+        onConnect?(newProfile, nil)
     }
 }

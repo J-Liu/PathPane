@@ -42,8 +42,8 @@ class MainWindowController: NSWindowController {
         }
     }
     
-    // Connection button in title bar
-    private var connectionButtonController: ConnectionButtonController?
+    // Connection menu handler
+    private let connectionMenuHandler = ConnectionMenuHandler()
 
     // Dual pane support
     var isDualPaneMode: Bool = false {
@@ -92,8 +92,13 @@ class MainWindowController: NSWindowController {
         // Set window delegate
         window.delegate = self
 
-        // Setup connection button in title bar
-        setupConnectionButton(for: window)
+        // Setup connection menu handler
+        connectionMenuHandler.onConnect = { [weak self] profile in
+            self?.connectToServer(profile)
+        }
+        connectionMenuHandler.onOpenConnectionDialog = { [weak self] in
+            self?.showConnectionDialog()
+        }
 
         // Setup toolbar
         setupToolbar(for: window)
@@ -227,20 +232,7 @@ class MainWindowController: NSWindowController {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    // MARK: - Connection Button Setup
-
-    private func setupConnectionButton(for window: NSWindow) {
-        let controller = ConnectionButtonController()
-        controller.onConnect = { [weak self] profile in
-            self?.connectToServer(profile)
-        }
-        controller.onOpenConnectionDialog = { [weak self] in
-            self?.showConnectionDialog()
-        }
-        
-        window.addTitlebarAccessoryViewController(controller)
-        connectionButtonController = controller
-    }
+    // MARK: - Connection Actions
     
     private func connectToServer(_ profile: ServerProfile?) {
         guard let profile = profile else { return }
@@ -253,7 +245,6 @@ class MainWindowController: NSWindowController {
         dialog.onConnect = { [weak self] profile, password in
             self?.handleConnection(profile: profile, password: password)
         }
-        
         window?.beginSheet(dialog.window!, completionHandler: nil)
     }
     
@@ -286,6 +277,31 @@ class MainWindowController: NSWindowController {
         }
     }
 
+    private func createConnectToolbarItem() -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("connect"))
+        item.label = L("toolbar.connect")
+        item.paletteLabel = L("toolbar.connect")
+        item.toolTip = L("toolbar.connect")
+
+        let button = NSButton()
+        button.image = NSImage(systemSymbolName: "network", accessibilityDescription: L("toolbar.connect"))
+        button.bezelStyle = .inline
+        button.isBordered = false
+        button.target = self
+        button.action = #selector(showConnectMenu(_:))
+        button.frame = NSRect(x: 0, y: 0, width: 36, height: 28)
+        button.imagePosition = .imageOnly
+        button.imageScaling = .scaleProportionallyDown
+
+        item.view = button
+        return item
+    }
+    
+    @objc private func showConnectMenu(_ sender: NSButton) {
+        let menu = connectionMenuHandler.createMenu()
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
     private func createSidebarToggleToolbarItem() -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("sidebarToggle"))
         item.label = L("toolbar.sidebar")
@@ -298,6 +314,9 @@ class MainWindowController: NSWindowController {
         button.isBordered = false
         button.target = self
         button.action = #selector(toggleSidebar(_:))
+        button.frame = NSRect(x: 0, y: 0, width: 36, height: 28)
+        button.imagePosition = .imageOnly
+        button.imageScaling = .scaleProportionallyDown
 
         item.view = button
         return item
@@ -382,8 +401,10 @@ class MainWindowController: NSWindowController {
         button.isBordered = false
         button.target = self
         button.action = #selector(toggleDualPaneMode)
+        button.frame = NSRect(x: 0, y: 0, width: 36, height: 28)
+        button.imagePosition = .imageOnly
+        button.imageScaling = .scaleProportionallyDown
         
-        // Update button state when dual pane mode changes
         if isDualPaneMode {
             button.contentTintColor = .controlAccentColor
         }
@@ -412,6 +433,9 @@ class MainWindowController: NSWindowController {
         button.isBordered = false
         button.target = self
         button.action = #selector(showSortMenu(_:))
+        button.frame = NSRect(x: 0, y: 0, width: 36, height: 28)
+        button.imagePosition = .imageOnly
+        button.imageScaling = .scaleProportionallyDown
 
         item.view = button
         return item
@@ -571,7 +595,10 @@ class MainWindowController: NSWindowController {
         button.isBordered = false
         button.target = self
         button.action = #selector(showShareMenu(_:))
-        button.isEnabled = false // Disabled by default
+        button.isEnabled = false
+        button.frame = NSRect(x: 0, y: 0, width: 36, height: 28)
+        button.imagePosition = .imageOnly
+        button.imageScaling = .scaleProportionallyDown
 
         self.shareButton = button
         item.view = button
@@ -594,7 +621,10 @@ class MainWindowController: NSWindowController {
         button.isBordered = false
         button.target = self
         button.action = #selector(showTagsMenu(_:))
-        button.isEnabled = false // Disabled by default
+        button.isEnabled = false
+        button.frame = NSRect(x: 0, y: 0, width: 36, height: 28)
+        button.imagePosition = .imageOnly
+        button.imageScaling = .scaleProportionallyDown
 
         self.tagsButton = button
         item.view = button
@@ -633,14 +663,16 @@ class MainWindowController: NSWindowController {
         item.paletteLabel = L("toolbar.actions")
         item.toolTip = L("toolbar.actions")
 
-        // Use ellipsis.circle for circular button with 3 dots
         let button = NSButton()
         button.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: L("toolbar.actions"))
         button.bezelStyle = .inline
         button.isBordered = false
         button.target = self
         button.action = #selector(showActionsMenu(_:))
-        button.isEnabled = true // Always enabled
+        button.isEnabled = true
+        button.frame = NSRect(x: 0, y: 0, width: 36, height: 28)
+        button.imagePosition = .imageOnly
+        button.imageScaling = .scaleProportionallyDown
 
         self.actionsButton = button
         item.view = button
@@ -1912,7 +1944,28 @@ class MainWindowController: NSWindowController {
         }
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self = self, self.window?.isKeyWindow == true else { return event }
+            guard let self = self else { return event }
+            
+            // Only handle events for main window
+            if event.window !== self.window {
+                return event
+            }
+            
+            // If a sheet is attached, handle Esc and Cmd+W to close it
+            if let sheet = self.window?.attachedSheet {
+                if event.keyCode == 53 { // Esc
+                    self.window?.endSheet(sheet, returnCode: .cancel)
+                    return nil
+                }
+                if event.modifierFlags.contains(.command) && event.keyCode == 13 { // Cmd+W
+                    self.window?.endSheet(sheet, returnCode: .cancel)
+                    return nil
+                }
+                return event
+            }
+            
+            // Only handle if main window is key window
+            guard self.window?.isKeyWindow == true else { return event }
 
             // Check if first responder is a text field (editing)
             if self.window?.firstResponder is NSTextView {
@@ -2283,6 +2336,8 @@ extension MainWindowController: NSToolbarDelegate {
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch itemIdentifier.rawValue {
+        case "connect":
+            return createConnectToolbarItem()
         case "sidebarToggle":
             return createSidebarToggleToolbarItem()
         case "navigation":
@@ -2308,6 +2363,8 @@ extension MainWindowController: NSToolbarDelegate {
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
+            NSToolbarItem.Identifier("connect"),
+            .space,
             NSToolbarItem.Identifier("sidebarToggle"),
             .flexibleSpace,
             NSToolbarItem.Identifier("navigation"),
