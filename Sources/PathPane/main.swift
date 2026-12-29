@@ -36,7 +36,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.unhideAllApplications(nil)
     }
     
-    @objc func showConnectServerDialog(_ sender: Any?) {
+    @objc func openConnectionDialog(_ sender: Any?) {
         windowControllers.first?.showConnectServerDialog()
     }
     

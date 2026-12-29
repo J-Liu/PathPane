@@ -40,7 +40,7 @@ final class ServerMenuDelegate: NSObject, NSMenuDelegate {
         
         let newConnectionItem = NSMenuItem(
             title: L("menu.newConnection") + "...",
-            action: #selector(AppDelegate.showConnectServerDialog(_:)),
+            action: #selector(AppDelegate.openConnectionDialog(_:)),
             keyEquivalent: ""
         )
         newConnectionItem.target = nil
@@ -220,7 +220,7 @@ struct MenuBuilder {
         // Connect to Server... - opens connection dialog
         let connectItem = NSMenuItem(
             title: L("menu.connectToServer") + "...",
-            action: #selector(AppDelegate.showConnectServerDialog(_:)),
+            action: #selector(AppDelegate.openConnectionDialog(_:)),
             keyEquivalent: "k"
         )
         connectItem.target = nil
