@@ -27,7 +27,7 @@ final class ServerMenuDelegate: NSObject, NSMenuDelegate {
                 }
                 let item = NSMenuItem(
                     title: title,
-                    action: #selector(MainWindowController.connectToServerProfile(_:)),
+                    action: #selector(AppDelegate.connectToServerProfile(_:)),
                     keyEquivalent: ""
                 )
                 item.target = nil
@@ -40,9 +40,10 @@ final class ServerMenuDelegate: NSObject, NSMenuDelegate {
         
         let newConnectionItem = NSMenuItem(
             title: L("menu.newConnection") + "...",
-            action: #selector(MainWindowController.showConnectServerDialog),
+            action: #selector(AppDelegate.showConnectServerDialog(_:)),
             keyEquivalent: ""
         )
+        newConnectionItem.target = nil
         menu.addItem(newConnectionItem)
     }
 }
@@ -217,13 +218,13 @@ struct MenuBuilder {
         fileMenu.addItem(NSMenuItem.separator())
         
         // Connect to Server... - opens connection dialog
-        fileMenu.addItem(
-            NSMenuItem(
-                title: L("menu.connectToServer") + "...",
-                action: #selector(MainWindowController.showConnectServerDialog),
-                keyEquivalent: "k"
-            )
+        let connectItem = NSMenuItem(
+            title: L("menu.connectToServer") + "...",
+            action: #selector(AppDelegate.showConnectServerDialog(_:)),
+            keyEquivalent: "k"
         )
+        connectItem.target = nil
+        fileMenu.addItem(connectItem)
         
         // Server list submenu
         let serversMenuItem = NSMenuItem(title: L("menu.servers"), action: nil, keyEquivalent: "")
@@ -233,10 +234,11 @@ struct MenuBuilder {
         // Quick connect to default server
         let quickConnectItem = NSMenuItem(
             title: L("menu.quickConnect"),
-            action: #selector(MainWindowController.quickConnectToDefaultServer),
+            action: #selector(AppDelegate.quickConnectToDefaultServer(_:)),
             keyEquivalent: "k"
         )
         quickConnectItem.keyEquivalentModifierMask = [.shift, .command]
+        quickConnectItem.target = nil
         fileMenu.addItem(quickConnectItem)
         
         fileMenu.addItem(NSMenuItem.separator())

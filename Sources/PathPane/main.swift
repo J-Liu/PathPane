@@ -35,6 +35,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showAllApplications(_ sender: Any?) {
         NSApp.unhideAllApplications(nil)
     }
+    
+    @objc func showConnectServerDialog(_ sender: Any?) {
+        windowControllers.first?.showConnectServerDialog()
+    }
+    
+    @objc func connectToServerProfile(_ sender: Any?) {
+        if let menuItem = sender as? NSMenuItem,
+           let profile = menuItem.representedObject as? ServerProfile {
+            windowControllers.first?.connectToServerProfile(profile)
+        }
+    }
+    
+    @objc func quickConnectToDefaultServer(_ sender: Any?) {
+        windowControllers.first?.quickConnectToDefaultServer()
+    }
 
     // MARK: - Menu Item Validation
 

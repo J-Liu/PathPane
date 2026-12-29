@@ -2238,6 +2238,10 @@ class MainWindowController: NSWindowController {
     
     @objc func connectToServerProfile(_ sender: NSMenuItem) {
         guard let profile = sender.representedObject as? ServerProfile else { return }
+        connectToServerProfile(profile)
+    }
+    
+    func connectToServerProfile(_ profile: ServerProfile) {
         let config = FileSystemConnectionConfig(
             serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
             host: profile.host,
