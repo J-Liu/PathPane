@@ -3,6 +3,13 @@
 
 import AppKit
 
+// MARK: - Dialog Mode
+
+enum ConnectionDialogMode {
+    case save      // Settings: save configuration only
+    case connect   // Toolbar: save and connect
+}
+
 class ConnectionDialogWindow: NSWindow {
     override func cancelOperation(_ sender: Any?) {
         if let parent = sheetParent {
@@ -31,6 +38,7 @@ final class ConnectionDialogController: NSWindowController {
     var onConnect: ((ServerProfile, String?) -> Void)?
     var onCancel: (() -> Void)?
     
+    private var mode: ConnectionDialogMode = .save
     private var editingProfileId: UUID?
     private var selectedKeyPath: String?
     private var keyMonitor: Any?
@@ -81,14 +89,15 @@ final class ConnectionDialogController: NSWindowController {
     private var keyRowView: NSView!
     private var savePasswordView: NSView!
     
-    init() {
+    init(mode: ConnectionDialogMode = .save) {
+        self.mode = mode
         let window = ConnectionDialogWindow(
             contentRect: NSRect(x: 0, y: 0, width: 480, height: 440),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
-        window.title = "New Connection"
+        window.title = mode == .connect ? "Connect to Server" : "New Connection"
         window.center()
         super.init(window: window)
         
@@ -99,6 +108,7 @@ final class ConnectionDialogController: NSWindowController {
         updateAuthVisibility()
         updateKeyTypeAvailability()
         setupKeyMonitor()
+        updateButtonForMode()
     }
     
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -307,6 +317,17 @@ final class ConnectionDialogController: NSWindowController {
         relayout()
     }
     
+    private func updateButtonForMode() {
+        switch mode {
+        case .save:
+            testButton.title = "Test"
+            saveButton.title = "Save"
+        case .connect:
+            testButton.title = "Test"
+            saveButton.title = "Connect"
+        }
+    }
+    
     private func addRow(_ contentView: NSView, label: String, view: NSView, y: CGFloat, inputWidth: CGFloat = 300) -> CGFloat {
         let padding: CGFloat = 20
         let rowHeight: CGFloat = 24
@@ -473,41 +494,71 @@ final class ConnectionDialogController: NSWindowController {
     }
     
     @objc func testClicked() {
-        let name = nameField.stringValue.isEmpty ? hostField.stringValue : nameField.stringValue
+        // Use placeholder values as defaults
+        let host = hostField.stringValue.isEmpty ? (hostField.placeholderString ?? "") : hostField.stringValue
+        let username = usernameField.stringValue.isEmpty ? (usernameField.placeholderString ?? "") : usernameField.stringValue
         let isSFTP = sftpButton.state == .on
         let isKeyAuth = sshKeyButton.state == .on
         let port = Int(portField.stringValue) ?? (isSFTP ? 22 : 445)
         
+        if host.isEmpty {
+            showError(title: "Missing Host", message: "Please enter a host address to test.")
+            return
+        }
+        
         PPLog("=== Testing Connection ===")
         PPLog("Type: \(isSFTP ? "SFTP" : "SMB")")
-        PPLog("Host: \(hostField.stringValue)")
+        PPLog("Host: \(host)")
         PPLog("Port: \(port)")
-        PPLog("Username: \(usernameField.stringValue)")
+        PPLog("Username: \(username)")
         PPLog("Auth: \(isKeyAuth ? "SSH Key" : "Password")")
         PPLog("=========================")
         
         // TODO: 实际测试连接逻辑
         let alert = NSAlert()
         alert.messageText = "Test Connection"
-        alert.informativeText = "Testing connection to \(hostField.stringValue):\(port)...\n\n(Connection test not yet implemented)"
+        alert.informativeText = "Testing connection to \(host):\(port)...\n\n(Connection test not yet implemented)"
         alert.addButton(withTitle: "OK")
         alert.beginSheetModal(for: window!)
     }
     
     @objc func saveClicked() {
-        let name = nameField.stringValue.isEmpty ? hostField.stringValue : nameField.stringValue
+        // Use placeholder values as defaults
+        let host = hostField.stringValue.isEmpty ? (hostField.placeholderString ?? "") : hostField.stringValue
+        
+        // Host is required
+        if host.isEmpty {
+            showError(title: "Missing Host", message: "Please enter a host address.")
+            return
+        }
+        
         let isSFTP = sftpButton.state == .on
         let isKeyAuth = sshKeyButton.state == .on
+        
+        // Use placeholder values for other fields
+        let username = usernameField.stringValue.isEmpty ? (usernameField.placeholderString ?? "") : usernameField.stringValue
         let port = Int(portField.stringValue) ?? (isSFTP ? 22 : 445)
+        let path = pathField.stringValue.isEmpty ? (pathField.placeholderString ?? "~") : pathField.stringValue
         let savePassword = savePasswordCheckbox.state == .on
-        let path = pathField.stringValue.isEmpty ? "~" : pathField.stringValue
+        
+        // Name: use username@host as default if empty
+        var name = nameField.stringValue
+        if name.isEmpty {
+            name = username.isEmpty ? host : "\(username)@\(host)"
+        }
+        
+        // Check name uniqueness
+        if !isNameUnique(name) {
+            showError(title: "Duplicate Name", message: "A server with name \"\(name)\" already exists. Please use a different name.")
+            return
+        }
         
         PPLog("=== Connection Saved ===")
         PPLog("Name: \(name)")
         PPLog("Type: \(isSFTP ? "SFTP" : "SMB")")
-        PPLog("Host: \(hostField.stringValue)")
+        PPLog("Host: \(host)")
         PPLog("Port: \(port)")
-        PPLog("Username: \(usernameField.stringValue)")
+        PPLog("Username: \(username)")
         PPLog("Auth: \(isKeyAuth ? "SSH Key" : "Password")")
         if isKeyAuth {
             PPLog("Key Path: \(selectedKeyPath ?? "(none)")")
@@ -525,9 +576,9 @@ final class ConnectionDialogController: NSWindowController {
             id: profileId,
             name: name,
             serverType: serverType,
-            host: hostField.stringValue,
+            host: host,
             port: port,
-            username: usernameField.stringValue.isEmpty ? nil : usernameField.stringValue,
+            username: username.isEmpty ? nil : username,
             defaultPath: path == "~" ? nil : path,
             authType: authType,
             keyId: isKeyAuth ? selectedKeyPath : nil,
@@ -551,5 +602,22 @@ final class ConnectionDialogController: NSWindowController {
             }
         }
         onConnect?(newProfile, nil)
+    }
+    
+    private func isNameUnique(_ name: String) -> Bool {
+        // Check if name is unique (excluding the current profile being edited)
+        let existingNames = ServerProfileManager.shared.profiles
+            .filter { $0.id != editingProfileId }
+            .map { $0.name }
+        return !existingNames.contains(name)
+    }
+    
+    private func showError(title: String, message: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "OK")
+        alert.beginSheetModal(for: window!)
     }
 }

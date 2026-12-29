@@ -109,8 +109,8 @@ final class ConnectionButtonView: NSView {
         stackView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stackView)
         
-        // Main button - opens connection dialog to save config
-        mainButton.title = "New"
+        // Main button - opens connection dialog
+        mainButton.title = "Connect"
         mainButton.bezelStyle = .rounded
         mainButton.target = self
         mainButton.action = #selector(mainButtonClicked)
@@ -141,7 +141,7 @@ final class ConnectionButtonView: NSView {
     // MARK: - Actions
     
     @objc private func mainButtonClicked() {
-        // Open connection dialog to save new server config
+        // Open connection dialog in connect mode
         onOpenConnectionDialog?()
     }
     

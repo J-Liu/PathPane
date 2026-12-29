@@ -173,6 +173,26 @@ enum LocalizationManager {
             .simplifiedChinese: "保存",
             .traditionalChinese: "儲存"
         ],
+        "connection.error.missingHost": [
+            .english: "Missing Host",
+            .simplifiedChinese: "缺少主机地址",
+            .traditionalChinese: "缺少主機位址"
+        ],
+        "connection.error.missingHost.message": [
+            .english: "Please enter a host address.",
+            .simplifiedChinese: "请输入主机地址。",
+            .traditionalChinese: "請輸入主機位址。"
+        ],
+        "connection.error.duplicateName": [
+            .english: "Duplicate Name",
+            .simplifiedChinese: "名称重复",
+            .traditionalChinese: "名稱重複"
+        ],
+        "connection.error.duplicateName.message": [
+            .english: "A server with name \"%@\" already exists. Please use a different name.",
+            .simplifiedChinese: "名为「%@」的服务器已存在。请使用不同的名称。",
+            .traditionalChinese: "名為「%@」的伺服器已存在。請使用不同的名稱。"
+        ],
         "settings.theme": [
             .english: "Theme",
             .simplifiedChinese: "主题",

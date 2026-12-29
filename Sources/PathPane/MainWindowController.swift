@@ -241,7 +241,7 @@ class MainWindowController: NSWindowController {
     }
     
     private func showConnectionDialog() {
-        let dialog = ConnectionDialogController()
+        let dialog = ConnectionDialogController(mode: .connect)
         dialog.onConnect = { [weak self] profile, password in
             self?.handleConnection(profile: profile, password: password)
         }
