@@ -30,7 +30,7 @@ final class ServerMenuDelegate: NSObject, NSMenuDelegate {
                     action: #selector(AppDelegate.connectToServerProfile(_:)),
                     keyEquivalent: ""
                 )
-                item.target = nil
+                item.target = AppDelegate.shared
                 item.representedObject = profile
                 menu.addItem(item)
             }
@@ -43,7 +43,7 @@ final class ServerMenuDelegate: NSObject, NSMenuDelegate {
             action: #selector(AppDelegate.openConnectionDialog(_:)),
             keyEquivalent: ""
         )
-        newConnectionItem.target = nil
+        newConnectionItem.target = AppDelegate.shared
         menu.addItem(newConnectionItem)
     }
 }
@@ -223,7 +223,7 @@ struct MenuBuilder {
             action: #selector(AppDelegate.openConnectionDialog(_:)),
             keyEquivalent: "k"
         )
-        connectItem.target = nil
+        connectItem.target = AppDelegate.shared
         fileMenu.addItem(connectItem)
         
         // Server list submenu
@@ -238,7 +238,7 @@ struct MenuBuilder {
             keyEquivalent: "k"
         )
         quickConnectItem.keyEquivalentModifierMask = [.shift, .command]
-        quickConnectItem.target = nil
+        quickConnectItem.target = AppDelegate.shared
         fileMenu.addItem(quickConnectItem)
         
         fileMenu.addItem(NSMenuItem.separator())
