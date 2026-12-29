@@ -12,9 +12,17 @@ class SettingsWindowController: NSWindowController {
 
     private var tabView: NSTabView!
     private var generalTab: NSView!
+    private var serversTab: NSView!
     private var aboutTab: NSView!
     private var activeSheet: NSAlert?
     private var keyEventMonitor: Any?
+    
+    // Servers tab components
+    private var serversTableView: NSTableView!
+    private var serversScrollView: NSScrollView!
+    private var editServerButton: NSButton!
+    private var deleteServerButton: NSButton!
+    private var setDefaultServerButton: NSButton!
 
     // Layout constants
     private let labelWidth: CGFloat = 120
@@ -93,6 +101,12 @@ class SettingsWindowController: NSWindowController {
         generalItem.label = L("settings.tab.general")
         generalItem.view = generalTab
         tabView.addTabViewItem(generalItem)
+
+        serversTab = createServersTab()
+        let serversItem = NSTabViewItem(identifier: "servers")
+        serversItem.label = L("settings.tab.servers")
+        serversItem.view = serversTab
+        tabView.addTabViewItem(serversItem)
 
         aboutTab = createAboutTab()
         let aboutItem = NSTabViewItem(identifier: "about")
@@ -381,6 +395,178 @@ class SettingsWindowController: NSWindowController {
         LogManager.shared.logEnabled = sender.state == .on
     }
 
+    // MARK: - Servers Tab
+
+    private func createServersTab() -> NSView {
+        let container = NSView()
+        
+        // Create table view
+        serversTableView = NSTableView()
+        serversTableView.allowsEmptySelection = true
+        serversTableView.allowsMultipleSelection = false
+        serversTableView.usesAlternatingRowBackgroundColors = true
+        serversTableView.translatesAutoresizingMaskIntoConstraints = false
+        
+        // Add columns
+        let nameColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
+        nameColumn.title = L("settings.servers.name")
+        nameColumn.width = 120
+        serversTableView.addTableColumn(nameColumn)
+        
+        let typeColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("type"))
+        typeColumn.title = L("settings.servers.type")
+        typeColumn.width = 60
+        serversTableView.addTableColumn(typeColumn)
+        
+        let addressColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("address"))
+        addressColumn.title = L("settings.servers.address")
+        addressColumn.width = 200
+        serversTableView.addTableColumn(addressColumn)
+        
+        let statusColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("status"))
+        statusColumn.title = L("settings.servers.status")
+        statusColumn.width = 80
+        serversTableView.addTableColumn(statusColumn)
+        
+        // Set data source and delegate
+        serversTableView.dataSource = self
+        serversTableView.delegate = self
+        
+        // Create scroll view
+        serversScrollView = NSScrollView()
+        serversScrollView.documentView = serversTableView
+        serversScrollView.hasVerticalScroller = true
+        serversScrollView.borderType = .bezelBorder
+        serversScrollView.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(serversScrollView)
+        
+        // Buttons
+        let addButton = NSButton(title: "+", target: self, action: #selector(addServer))
+        addButton.bezelStyle = .rounded
+        addButton.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(addButton)
+        
+        editServerButton = NSButton(title: L("settings.servers.edit"), target: self, action: #selector(editServer))
+        editServerButton.bezelStyle = .rounded
+        editServerButton.isEnabled = false
+        editServerButton.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(editServerButton)
+        
+        deleteServerButton = NSButton(title: L("settings.servers.delete"), target: self, action: #selector(deleteServer))
+        deleteServerButton.bezelStyle = .rounded
+        deleteServerButton.isEnabled = false
+        deleteServerButton.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(deleteServerButton)
+        
+        setDefaultServerButton = NSButton(title: L("settings.servers.setdefault"), target: self, action: #selector(setDefaultServer))
+        setDefaultServerButton.bezelStyle = .rounded
+        setDefaultServerButton.isEnabled = false
+        setDefaultServerButton.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(setDefaultServerButton)
+        
+        // Layout
+        NSLayoutConstraint.activate([
+            serversScrollView.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
+            serversScrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            serversScrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
+            serversScrollView.bottomAnchor.constraint(equalTo: addButton.topAnchor, constant: -12),
+            
+            addButton.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            addButton.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -20),
+            addButton.widthAnchor.constraint(equalToConstant: 40),
+            
+            editServerButton.leadingAnchor.constraint(equalTo: addButton.trailingAnchor, constant: 8),
+            editServerButton.centerYAnchor.constraint(equalTo: addButton.centerYAnchor),
+            editServerButton.widthAnchor.constraint(equalToConstant: 70),
+            
+            deleteServerButton.leadingAnchor.constraint(equalTo: editServerButton.trailingAnchor, constant: 8),
+            deleteServerButton.centerYAnchor.constraint(equalTo: addButton.centerYAnchor),
+            deleteServerButton.widthAnchor.constraint(equalToConstant: 70),
+            
+            setDefaultServerButton.leadingAnchor.constraint(equalTo: deleteServerButton.trailingAnchor, constant: 8),
+            setDefaultServerButton.centerYAnchor.constraint(equalTo: addButton.centerYAnchor),
+            setDefaultServerButton.widthAnchor.constraint(equalToConstant: 90)
+        ])
+        
+        return container
+    }
+    
+    @objc private func addServer() {
+        let dialog = ConnectionDialogController()
+        dialog.onConnect = { [weak self] profile, _ in
+            ServerProfileManager.shared.addProfile(profile)
+            self?.serversTableView.reloadData()
+        }
+        
+        if let settingsWindow = window {
+            settingsWindow.beginSheet(dialog.window!) { _ in }
+        } else {
+            dialog.showWindow(nil)
+        }
+    }
+    
+    @objc private func editServer() {
+        guard let row = serversTableView.selectedRowIndexes.first,
+              row < ServerProfileManager.shared.profiles.count else { return }
+        
+        let profile = ServerProfileManager.shared.profiles[row]
+        
+        let dialog = ConnectionDialogController()
+        // Pre-fill with existing data
+        dialog.loadProfile(profile)
+        dialog.onConnect = { [weak self] updatedProfile, _ in
+            ServerProfileManager.shared.updateProfile(updatedProfile)
+            self?.serversTableView.reloadData()
+        }
+        
+        if let settingsWindow = window {
+            settingsWindow.beginSheet(dialog.window!) { _ in }
+        } else {
+            dialog.showWindow(nil)
+        }
+    }
+    
+    @objc private func deleteServer() {
+        guard let row = serversTableView.selectedRowIndexes.first,
+              row < ServerProfileManager.shared.profiles.count else { return }
+        
+        let profile = ServerProfileManager.shared.profiles[row]
+        
+        let alert = NSAlert()
+        alert.messageText = L("settings.servers.delete.confirm")
+        alert.informativeText = profile.displayName
+        alert.addButton(withTitle: L("Delete"))
+        alert.addButton(withTitle: L("Cancel"))
+        alert.alertStyle = .warning
+        
+        activeSheet = alert
+        alert.beginSheetModal(for: window!) { [weak self] response in
+            self?.activeSheet = nil
+            if response == .alertFirstButtonReturn {
+                ServerProfileManager.shared.removeProfile(profile)
+                self?.serversTableView.reloadData()
+                self?.updateButtonStates()
+            }
+        }
+    }
+    
+    @objc private func setDefaultServer() {
+        guard let row = serversTableView.selectedRowIndexes.first,
+              row < ServerProfileManager.shared.profiles.count else { return }
+        
+        let profile = ServerProfileManager.shared.profiles[row]
+        ServerProfileManager.shared.setDefaultProfile(profile)
+        serversTableView.reloadData()
+    }
+    
+    private func updateButtonStates() {
+        let hasSelection = serversTableView.selectedRowIndexes.count == 1
+        
+        editServerButton?.isEnabled = hasSelection
+        deleteServerButton?.isEnabled = hasSelection
+        setDefaultServerButton?.isEnabled = hasSelection
+    }
+
     private func createAboutTab() -> NSView {
         let container = NSView()
 
@@ -625,5 +811,41 @@ class SettingsWindowController: NSWindowController {
 extension SettingsWindowController: NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         // Window is not released, just hidden
+    }
+}
+
+// MARK: - NSTableViewDataSource
+
+extension SettingsWindowController: NSTableViewDataSource {
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        return ServerProfileManager.shared.profiles.count
+    }
+    
+    func tableView(_ tableView: NSTableView, objectValueFor tableColumn: NSTableColumn?, row: Int) -> Any? {
+        guard row < ServerProfileManager.shared.profiles.count else { return nil }
+        let profile = ServerProfileManager.shared.profiles[row]
+        
+        switch tableColumn?.identifier.rawValue {
+        case "name":
+            return profile.name
+        case "type":
+            return profile.serverType.rawValue.uppercased()
+        case "address":
+            let port = profile.port ?? (profile.serverType == .sftp ? 22 : 445)
+            return "\(profile.host):\(port)"
+        case "status":
+            let isDefault = profile.id == ServerProfileManager.shared.defaultProfileId
+            return isDefault ? L("settings.servers.default") : ""
+        default:
+            return nil
+        }
+    }
+}
+
+// MARK: - NSTableViewDelegate
+
+extension SettingsWindowController: NSTableViewDelegate {
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        updateButtonStates()
     }
 }

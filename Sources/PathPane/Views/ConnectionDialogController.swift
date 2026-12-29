@@ -31,6 +31,7 @@ final class ConnectionDialogController: NSWindowController {
     var onConnect: ((ServerProfile, String?) -> Void)?
     var onCancel: (() -> Void)?
     
+    private var editingProfileId: UUID?
     private var selectedKeyPath: String?
     private var keyMonitor: Any?
     private var keyViews: [NSView] = []
@@ -100,6 +101,41 @@ final class ConnectionDialogController: NSWindowController {
     }
     
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    
+    /// Load an existing profile for editing
+    func loadProfile(_ profile: ServerProfile) {
+        editingProfileId = profile.id
+        
+        nameField.stringValue = profile.name
+        hostField.stringValue = profile.host
+        portField.stringValue = "\(profile.port ?? (profile.serverType == .sftp ? 22 : 445))"
+        usernameField.stringValue = profile.username ?? ""
+        pathField.stringValue = profile.defaultPath ?? "~"
+        
+        // Set type
+        if profile.serverType == .sftp {
+            sftpButton.state = .on
+        } else {
+            smbButton.state = .on
+        }
+        
+        // Set auth type
+        if profile.authType == .sshKey {
+            sshKeyButton.state = .on
+            selectedKeyPath = profile.keyId
+            keyPathField.stringValue = URL(fileURLWithPath: profile.keyId ?? "").lastPathComponent
+        } else {
+            passwordButton.state = .on
+        }
+        
+        savePasswordCheckbox.state = profile.savePassword ? .on : .off
+        
+        updateKeyTypeAvailability()
+        updateAuthVisibility()
+        
+        // Update window title
+        window?.title = "Edit Connection"
+    }
     
     private func setupView() {
         guard let contentView = window?.contentView else { return }
@@ -451,8 +487,9 @@ final class ConnectionDialogController: NSWindowController {
         
         let serverType: ServerType = isSFTP ? .sftp : .smb
         let authType: AuthType = isKeyAuth ? .sshKey : .password
+        let profileId = editingProfileId ?? UUID()
         let newProfile = ServerProfile(
-            id: UUID(),
+            id: profileId,
             name: name,
             serverType: serverType,
             host: hostField.stringValue,
@@ -464,7 +501,10 @@ final class ConnectionDialogController: NSWindowController {
             savePassword: savePassword
         )
         
-        ServerProfileManager.shared.addProfile(newProfile)
+        // Only add if it's a new profile (edit mode handles update in caller)
+        if editingProfileId == nil {
+            ServerProfileManager.shared.addProfile(newProfile)
+        }
         
         if let monitor = keyMonitor {
             NSEvent.removeMonitor(monitor)

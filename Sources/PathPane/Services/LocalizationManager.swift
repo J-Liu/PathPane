@@ -113,6 +113,56 @@ enum LocalizationManager {
             .simplifiedChinese: "关于",
             .traditionalChinese: "關於"
         ],
+        "settings.tab.servers": [
+            .english: "Servers",
+            .simplifiedChinese: "服务器",
+            .traditionalChinese: "伺服器"
+        ],
+        "settings.servers.name": [
+            .english: "Name",
+            .simplifiedChinese: "名称",
+            .traditionalChinese: "名稱"
+        ],
+        "settings.servers.type": [
+            .english: "Type",
+            .simplifiedChinese: "类型",
+            .traditionalChinese: "類型"
+        ],
+        "settings.servers.address": [
+            .english: "Address",
+            .simplifiedChinese: "地址",
+            .traditionalChinese: "地址"
+        ],
+        "settings.servers.status": [
+            .english: "Status",
+            .simplifiedChinese: "状态",
+            .traditionalChinese: "狀態"
+        ],
+        "settings.servers.default": [
+            .english: "Default",
+            .simplifiedChinese: "默认",
+            .traditionalChinese: "預設"
+        ],
+        "settings.servers.edit": [
+            .english: "Edit",
+            .simplifiedChinese: "编辑",
+            .traditionalChinese: "編輯"
+        ],
+        "settings.servers.delete": [
+            .english: "Delete",
+            .simplifiedChinese: "删除",
+            .traditionalChinese: "刪除"
+        ],
+        "settings.servers.setdefault": [
+            .english: "Set Default",
+            .simplifiedChinese: "设为默认",
+            .traditionalChinese: "設為預設"
+        ],
+        "settings.servers.delete.confirm": [
+            .english: "Delete server?",
+            .simplifiedChinese: "删除服务器？",
+            .traditionalChinese: "刪除伺服器？"
+        ],
         "settings.theme": [
             .english: "Theme",
             .simplifiedChinese: "主题",
@@ -319,6 +369,11 @@ enum LocalizationManager {
             .english: "Cancel",
             .simplifiedChinese: "取消",
             .traditionalChinese: "取消"
+        ],
+        "Delete": [
+            .english: "Delete",
+            .simplifiedChinese: "删除",
+            .traditionalChinese: "刪除"
         ],
         
         // Errors
