@@ -101,7 +101,11 @@ final class ServerProfileManager: ObservableObject {
     // MARK: - Properties
     
     @Published var profiles: [ServerProfile] = []
-    @Published var defaultProfileId: UUID?
+    @Published var defaultProfileId: UUID? {
+        didSet {
+            NotificationCenter.default.post(name: .serverProfilesDidChange, object: nil)
+        }
+    }
     
     private let profilesKey = "serverProfiles"
     private let defaultIdKey = "defaultServerProfileId"
@@ -119,6 +123,7 @@ final class ServerProfileManager: ObservableObject {
     func addProfile(_ profile: ServerProfile) {
         profiles.append(profile)
         saveProfiles()
+        NotificationCenter.default.post(name: .serverProfilesDidChange, object: nil)
     }
     
     /// Update an existing profile
@@ -126,6 +131,7 @@ final class ServerProfileManager: ObservableObject {
         if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
             profiles[index] = profile
             saveProfiles()
+            NotificationCenter.default.post(name: .serverProfilesDidChange, object: nil)
         }
     }
     
@@ -136,6 +142,7 @@ final class ServerProfileManager: ObservableObject {
             defaultProfileId = profiles.first?.id
         }
         saveProfiles()
+        NotificationCenter.default.post(name: .serverProfilesDidChange, object: nil)
     }
     
     /// Set the default profile
@@ -182,4 +189,10 @@ final class ServerProfileManager: ObservableObject {
             userDefaults.set(data, forKey: profilesKey)
         }
     }
+}
+
+// MARK: - Notification Names
+
+extension Notification.Name {
+    static let serverProfilesDidChange = Notification.Name("serverProfilesDidChange")
 }

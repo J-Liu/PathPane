@@ -84,6 +84,18 @@ class SettingsWindowController: NSWindowController {
             name: .languageChanged,
             object: nil
         )
+        
+        // Listen for server profile changes
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(serverProfilesDidChange),
+            name: .serverProfilesDidChange,
+            object: nil
+        )
+    }
+    
+    @objc private func serverProfilesDidChange() {
+        serversTableView?.reloadData()
     }
 
     @objc private func languageDidChange() {
@@ -873,6 +885,7 @@ extension SettingsWindowController: NSTableViewDelegate {
         textField.isEditable = false
         textField.isSelectable = false
         textField.alignment = .left
+        textField.lineBreakMode = .byTruncatingTail
         textField.translatesAutoresizingMaskIntoConstraints = false
         
         switch identifier {

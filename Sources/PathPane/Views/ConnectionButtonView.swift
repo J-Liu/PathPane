@@ -167,6 +167,29 @@ final class ConnectionButtonView: NSView {
                 item.state = profile.id == defaultId ? .on : .off
                 menu.addItem(item)
             }
+            
+            menu.addItem(NSMenuItem.separator())
+            
+            // Add "Set as Default" submenu
+            let defaultSubmenu = NSMenu()
+            for profile in profiles {
+                let defaultItem = NSMenuItem(
+                    title: profile.name,
+                    action: #selector(setDefaultServer(_:)),
+                    keyEquivalent: ""
+                )
+                defaultItem.representedObject = profile
+                defaultItem.state = profile.id == defaultId ? .on : .off
+                defaultSubmenu.addItem(defaultItem)
+            }
+            
+            let defaultMenuItem = NSMenuItem(
+                title: "Set Default Server",
+                action: nil,
+                keyEquivalent: ""
+            )
+            defaultMenuItem.submenu = defaultSubmenu
+            menu.addItem(defaultMenuItem)
         }
         
         menu.addItem(NSMenuItem.separator())
@@ -187,6 +210,11 @@ final class ConnectionButtonView: NSView {
     @objc private func connectToServer(_ sender: NSMenuItem) {
         guard let profile = sender.representedObject as? ServerProfile else { return }
         onConnect?(profile)
+    }
+    
+    @objc private func setDefaultServer(_ sender: NSMenuItem) {
+        guard let profile = sender.representedObject as? ServerProfile else { return }
+        ServerProfileManager.shared.setDefaultProfile(profile)
     }
     
     @objc private func openNewConnection() {
