@@ -3,6 +3,76 @@
 
 import AppKit
 
+// MARK: - Connection Menu Handler
+
+@MainActor
+final class ConnectionMenuHandler: NSObject {
+    var onConnect: ((ServerProfile?) -> Void)?
+    var onOpenConnectionDialog: (() -> Void)?
+    
+    func createMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        
+        let profiles = ServerProfileManager.shared.profiles
+        let defaultId = ServerProfileManager.shared.defaultProfileId
+        
+        if profiles.isEmpty {
+            let item = NSMenuItem(title: "No servers configured", action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+        } else {
+            for profile in profiles {
+                let item = NSMenuItem(
+                    title: profile.displayName,
+                    action: #selector(connectToServer(_:)),
+                    keyEquivalent: ""
+                )
+                item.target = self
+                item.representedObject = profile
+                item.state = profile.id == defaultId ? .on : .off
+                menu.addItem(item)
+            }
+            
+            menu.addItem(NSMenuItem.separator())
+            
+            let defaultItem = NSMenuItem(
+                title: "Connect to Default",
+                action: #selector(connectToDefault),
+                keyEquivalent: ""
+            )
+            defaultItem.target = self
+            defaultItem.isEnabled = ServerProfileManager.shared.defaultProfile != nil
+            menu.addItem(defaultItem)
+        }
+        
+        menu.addItem(NSMenuItem.separator())
+        
+        let newItem = NSMenuItem(
+            title: "New Connection...",
+            action: #selector(openNewConnection),
+            keyEquivalent: ""
+        )
+        newItem.target = self
+        menu.addItem(newItem)
+        
+        return menu
+    }
+    
+    @objc func connectToServer(_ sender: NSMenuItem) {
+        guard let profile = sender.representedObject as? ServerProfile else { return }
+        onConnect?(profile)
+    }
+    
+    @objc func connectToDefault() {
+        onConnect?(ServerProfileManager.shared.defaultProfile)
+    }
+    
+    @objc func openNewConnection() {
+        onOpenConnectionDialog?()
+    }
+}
+
 // MARK: - Connection Button View
 
 /// A button with dropdown menu for server connections

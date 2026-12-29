@@ -81,7 +81,7 @@ final class ConnectionDialogController: NSWindowController {
     
     init() {
         let window = ConnectionDialogWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 400),
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 440),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -293,34 +293,32 @@ final class ConnectionDialogController: NSWindowController {
         
         let isKeyAuth = sshKeyButton.state == .on
         
-        // Dynamic rows
-        if isKeyAuth {
-            // SSH Key row only
-            keyLabel.frame = NSRect(x: padding, y: y - rowHeight + 2, width: labelWidth, height: controlHeight)
-            keyLabel.isHidden = false
-            keyRowView.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: inputWidth, height: controlHeight)
-            keyRowView.isHidden = false
-            
-            passwordLabel.isHidden = true
-            passwordFieldView.isHidden = true
-            savePasswordView.isHidden = true
-        } else {
-            // Password + Save Password rows
-            passwordLabel.frame = NSRect(x: padding, y: y - rowHeight + 2, width: labelWidth, height: controlHeight)
-            passwordLabel.isHidden = false
-            passwordFieldView.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: inputWidth, height: controlHeight)
-            passwordFieldView.isHidden = false
-            
-            keyLabel.isHidden = true
-            keyRowView.isHidden = true
-        }
+        // Password row - always visible, enabled/disabled based on auth
+        passwordLabel.frame = NSRect(x: padding, y: y - rowHeight + 2, width: labelWidth, height: controlHeight)
+        passwordLabel.isHidden = false
+        passwordFieldView.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: inputWidth, height: controlHeight)
+        passwordFieldView.isHidden = false
+        passwordField.isEnabled = !isKeyAuth
+        passwordField.textColor = isKeyAuth ? .disabledControlTextColor : .controlTextColor
         y -= rowHeight + 10
         
-        if !isKeyAuth {
-            savePasswordView.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: 200, height: controlHeight)
-            savePasswordView.isHidden = false
-            y -= rowHeight + 10
-        }
+        // Save Password - always visible, enabled/disabled based on auth
+        savePasswordView.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: 200, height: controlHeight)
+        savePasswordView.isHidden = false
+        savePasswordCheckbox.isEnabled = !isKeyAuth
+        savePasswordCheckbox.contentTintColor = isKeyAuth ? .disabledControlTextColor : .controlTextColor
+        y -= rowHeight + 10
+        
+        // SSH Key row - always visible, enabled/disabled based on auth
+        keyLabel.frame = NSRect(x: padding, y: y - rowHeight + 2, width: labelWidth, height: controlHeight)
+        keyLabel.isHidden = false
+        keyRowView.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: inputWidth, height: controlHeight)
+        keyRowView.isHidden = false
+        keyPathField.isEnabled = isKeyAuth
+        keyPathField.textColor = isKeyAuth ? .controlTextColor : .disabledControlTextColor
+        chooseKeyButton.isEnabled = isKeyAuth
+        chooseKeyButton.contentTintColor = isKeyAuth ? .controlAccentColor : .disabledControlTextColor
+        y -= rowHeight + 10
         
         // Path
         pathLabel.frame = NSRect(x: padding, y: y - rowHeight + 2, width: labelWidth, height: controlHeight)
