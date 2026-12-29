@@ -20,7 +20,9 @@ final class ConnectionDialogController: NSWindowController {
     
     // UI Elements
     private let nameField = NSTextField()
-    private let typePopup = NSPopUpButton()
+    private let sftpRadio = NSButton()
+    private let smbRadio = NSButton()
+    private let typeRadioGroup = NSStackView()
     private let hostField = NSTextField()
     private let portField = NSTextField()
     private let usernameField = NSTextField()
@@ -82,9 +84,9 @@ final class ConnectionDialogController: NSWindowController {
         // Configure controls
         configureControls()
         
-        // Add form rows
+        // Add form rows - Name is optional, will auto-generate if empty
         mainStack.addArrangedSubview(createFormRow(label: "Name:", view: nameField))
-        mainStack.addArrangedSubview(createFormRow(label: "Type:", view: typePopup))
+        mainStack.addArrangedSubview(createFormRow(label: "Type:", view: typeRadioGroup))
         mainStack.addArrangedSubview(createFormRow(label: "Host:", view: hostField))
         mainStack.addArrangedSubview(createFormRow(label: "Port:", view: portField))
         mainStack.addArrangedSubview(createFormRow(label: "Username:", view: usernameField))
@@ -166,10 +168,23 @@ final class ConnectionDialogController: NSWindowController {
     }
     
     private func configureControls() {
-        // Type popup
-        typePopup.addItems(withTitles: ["SFTP", "SMB"])
-        typePopup.target = self
-        typePopup.action = #selector(typeChanged)
+        // Type radio buttons
+        sftpRadio.setButtonType(.radio)
+        sftpRadio.title = "SFTP"
+        sftpRadio.state = .on
+        sftpRadio.target = self
+        sftpRadio.action = #selector(typeChanged)
+        
+        smbRadio.setButtonType(.radio)
+        smbRadio.title = "SMB"
+        smbRadio.target = self
+        smbRadio.action = #selector(typeChanged)
+        
+        typeRadioGroup.orientation = .horizontal
+        typeRadioGroup.spacing = 20
+        typeRadioGroup.translatesAutoresizingMaskIntoConstraints = false
+        typeRadioGroup.addArrangedSubview(sftpRadio)
+        typeRadioGroup.addArrangedSubview(smbRadio)
         
         // Auth type popup
         authTypePopup.addItems(withTitles: ["Password", "SSH Key"])
@@ -184,6 +199,9 @@ final class ConnectionDialogController: NSWindowController {
         
         // Path field
         pathField.placeholderString = "/ (root)"
+        
+        // Name field - optional, will auto-generate from host
+        nameField.placeholderString = "(auto from host)"
         
         // Save password checkbox
         savePasswordCheckbox.setButtonType(.switch)
@@ -224,7 +242,11 @@ final class ConnectionDialogController: NSWindowController {
     
     private func populateFields(from profile: ServerProfile) {
         nameField.stringValue = profile.name
-        typePopup.selectItem(at: profile.serverType == .sftp ? 0 : 1)
+        if profile.serverType == .sftp {
+            sftpRadio.state = .on
+        } else {
+            smbRadio.state = .on
+        }
         hostField.stringValue = profile.host
         portField.stringValue = profile.port.map(String.init) ?? ""
         usernameField.stringValue = profile.username ?? ""
@@ -259,9 +281,9 @@ final class ConnectionDialogController: NSWindowController {
     // MARK: - Actions
     
     @objc private func typeChanged() {
-        // Update default port
+        // Update default port placeholder
         if portField.stringValue.isEmpty {
-            portField.placeholderString = typePopup.indexOfSelectedItem == 0 ? "22" : "445"
+            portField.placeholderString = sftpRadio.state == .on ? "22" : "445"
         }
     }
     
@@ -290,7 +312,7 @@ final class ConnectionDialogController: NSWindowController {
         
         // Create or update profile
         let profileId = profile?.id ?? UUID()
-        let serverType: ServerType = typePopup.indexOfSelectedItem == 0 ? .sftp : .smb
+        let serverType: ServerType = sftpRadio.state == .on ? .sftp : .smb
         let port = portField.stringValue.isEmpty ? nil : Int(portField.stringValue)
         let savePassword = savePasswordCheckbox.state == .on
         
