@@ -163,6 +163,16 @@ enum LocalizationManager {
             .simplifiedChinese: "删除服务器？",
             .traditionalChinese: "刪除伺服器？"
         ],
+        "settings.servers.test": [
+            .english: "Test",
+            .simplifiedChinese: "测试",
+            .traditionalChinese: "測試"
+        ],
+        "settings.servers.save": [
+            .english: "Save",
+            .simplifiedChinese: "保存",
+            .traditionalChinese: "儲存"
+        ],
         "settings.theme": [
             .english: "Theme",
             .simplifiedChinese: "主题",

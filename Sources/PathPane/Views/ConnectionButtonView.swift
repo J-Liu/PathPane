@@ -109,8 +109,8 @@ final class ConnectionButtonView: NSView {
         stackView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stackView)
         
-        // Main button - connects to default server
-        mainButton.title = "Connect"
+        // Main button - opens connection dialog to save config
+        mainButton.title = "New"
         mainButton.bezelStyle = .rounded
         mainButton.target = self
         mainButton.action = #selector(mainButtonClicked)
@@ -141,13 +141,8 @@ final class ConnectionButtonView: NSView {
     // MARK: - Actions
     
     @objc private func mainButtonClicked() {
-        // Connect to default server, or open dialog if none configured
-        let defaultProfile = ServerProfileManager.shared.defaultProfile
-        if defaultProfile != nil {
-            onConnect?(defaultProfile)
-        } else {
-            onOpenConnectionDialog?()
-        }
+        // Open connection dialog to save new server config
+        onOpenConnectionDialog?()
     }
     
     @objc private func showServerMenu() {

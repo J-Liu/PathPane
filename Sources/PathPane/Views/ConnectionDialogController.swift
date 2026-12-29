@@ -72,7 +72,8 @@ final class ConnectionDialogController: NSWindowController {
     private let pathLabel = NSTextField(labelWithString: "Path:")
     
     private var cancelButton: NSButton!
-    private var connectButton: NSButton!
+    private var testButton: NSButton!
+    private var saveButton: NSButton!
     
     private var passwordLabel: NSTextField!
     private var passwordFieldView: NSView!
@@ -283,15 +284,24 @@ final class ConnectionDialogController: NSWindowController {
         contentView.addSubview(cancelButton)
         keyViews.append(cancelButton)
         
-        connectButton = NSButton()
-        connectButton.title = "Connect"
-        connectButton.bezelStyle = .rounded
-        connectButton.target = self
-        connectButton.action = #selector(connectClicked)
-        connectButton.refusesFirstResponder = false
-        connectButton.keyEquivalent = "\r"
-        contentView.addSubview(connectButton)
-        keyViews.append(connectButton)
+        testButton = NSButton()
+        testButton.title = "Test"
+        testButton.bezelStyle = .rounded
+        testButton.target = self
+        testButton.action = #selector(testClicked)
+        testButton.refusesFirstResponder = false
+        contentView.addSubview(testButton)
+        keyViews.append(testButton)
+        
+        saveButton = NSButton()
+        saveButton.title = "Save"
+        saveButton.bezelStyle = .rounded
+        saveButton.target = self
+        saveButton.action = #selector(saveClicked)
+        saveButton.refusesFirstResponder = false
+        saveButton.keyEquivalent = "\r"
+        contentView.addSubview(saveButton)
+        keyViews.append(saveButton)
 
         window?.initialFirstResponder = nameField
         relayout()
@@ -363,8 +373,9 @@ final class ConnectionDialogController: NSWindowController {
         y -= rowHeight + 10
         
         // Buttons
-        cancelButton.frame = NSRect(x: padding + labelWidth + 12 + inputWidth - 180, y: y - rowHeight + 2, width: 80, height: controlHeight)
-        connectButton.frame = NSRect(x: padding + labelWidth + 12 + inputWidth - 80, y: y - rowHeight + 2, width: 80, height: controlHeight)
+        cancelButton.frame = NSRect(x: padding + labelWidth + 12 + inputWidth - 260, y: y - rowHeight + 2, width: 80, height: controlHeight)
+        testButton.frame = NSRect(x: padding + labelWidth + 12 + inputWidth - 170, y: y - rowHeight + 2, width: 80, height: controlHeight)
+        saveButton.frame = NSRect(x: padding + labelWidth + 12 + inputWidth - 80, y: y - rowHeight + 2, width: 80, height: controlHeight)
     }
     
     private func setupKeyMonitor() {
@@ -461,7 +472,29 @@ final class ConnectionDialogController: NSWindowController {
         onCancel?()
     }
     
-    @objc func connectClicked() {
+    @objc func testClicked() {
+        let name = nameField.stringValue.isEmpty ? hostField.stringValue : nameField.stringValue
+        let isSFTP = sftpButton.state == .on
+        let isKeyAuth = sshKeyButton.state == .on
+        let port = Int(portField.stringValue) ?? (isSFTP ? 22 : 445)
+        
+        PPLog("=== Testing Connection ===")
+        PPLog("Type: \(isSFTP ? "SFTP" : "SMB")")
+        PPLog("Host: \(hostField.stringValue)")
+        PPLog("Port: \(port)")
+        PPLog("Username: \(usernameField.stringValue)")
+        PPLog("Auth: \(isKeyAuth ? "SSH Key" : "Password")")
+        PPLog("=========================")
+        
+        // TODO: 实际测试连接逻辑
+        let alert = NSAlert()
+        alert.messageText = "Test Connection"
+        alert.informativeText = "Testing connection to \(hostField.stringValue):\(port)...\n\n(Connection test not yet implemented)"
+        alert.addButton(withTitle: "OK")
+        alert.beginSheetModal(for: window!)
+    }
+    
+    @objc func saveClicked() {
         let name = nameField.stringValue.isEmpty ? hostField.stringValue : nameField.stringValue
         let isSFTP = sftpButton.state == .on
         let isKeyAuth = sshKeyButton.state == .on
@@ -469,7 +502,7 @@ final class ConnectionDialogController: NSWindowController {
         let savePassword = savePasswordCheckbox.state == .on
         let path = pathField.stringValue.isEmpty ? "~" : pathField.stringValue
         
-        PPLog("=== Connection Info ===")
+        PPLog("=== Connection Saved ===")
         PPLog("Name: \(name)")
         PPLog("Type: \(isSFTP ? "SFTP" : "SMB")")
         PPLog("Host: \(hostField.stringValue)")

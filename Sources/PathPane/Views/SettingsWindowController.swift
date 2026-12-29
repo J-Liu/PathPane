@@ -14,7 +14,7 @@ class SettingsWindowController: NSWindowController {
     private var generalTab: NSView!
     private var serversTab: NSView!
     private var aboutTab: NSView!
-    private var activeSheet: NSAlert?
+    private var activeSheetWindow: NSWindow?
     private var keyEventMonitor: Any?
     
     // Servers tab components
@@ -431,6 +431,8 @@ class SettingsWindowController: NSWindowController {
         // Set data source and delegate
         serversTableView.dataSource = self
         serversTableView.delegate = self
+        serversTableView.doubleAction = #selector(editServer)
+        serversTableView.target = self
         
         // Create scroll view
         serversScrollView = NSScrollView()
@@ -496,10 +498,14 @@ class SettingsWindowController: NSWindowController {
         dialog.onConnect = { [weak self] profile, _ in
             ServerProfileManager.shared.addProfile(profile)
             self?.serversTableView.reloadData()
+            self?.activeSheetWindow = nil
         }
         
         if let settingsWindow = window {
-            settingsWindow.beginSheet(dialog.window!) { _ in }
+            activeSheetWindow = dialog.window
+            settingsWindow.beginSheet(dialog.window!) { [weak self] _ in
+                self?.activeSheetWindow = nil
+            }
         } else {
             dialog.showWindow(nil)
         }
@@ -517,10 +523,14 @@ class SettingsWindowController: NSWindowController {
         dialog.onConnect = { [weak self] updatedProfile, _ in
             ServerProfileManager.shared.updateProfile(updatedProfile)
             self?.serversTableView.reloadData()
+            self?.activeSheetWindow = nil
         }
         
         if let settingsWindow = window {
-            settingsWindow.beginSheet(dialog.window!) { _ in }
+            activeSheetWindow = dialog.window
+            settingsWindow.beginSheet(dialog.window!) { [weak self] _ in
+                self?.activeSheetWindow = nil
+            }
         } else {
             dialog.showWindow(nil)
         }
@@ -539,9 +549,9 @@ class SettingsWindowController: NSWindowController {
         alert.addButton(withTitle: L("Cancel"))
         alert.alertStyle = .warning
         
-        activeSheet = alert
+        activeSheetWindow = alert.window
         alert.beginSheetModal(for: window!) { [weak self] response in
-            self?.activeSheet = nil
+            self?.activeSheetWindow = nil
             if response == .alertFirstButtonReturn {
                 ServerProfileManager.shared.removeProfile(profile)
                 self?.serversTableView.reloadData()
@@ -722,9 +732,9 @@ class SettingsWindowController: NSWindowController {
         alert.messageText = L("settings.about.license")
         alert.accessoryView = scrollView
         alert.addButton(withTitle: L("OK"))
-        activeSheet = alert
+        activeSheetWindow = alert.window
         alert.beginSheetModal(for: window!) { [weak self] _ in
-            self?.activeSheet = nil
+            self?.activeSheetWindow = nil
         }
     }
 
@@ -758,9 +768,9 @@ class SettingsWindowController: NSWindowController {
         alert.messageText = L("settings.about.notice")
         alert.accessoryView = scrollView
         alert.addButton(withTitle: L("OK"))
-        activeSheet = alert
+        activeSheetWindow = alert.window
         alert.beginSheetModal(for: window!) { [weak self] _ in
-            self?.activeSheet = nil
+            self?.activeSheetWindow = nil
         }
     }
 
@@ -776,8 +786,8 @@ class SettingsWindowController: NSWindowController {
             // Handle Esc
             if event.keyCode == 53 {
                 // If sheet is active, close it
-                if let sheet = self.activeSheet {
-                    settingsWindow.endSheet(sheet.window)
+                if let sheet = self.activeSheetWindow {
+                    settingsWindow.endSheet(sheet)
                     return nil
                 }
                 // Otherwise close settings window if it's visible
@@ -790,8 +800,8 @@ class SettingsWindowController: NSWindowController {
             // Handle Cmd+W
             if event.modifierFlags.contains(.command) && event.keyCode == 13 {
                 // If sheet is active, close it
-                if let sheet = self.activeSheet {
-                    settingsWindow.endSheet(sheet.window)
+                if let sheet = self.activeSheetWindow {
+                    settingsWindow.endSheet(sheet)
                     return nil
                 }
                 // Otherwise close settings window if it's visible
