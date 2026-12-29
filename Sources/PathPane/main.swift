@@ -37,24 +37,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     @objc func openConnectionDialog(_ sender: Any?) {
-        print("=== AppDelegate.openConnectionDialog called ===")
-        PPLog("AppDelegate.openConnectionDialog called")
         windowControllers.first?.showConnectServerDialog()
     }
     
     @objc func connectToServerProfile(_ sender: Any?) {
-        print("=== AppDelegate.connectToServerProfile called ===")
-        PPLog("AppDelegate.connectToServerProfile called")
         if let menuItem = sender as? NSMenuItem,
            let profile = menuItem.representedObject as? ServerProfile {
-            print("Profile: \(profile.name)")
             windowControllers.first?.connectToServerProfile(profile)
         }
     }
     
     @objc func quickConnectToDefaultServer(_ sender: Any?) {
-        print("=== AppDelegate.quickConnectToDefaultServer called ===")
-        PPLog("AppDelegate.quickConnectToDefaultServer called")
         windowControllers.first?.quickConnectToDefaultServer()
     }
 
@@ -130,11 +123,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setupMainMenu() {
-        print("=== AppDelegate.setupMainMenu START ===")
         let mainMenu = MenuBuilder.buildMainMenu()
-        print("=== Menu built, setting as main menu ===")
         NSApplication.shared.mainMenu = mainMenu
-        print("=== Main menu set ===")
 
         // Set up View menu delegate
         viewMenuDelegate = ViewMenuDelegate(mainWindowController: windowControllers.first)

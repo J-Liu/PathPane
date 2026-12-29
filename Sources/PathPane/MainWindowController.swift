@@ -2233,8 +2233,6 @@ class MainWindowController: NSWindowController {
 
     // MARK: - Network Connections
 
-    private var connectServerWindowController: ConnectServerWindowController?
-
     @objc func showConnectServerDialog() {
         print("=== MainWindowController.showConnectServerDialog called ===")
         let dialog = ConnectionDialogController(mode: .connect)
