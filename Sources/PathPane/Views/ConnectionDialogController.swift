@@ -333,20 +333,31 @@ final class ConnectionDialogController: NSWindowController {
     
     private func setupKeyMonitor() {
         let controller = self
-        let keyViews = self.keyViews
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard let window = controller.window, window.isKeyWindow else { return event }
             
             if event.keyCode == 48 { // Tab
+                // Get enabled views only
+                let enabledViews = controller.keyViews.filter { view in
+                    if let control = view as? NSControl {
+                        return control.isEnabled
+                    }
+                    return true
+                }
+                
                 var currentResponder = window.firstResponder as? NSView
                 if let textView = currentResponder as? NSTextView {
                     currentResponder = textView.superview?.superview as? NSTextField
                 }
-                if let current = currentResponder, let idx = keyViews.firstIndex(of: current) {
+                
+                if let current = currentResponder, let idx = enabledViews.firstIndex(of: current) {
                     let nextIdx = event.modifierFlags.contains(.shift)
-                        ? (idx - 1 + keyViews.count) % keyViews.count
-                        : (idx + 1) % keyViews.count
-                    window.makeFirstResponder(keyViews[nextIdx])
+                        ? (idx - 1 + enabledViews.count) % enabledViews.count
+                        : (idx + 1) % enabledViews.count
+                    window.makeFirstResponder(enabledViews[nextIdx])
+                    return nil
+                } else if let first = enabledViews.first {
+                    window.makeFirstResponder(first)
                     return nil
                 }
             }
