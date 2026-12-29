@@ -249,8 +249,16 @@ class MainWindowController: NSWindowController {
     }
     
     private func handleConnection(profile: ServerProfile, password: String?) {
-        // TODO: Implement actual connection in later phases
-        print("Connecting to \(profile.displayName) with password: \(password ?? "(saved)")")
+        print("=== handleConnection: \(profile.name) ===")
+        let config = FileSystemConnectionConfig(
+            serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
+            host: profile.host,
+            port: profile.port,
+            username: profile.username,
+            password: password,
+            path: profile.defaultPath
+        )
+        connectToServer(config: config)
     }
 
     // MARK: - Toolbar Setup
@@ -2228,12 +2236,12 @@ class MainWindowController: NSWindowController {
     private var connectServerWindowController: ConnectServerWindowController?
 
     @objc func showConnectServerDialog() {
-        let dialog = ConnectServerWindowController()
-        dialog.onConnect = { [weak self] config in
-            self?.connectToServer(config: config)
+        print("=== MainWindowController.showConnectServerDialog called ===")
+        let dialog = ConnectionDialogController(mode: .connect)
+        dialog.onConnect = { [weak self] profile, password in
+            self?.handleConnection(profile: profile, password: password)
         }
-        dialog.showWindow(nil)
-        connectServerWindowController = dialog
+        window?.beginSheet(dialog.window!, completionHandler: nil)
     }
     
     @objc func connectToServerProfile(_ sender: NSMenuItem) {

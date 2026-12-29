@@ -6,14 +6,29 @@ import AppKit
 // MARK: - Server Menu Delegate
 
 @MainActor
+final class FileMenuDelegate: NSObject, NSMenuDelegate {
+    static let shared = FileMenuDelegate()
+    
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        print("=== FileMenuDelegate.menuNeedsUpdate called ===")
+        for item in menu.items {
+            print("Item: \(item.title), target=\(item.target != nil ? "\(item.target!)" : "nil"), action=\(item.action?.description ?? "nil")")
+        }
+        print("=== FileMenuDelegate END ===")
+    }
+}
+
+@MainActor
 final class ServerMenuDelegate: NSObject, NSMenuDelegate {
     static let shared = ServerMenuDelegate()
     
     func menuNeedsUpdate(_ menu: NSMenu) {
+        print("=== ServerMenuDelegate.menuNeedsUpdate called ===")
         menu.removeAllItems()
         
         let profiles = ServerProfileManager.shared.profiles
         let defaultId = ServerProfileManager.shared.defaultProfileId
+        print("Profiles count: \(profiles.count), defaultId: \(String(describing: defaultId))")
         
         if profiles.isEmpty {
             let item = NSMenuItem(title: L("menu.noServersConfigured"), action: nil, keyEquivalent: "")
@@ -32,6 +47,7 @@ final class ServerMenuDelegate: NSObject, NSMenuDelegate {
                 )
                 item.target = AppDelegate.shared
                 item.representedObject = profile
+                print("Server item: \(profile.name), target=\(item.target != nil ? "set" : "nil"), action=\(item.action?.description ?? "nil")")
                 menu.addItem(item)
             }
         }
@@ -44,7 +60,9 @@ final class ServerMenuDelegate: NSObject, NSMenuDelegate {
             keyEquivalent: ""
         )
         newConnectionItem.target = AppDelegate.shared
+        print("New Connection item: target=\(newConnectionItem.target != nil ? "set" : "nil"), action=\(newConnectionItem.action?.description ?? "nil")")
         menu.addItem(newConnectionItem)
+        print("=== ServerMenuDelegate.menuNeedsUpdate END ===")
     }
 }
 
@@ -56,13 +74,16 @@ struct MenuBuilder {
 
     @MainActor
     static func buildMainMenu() -> NSMenu {
+        print("=== MenuBuilder.buildMainMenu START ===")
         let mainMenu = NSMenu()
         
         // App menu
         mainMenu.addItem(buildAppMenu())
         
         // File menu
+        print("=== Building File Menu ===")
         mainMenu.addItem(buildFileMenu())
+        print("=== File Menu Built ===")
         
         // Edit menu
         mainMenu.addItem(buildEditMenu())
@@ -162,6 +183,8 @@ struct MenuBuilder {
     @MainActor
     private static func buildFileMenu() -> NSMenuItem {
         let fileMenu = NSMenu(title: L("menu.file"))
+        fileMenu.delegate = FileMenuDelegate.shared
+        print("=== File menu created, delegate set ===")
         
         fileMenu.addItem(
             NSMenuItem(
@@ -217,6 +240,8 @@ struct MenuBuilder {
 
         fileMenu.addItem(NSMenuItem.separator())
         
+        print("=== Building File Menu Connect Items ===")
+        
         // Connect to Server... - opens connection dialog
         let connectItem = NSMenuItem(
             title: L("menu.connectToServer") + "...",
@@ -224,6 +249,7 @@ struct MenuBuilder {
             keyEquivalent: "k"
         )
         connectItem.target = AppDelegate.shared
+        print("Connect to Server: target=\(connectItem.target != nil ? "AppDelegate.shared" : "nil"), action=\(connectItem.action?.description ?? "nil")")
         fileMenu.addItem(connectItem)
         
         // Server list submenu
@@ -239,7 +265,10 @@ struct MenuBuilder {
         )
         quickConnectItem.keyEquivalentModifierMask = [.shift, .command]
         quickConnectItem.target = AppDelegate.shared
+        print("Quick Connect: target=\(quickConnectItem.target != nil ? "AppDelegate.shared" : "nil"), action=\(quickConnectItem.action?.description ?? "nil")")
         fileMenu.addItem(quickConnectItem)
+        
+        print("=== File Menu Connect Items END ===")
         
         fileMenu.addItem(NSMenuItem.separator())
         
