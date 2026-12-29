@@ -21,14 +21,17 @@ final class ServerMenuDelegate: NSObject, NSMenuDelegate {
             menu.addItem(item)
         } else {
             for profile in profiles {
+                var title = profile.displayName
+                if profile.id == defaultId {
+                    title += " (" + L("menu.default") + ")"
+                }
                 let item = NSMenuItem(
-                    title: profile.displayName,
+                    title: title,
                     action: #selector(MainWindowController.connectToServerProfile(_:)),
                     keyEquivalent: ""
                 )
                 item.target = nil
                 item.representedObject = profile
-                item.state = profile.id == defaultId ? .on : .off
                 menu.addItem(item)
             }
         }
@@ -38,7 +41,7 @@ final class ServerMenuDelegate: NSObject, NSMenuDelegate {
         let newConnectionItem = NSMenuItem(
             title: L("menu.newConnection") + "...",
             action: #selector(MainWindowController.showConnectServerDialog),
-            keyEquivalent: "k"
+            keyEquivalent: ""
         )
         menu.addItem(newConnectionItem)
     }

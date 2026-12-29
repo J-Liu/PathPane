@@ -877,6 +877,11 @@ enum LocalizationManager {
             .simplifiedChinese: "快速连接默认服务器",
             .traditionalChinese: "快速連線預設伺服器"
         ],
+        "menu.default": [
+            .english: "Default",
+            .simplifiedChinese: "默认",
+            .traditionalChinese: "預設"
+        ],
         
         // Menu - Edit
         "menu.undo": [
