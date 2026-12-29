@@ -858,9 +858,24 @@ enum LocalizationManager {
             .traditionalChinese: "開啟..."
         ],
         "menu.connectToServer": [
-            .english: "Connect to Server...",
-            .simplifiedChinese: "连接服务器...",
-            .traditionalChinese: "連接伺服器..."
+            .english: "Connect to Server",
+            .simplifiedChinese: "连接服务器",
+            .traditionalChinese: "連接伺服器"
+        ],
+        "menu.noServersConfigured": [
+            .english: "No Servers Configured",
+            .simplifiedChinese: "未配置服务器",
+            .traditionalChinese: "未設定伺服器"
+        ],
+        "menu.newConnection": [
+            .english: "New Connection",
+            .simplifiedChinese: "新建连接",
+            .traditionalChinese: "新增連線"
+        ],
+        "menu.quickConnect": [
+            .english: "Quick Connect to Default",
+            .simplifiedChinese: "快速连接默认服务器",
+            .traditionalChinese: "快速連線預設伺服器"
         ],
         
         // Menu - Edit

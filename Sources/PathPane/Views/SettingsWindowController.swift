@@ -95,6 +95,7 @@ class SettingsWindowController: NSWindowController {
     }
     
     @objc private func serverProfilesDidChange() {
+        PPLog("serverProfilesDidChange received")
         serversTableView?.reloadData()
     }
 

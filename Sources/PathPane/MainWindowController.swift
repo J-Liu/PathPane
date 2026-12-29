@@ -2235,6 +2235,38 @@ class MainWindowController: NSWindowController {
         dialog.showWindow(nil)
         connectServerWindowController = dialog
     }
+    
+    @objc func connectToServerProfile(_ sender: NSMenuItem) {
+        guard let profile = sender.representedObject as? ServerProfile else { return }
+        let config = FileSystemConnectionConfig(
+            serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
+            host: profile.host,
+            port: profile.port,
+            username: profile.username,
+            password: nil,
+            path: profile.defaultPath
+        )
+        connectToServer(config: config)
+    }
+    
+    @objc func quickConnectToDefaultServer() {
+        guard let profile = ServerProfileManager.shared.defaultProfile else {
+            ErrorHandler.shared.showError(
+                title: "No Default Server",
+                message: "No default server configured. Use Connect to Server to add one."
+            )
+            return
+        }
+        let config = FileSystemConnectionConfig(
+            serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
+            host: profile.host,
+            port: profile.port,
+            username: profile.username,
+            password: nil,
+            path: profile.defaultPath
+        )
+        connectToServer(config: config)
+    }
 
     private func connectToServer(config: FileSystemConnectionConfig) {
         Task {
