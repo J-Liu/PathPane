@@ -3,6 +3,47 @@
 
 import AppKit
 
+// MARK: - Server Menu Delegate
+
+@MainActor
+final class ServerMenuDelegate: NSObject, NSMenuDelegate {
+    static let shared = ServerMenuDelegate()
+    
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        
+        let profiles = ServerProfileManager.shared.profiles
+        let defaultId = ServerProfileManager.shared.defaultProfileId
+        
+        if profiles.isEmpty {
+            let item = NSMenuItem(title: L("menu.noServersConfigured"), action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+        } else {
+            for profile in profiles {
+                let item = NSMenuItem(
+                    title: profile.displayName,
+                    action: #selector(MainWindowController.connectToServerProfile(_:)),
+                    keyEquivalent: ""
+                )
+                item.target = nil
+                item.representedObject = profile
+                item.state = profile.id == defaultId ? .on : .off
+                menu.addItem(item)
+            }
+        }
+        
+        menu.addItem(NSMenuItem.separator())
+        
+        let newConnectionItem = NSMenuItem(
+            title: L("menu.newConnection") + "...",
+            action: #selector(MainWindowController.showConnectServerDialog),
+            keyEquivalent: "k"
+        )
+        menu.addItem(newConnectionItem)
+    }
+}
+
 // MARK: - Menu Builder
 
 struct MenuBuilder {
@@ -536,34 +577,7 @@ struct MenuBuilder {
     private static func buildConnectToServerMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        
-        let profiles = ServerProfileManager.shared.profiles
-        
-        if profiles.isEmpty {
-            let item = NSMenuItem(title: L("menu.noServersConfigured"), action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            menu.addItem(item)
-        } else {
-            for profile in profiles {
-                let item = NSMenuItem(
-                    title: profile.displayName,
-                    action: #selector(MainWindowController.connectToServerProfile(_:)),
-                    keyEquivalent: ""
-                )
-                item.representedObject = profile
-                menu.addItem(item)
-            }
-        }
-        
-        menu.addItem(NSMenuItem.separator())
-        
-        let newConnectionItem = NSMenuItem(
-            title: L("menu.newConnection") + "...",
-            action: #selector(MainWindowController.showConnectServerDialog),
-            keyEquivalent: "k"
-        )
-        menu.addItem(newConnectionItem)
-        
+        menu.delegate = ServerMenuDelegate.shared
         return menu
     }
     
