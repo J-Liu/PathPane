@@ -41,6 +41,9 @@ class MainWindowController: NSWindowController {
             updateSidebarVisibility()
         }
     }
+    
+    // Connection button in title bar
+    private var connectionButtonController: ConnectionButtonController?
 
     // Dual pane support
     var isDualPaneMode: Bool = false {
@@ -88,6 +91,9 @@ class MainWindowController: NSWindowController {
 
         // Set window delegate
         window.delegate = self
+
+        // Setup connection button in title bar
+        setupConnectionButton(for: window)
 
         // Setup toolbar
         setupToolbar(for: window)
@@ -219,6 +225,41 @@ class MainWindowController: NSWindowController {
             window.setFrameOrigin(NSPoint(x: x, y: y))
         }
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: - Connection Button Setup
+
+    private func setupConnectionButton(for window: NSWindow) {
+        let controller = ConnectionButtonController()
+        controller.onConnect = { [weak self] profile in
+            self?.connectToServer(profile)
+        }
+        controller.onOpenConnectionDialog = { [weak self] in
+            self?.showConnectionDialog()
+        }
+        
+        window.addTitlebarAccessoryViewController(controller)
+        connectionButtonController = controller
+    }
+    
+    private func connectToServer(_ profile: ServerProfile?) {
+        guard let profile = profile else { return }
+        // TODO: Implement actual connection logic in later phases
+        print("Connect to: \(profile.displayName)")
+    }
+    
+    private func showConnectionDialog() {
+        let dialog = ConnectionDialogController()
+        dialog.onConnect = { [weak self] profile, password in
+            self?.handleConnection(profile: profile, password: password)
+        }
+        
+        window?.beginSheet(dialog.window!, completionHandler: nil)
+    }
+    
+    private func handleConnection(profile: ServerProfile, password: String?) {
+        // TODO: Implement actual connection in later phases
+        print("Connecting to \(profile.displayName) with password: \(password ?? "(saved)")")
     }
 
     // MARK: - Toolbar Setup
