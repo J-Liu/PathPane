@@ -163,6 +163,7 @@ final class ConnectionButtonView: NSView {
                     action: #selector(connectToServer(_:)),
                     keyEquivalent: ""
                 )
+                item.target = self
                 item.representedObject = profile
                 item.state = profile.id == defaultId ? .on : .off
                 menu.addItem(item)
@@ -177,6 +178,7 @@ final class ConnectionButtonView: NSView {
             action: #selector(openNewConnection),
             keyEquivalent: ""
         )
+        newItem.target = self
         menu.addItem(newItem)
         
         // Show menu
