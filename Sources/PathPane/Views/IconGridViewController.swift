@@ -1305,7 +1305,7 @@ class IconGridItem: NSCollectionViewItem {
     }()
 
     private(set) var iconSelectionView: NSView?
-    private var labelSelectionView: NSView?
+    private var selectionBackgroundView: NSView?
     private var dropHighlightView: NSView?
     private(set) var currentURL: URL?
     private var isDirectory = false
@@ -1325,6 +1325,15 @@ class IconGridItem: NSCollectionViewItem {
         let containerView = NSView()
         containerView.wantsLayer = true
 
+        // Selection background (behind icon and name)
+        selectionBackgroundView = NSView()
+        selectionBackgroundView!.wantsLayer = true
+        selectionBackgroundView!.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+        selectionBackgroundView!.layer?.cornerRadius = 6
+        selectionBackgroundView!.translatesAutoresizingMaskIntoConstraints = false
+        selectionBackgroundView!.isHidden = true
+        containerView.addSubview(selectionBackgroundView!)
+
         containerView.addSubview(iconView)
         containerView.addSubview(nameLabel)
         containerView.addSubview(editField)
@@ -1334,7 +1343,17 @@ class IconGridItem: NSCollectionViewItem {
         iconWidthConstraint = iconView.widthAnchor.constraint(lessThanOrEqualToConstant: 64)
         iconHeightConstraint = iconView.heightAnchor.constraint(lessThanOrEqualToConstant: 64)
 
+        // Selection constraints - top and bottom are dynamic
+        selectionTopConstraint = selectionBackgroundView!.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 0)
+        selectionBottomConstraint = selectionBackgroundView!.bottomAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 6)
+
         NSLayoutConstraint.activate([
+            // Selection background - surrounds icon and name with padding (top/bottom are dynamic)
+            selectionTopConstraint!,
+            selectionBackgroundView!.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 0),
+            selectionBackgroundView!.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: 0),
+            selectionBottomConstraint!,
+            
             // Icon centered at top
             iconView.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 6),
             iconView.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
@@ -1356,8 +1375,8 @@ class IconGridItem: NSCollectionViewItem {
             editField.topAnchor.constraint(equalTo: nameLabel.topAnchor, constant: -2),
             editField.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 2),
             editField.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -2),
-            editField.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
-            editField.heightAnchor.constraint(lessThanOrEqualToConstant: 80)
+            editField.bottomAnchor.constraint(lessThanOrEqualTo: containerView.bottomAnchor, constant: -4),
+            editField.heightAnchor.constraint(greaterThanOrEqualToConstant: 24)
         ])
 
         view = containerView
@@ -1369,6 +1388,8 @@ class IconGridItem: NSCollectionViewItem {
     
     private var iconWidthConstraint: NSLayoutConstraint?
     private var iconHeightConstraint: NSLayoutConstraint?
+    private var selectionTopConstraint: NSLayoutConstraint?
+    private var selectionBottomConstraint: NSLayoutConstraint?
 
     // MARK: - Selection State
 
@@ -1385,35 +1406,8 @@ class IconGridItem: NSCollectionViewItem {
     private func updateSelectionAppearance() {
         guard isViewLoaded else { return }
 
-        iconSelectionView?.removeFromSuperview()
-        labelSelectionView?.removeFromSuperview()
-        iconSelectionView = nil
-        labelSelectionView = nil
-
-        if isSelected {
-            // Force layout to ensure nameLabel has correct height for multi-line text
-            view.layoutSubtreeIfNeeded()
-
-            // Calculate selection frame based on actual content
-            let iconFrame = iconView.frame
-            let labelFrame = nameLabel.frame
-
-            // Union of icon and label frames
-            let contentRect = iconFrame.union(labelFrame)
-
-            // Add padding around content
-            let padding: CGFloat = 6
-            let selectionRect = contentRect.insetBy(dx: -padding, dy: -padding)
-
-            let selection = NSView(frame: selectionRect)
-            selection.wantsLayer = true
-            selection.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
-            selection.layer?.cornerRadius = 6
-            selection.autoresizingMask = []
-            view.addSubview(selection, positioned: .below, relativeTo: nil)
-
-            iconSelectionView = selection
-        }
+        // Show/hide selection background
+        selectionBackgroundView?.isHidden = !isSelected
 
         updateCutAppearance()
     }
@@ -1597,9 +1591,6 @@ class IconGridItem: NSCollectionViewItem {
         nameLabel.isHidden = true
         editField.isHidden = false
 
-        // Update selection appearance for editing mode
-        updateSelectionAppearanceForEditing()
-
         editField.begin(
             path: url.path,
             name: url.lastPathComponent,
@@ -1628,47 +1619,55 @@ class IconGridItem: NSCollectionViewItem {
                 self?.directoryState?.resumeWatcher()
             }
         )
+
+        // Update selection appearance AFTER editField has text
+        updateSelectionAppearanceForEditing()
     }
 
     func stopEditing() {
         nameLabel.isHidden = false
         editField.isHidden = true
         editField.end()
-        // Restore normal selection appearance
+
+        // Restore selection top constraint to containerView
+        selectionTopConstraint?.isActive = false
+        selectionTopConstraint = selectionBackgroundView?.topAnchor.constraint(equalTo: view.topAnchor, constant: 0)
+        selectionTopConstraint?.isActive = true
+
+        // Restore selection bottom constraint to nameLabel
+        selectionBottomConstraint?.isActive = false
+        selectionBottomConstraint = selectionBackgroundView?.bottomAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 6)
+        selectionBottomConstraint?.isActive = true
+
         updateSelectionAppearance()
     }
     
     private func updateSelectionAppearanceForEditing() {
         guard isViewLoaded else { return }
-        
-        iconSelectionView?.removeFromSuperview()
-        iconSelectionView = nil
-        
-        if isSelected {
-            // Force layout to ensure frames are correct
-            view.layoutSubtreeIfNeeded()
-            
-            let iconFrame = iconView.frame
-            let editFrame = editField.frame
-            
-            // Selection rect includes icon and edit field
-            let contentRect = iconFrame.union(editFrame)
-            
-            // Padding around content
-            let padding: CGFloat = 6
-            let selectionRect = contentRect.insetBy(dx: -padding, dy: -padding)
-            
-            let selection = NSView(frame: selectionRect)
-            selection.wantsLayer = true
-            selection.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
-            selection.layer?.cornerRadius = 6
-            selection.autoresizingMask = []
-            view.addSubview(selection, positioned: .below, relativeTo: nil)
-            
-            iconSelectionView = selection
-        }
-        
-        updateCutAppearance()
+
+        // Update selection top constraint to follow editField
+        selectionTopConstraint?.isActive = false
+        selectionTopConstraint = selectionBackgroundView?.topAnchor.constraint(equalTo: editField.topAnchor, constant: -2)
+        selectionTopConstraint?.isActive = true
+
+        // Update selection bottom constraint to follow editField
+        selectionBottomConstraint?.isActive = false
+        selectionBottomConstraint = selectionBackgroundView?.bottomAnchor.constraint(equalTo: editField.bottomAnchor, constant: 2)
+        selectionBottomConstraint?.isActive = true
+
+        selectionBackgroundView?.isHidden = !isSelected
+
+        // Force layout to update editField height based on intrinsicContentSize
+        editField.needsLayout = true
+        view.layoutSubtreeIfNeeded()
+
+        PPLog("=== updateSelectionAppearanceForEditing ===")
+        PPLog("editField.stringValue.count: \(editField.stringValue.count)")
+        PPLog("editField.intrinsicContentSize.height: \(editField.intrinsicContentSize.height)")
+        PPLog("editField.frame: \(editField.frame)")
+        PPLog("selectionBackgroundView.frame: \(String(describing: selectionBackgroundView?.frame))")
+        PPLog("view.bounds: \(view.bounds)")
+        PPLog("view.clipsToBounds: \(view.clipsToBounds)")
     }
 }
 

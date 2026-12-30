@@ -46,6 +46,7 @@ import AppKit
         cell?.isScrollable = false
         maximumNumberOfLines = 0  // No limit
         setAccessibilityLabel("Rename \(name)")
+        invalidateIntrinsicContentSize()
         requestFocus()
     }
 
