@@ -343,10 +343,13 @@ final class ConnectionDialogController: NSWindowController {
     }
     
     private func updateButtonForMode() {
-        // Both modes just save the profile
-        // The difference is only in the window title
         testButton.title = "Test"
-        saveButton.title = "Save"
+        switch mode {
+        case .connect:
+            saveButton.title = "Connect"
+        case .save:
+            saveButton.title = "Save"
+        }
     }
     
     private func addRow(_ contentView: NSView, label: String, view: NSView, y: CGFloat, inputWidth: CGFloat = 300) -> CGFloat {
@@ -590,13 +593,13 @@ final class ConnectionDialogController: NSWindowController {
             keyId: isKeyAuth ? selectedKeyPath : nil,
             savePassword: savePassword
         )
-        
+
         // Save password to Keychain if requested
         if savePassword && !isKeyAuth && !username.isEmpty && !password.isEmpty {
             let serverKey = newProfile.credentialKey
-            CredentialStore.shared.saveCredential(server: serverKey, username: username, password: password)
+            _ = CredentialStore.shared.saveCredential(server: serverKey, username: username, password: password)
         }
-        
+
         if let monitor = keyMonitor {
             NSEvent.removeMonitor(monitor)
             keyMonitor = nil

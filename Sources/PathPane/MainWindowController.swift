@@ -249,15 +249,11 @@ class MainWindowController: NSWindowController {
     }
     
     private func handleConnection(profile: ServerProfile, password: String?) {
-        let config = FileSystemConnectionConfig(
-            serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
-            host: profile.host,
-            port: profile.port,
-            username: profile.username,
-            password: password,
-            path: profile.defaultPath
-        )
-        connectToServer(config: config)
+        // Save profile to ServerProfileManager
+        ServerProfileManager.shared.addProfile(profile)
+        
+        // For now, Connect button only saves profile (no actual connection)
+        // Connection will be implemented in a later phase
     }
 
     // MARK: - Toolbar Setup

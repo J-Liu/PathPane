@@ -102,8 +102,6 @@ final class IconDragManager {
               let item = collectionView.item(at: indexPath) as? IconGridItem
         else { return false }
         
-        PPLog("IconDragManager: mouseDown on item at \(indexPath)")
-        
         // Store source info
         sourceWindow = window
         sourceCollectionView = collectionView
@@ -127,8 +125,6 @@ final class IconDragManager {
             draggedURLs = [viewController.directoryState.filteredItems[indexPath.item].url]
         }
         
-        PPLog("IconDragManager: draggedURLs = \(draggedURLs)")
-        
         // Store the first dragged icon image for preview
         draggedIconImage = item.iconView.image
         
@@ -136,8 +132,6 @@ final class IconDragManager {
         let iconFrame = item.view.convert(item.iconView.frame, to: nil)
         let iconCenter = CGPoint(x: iconFrame.midX, y: iconFrame.midY)
         dragOffset = CGPoint(x: iconCenter.x - location.x, y: iconCenter.y - location.y)
-        
-        PPLog("IconDragManager: dragOffset = \(dragOffset)")
         
         startPoint = location
         return false // Don't consume the event, let selection work
@@ -151,9 +145,7 @@ final class IconDragManager {
         // Check if we've moved enough to start dragging
         if !dragging {
             let distance = hypot(location.x - start.x, location.y - start.y)
-            PPLog("IconDragManager: drag distance = \(distance)")
             if distance >= 6 {
-                PPLog("IconDragManager: starting drag")
                 startDrag(in: event.window)
             }
         }
@@ -208,8 +200,6 @@ final class IconDragManager {
     }
     
     private func handleMouseUp(_ event: NSEvent) -> Bool {
-        PPLog("IconDragManager: mouseUp, dragging=\(dragging), targetURL=\(currentTargetURL?.path ?? "nil"), sidebarAction=\(currentSidebarAction != nil)")
-        
         let wasDragging = dragging
         let targetURL = currentTargetURL
         let targetWindow = currentTargetWindow
@@ -243,32 +233,23 @@ final class IconDragManager {
     // MARK: - Drag Operations
     
     private func startDrag(in window: NSWindow?) {
-        PPLog("IconDragManager: startDrag called, window=\(window != nil)")
         dragging = true
         NSCursor.closedHand.push()
-        
+
         // Hide dragged items in source collection view
-        var hiddenCount = 0
         sourceCollectionView?.visibleItems().forEach { item in
             if let indexPath = sourceCollectionView?.indexPath(for: item),
                sourceCollectionView?.selectionIndexPaths.contains(indexPath) == true {
                 item.view.isHidden = true
-                hiddenCount += 1
             }
         }
-        PPLog("IconDragManager: hidden \(hiddenCount) items")
-        
+
         // Create drag preview
         createDragPreview(in: window)
     }
-    
+
     private func createDragPreview(in window: NSWindow?) {
-        guard !draggedURLs.isEmpty else {
-            PPLog("IconDragManager: createDragPreview aborted, urls=\(draggedURLs.count)")
-            return
-        }
-        
-        PPLog("IconDragManager: creating drag preview")
+        guard !draggedURLs.isEmpty else { return }
         
         // Create preview with original icon
         let preview = NSView()
@@ -362,18 +343,13 @@ final class IconDragManager {
         panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.contentView = preview
-        
+
         dragPreviewWindow = panel
         dragPreviewView = preview
-        
-        PPLog("IconDragManager: drag preview window created")
     }
-    
+
     private func updateDragPreview(at location: CGPoint, in window: NSWindow?) {
-        guard let previewWindow = dragPreviewWindow, let sourceWindow = sourceWindow else {
-            PPLog("IconDragManager: updateDragPreview - no preview window")
-            return
-        }
+        guard let previewWindow = dragPreviewWindow, let sourceWindow = sourceWindow else { return }
         
         // Calculate preview center in source window coordinates
         let previewCenterInSource = CGPoint(
@@ -443,17 +419,16 @@ final class IconDragManager {
                         
                         // Highlight the sidebar row
                         sidebar.highlightDropRow(target.row)
-                        
+
                         switch target.action {
                         case .moveToFolder(let url):
                             currentTargetURL = url
-                            PPLog("IconDragManager: sidebar target folder: \(url.lastPathComponent)")
                         case .delete:
-                            PPLog("IconDragManager: sidebar target: Trash")
-                        case .applyTag(let tag):
-                            PPLog("IconDragManager: sidebar target tag: \(tag)")
+                            break
+                        case .applyTag:
+                            break
                         case .addToFavorites:
-                            PPLog("IconDragManager: sidebar target: Add to Favorites")
+                            break
                         }
                         return
                     }
@@ -510,16 +485,14 @@ final class IconDragManager {
                         currentTargetView = gridItem
                         foundTargetDir = fileItem.url
                         foundTarget = true
-                        PPLog("IconDragManager: found target directory: \(fileItem.url.lastPathComponent)")
                         break
                     }
                 }
-                
+
                 // If no specific item found, use the current directory
                 if !foundTarget, let dir = foundTargetDir {
                     currentTargetURL = dir
                     foundTarget = true
-                    PPLog("IconDragManager: target is window directory: \(dir.path)")
                 }
             }
         }
@@ -590,24 +563,21 @@ final class IconDragManager {
     
     private func performTransfer(urls: [URL], to targetURL: URL, sourceDir: DirectoryState?, sourceCV: NSCollectionView?, targetWindow: NSWindow?) {
         guard !urls.isEmpty else { return }
-        
+
         // Check if dropping in same directory
         let sourceDirectory = urls.first?.deletingLastPathComponent()
         if sourceDirectory == targetURL {
-            PPLog("IconDragManager: same directory, skipping")
             return
         }
-        
+
         // Cmd key for copy operation
         let isCopy = NSEvent.modifierFlags.contains(.command)
-        
-        PPLog("IconDragManager: performing \(isCopy ? "copy" : "move") of \(urls.count) items to \(targetURL.path)")
-        
+
         var success = false
         for sourceURL in urls {
             let destURL = targetURL.appendingPathComponent(sourceURL.lastPathComponent)
             let finalDestURL = uniqueURL(for: destURL)
-            
+
             do {
                 if isCopy {
                     try FileManager.default.copyItem(at: sourceURL, to: finalDestURL)
@@ -619,7 +589,6 @@ final class IconDragManager {
                     FileUndoManager.shared.registerMove(source: sourceURL, destination: finalDestURL)
                 }
                 success = true
-                PPLog("IconDragManager: successfully \(isCopy ? "copied" : "moved") \(sourceURL.lastPathComponent) to \(finalDestURL.path)")
             } catch {
                 PPLog("IconDragManager: error: \(error)")
             }

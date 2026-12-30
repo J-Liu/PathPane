@@ -36,29 +36,19 @@ final class CredentialStore: @unchecked Sendable {
         // Delete any existing credential first
         deleteCredential(server: server, username: username)
         
-        // Create access control requiring user presence (Touch ID or password)
-        let access = SecAccessControlCreateWithFlags(
-            nil,
-            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-            .userPresence,
-            nil
-        )
-        
-        guard let accessControl = access else {
-            print("Failed to create access control for Keychain")
-            return false
-        }
-        
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceIdentifier,
             kSecAttrAccount as String: "\(username)@\(server)",
             kSecAttrServer as String: server,
             kSecValueData as String: password.data(using: .utf8)!,
-            kSecAttrAccessControl as String: accessControl
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         ]
         
         let status = SecItemAdd(query as CFDictionary, nil)
+        if status != errSecSuccess {
+            PPLog("Keychain: Save failed with status: \(status)")
+        }
         return status == errSecSuccess
     }
     
