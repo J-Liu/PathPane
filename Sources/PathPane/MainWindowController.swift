@@ -2573,8 +2573,8 @@ extension MainWindowController: QLPreviewPanelDelegate {
             let currentIndex = contentVC.getSelectedIndex() ?? -1
             if newIndex != currentIndex {
                 contentVC.selectItemAtIndex(newIndex)
-                panel.dataSource = self
-                panel.reloadData()
+                // Update preview index directly instead of reloading entire panel
+                panel.currentPreviewItemIndex = newIndex
             }
             return true
         }

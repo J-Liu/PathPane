@@ -110,6 +110,9 @@ import AppKit
         if !finishing { cancelEditing(resign: false) }
     }
     
+    // Maximum height for the text field (about 5 lines at 12pt font)
+    private static let maxHeight: CGFloat = 80
+    
     override var intrinsicContentSize: NSSize {
         let size = super.intrinsicContentSize
         if editingPath != nil {
@@ -121,7 +124,10 @@ import AppKit
             let wrappedSize = text.boundingRect(with: NSSize(width: width - 8, height: .greatestFiniteMagnitude),
                                                  options: [.usesLineFragmentOrigin, .usesFontLeading],
                                                  attributes: attrs).size
-            return NSSize(width: size.width, height: ceil(wrappedSize.height) + 8)
+            let calculatedHeight = ceil(wrappedSize.height) + 8
+            // Cap at maximum height
+            let finalHeight = min(calculatedHeight, Self.maxHeight)
+            return NSSize(width: size.width, height: finalHeight)
         }
         return size
     }

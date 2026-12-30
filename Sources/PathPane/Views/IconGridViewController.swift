@@ -1186,13 +1186,6 @@ extension IconGridViewController: NSCollectionViewDataSource {
             return directoryState.filteredItems[indexPath.item].url
         }
         
-        // Hide dragged items so hit testing works correctly
-        for indexPath in indexPaths {
-            if let item = collectionView.item(at: indexPath) {
-                item.view.isHidden = true
-            }
-        }
-        
         dragCheckTimer?.invalidate()
         dragCheckTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -1219,13 +1212,6 @@ extension IconGridViewController: NSCollectionViewDataSource {
     func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
         dragCheckTimer?.invalidate()
         dragCheckTimer = nil
-        
-        // Restore visibility of dragged items
-        for indexPath in collectionView.selectionIndexPaths {
-            if let item = collectionView.item(at: indexPath) {
-                item.view.isHidden = false
-            }
-        }
         
         if operation == .delete {
             let selectedIndexPaths = collectionView.selectionIndexPaths
@@ -1370,7 +1356,8 @@ class IconGridItem: NSCollectionViewItem {
             editField.topAnchor.constraint(equalTo: nameLabel.topAnchor, constant: -2),
             editField.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 2),
             editField.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -2),
-            editField.heightAnchor.constraint(greaterThanOrEqualToConstant: 24)
+            editField.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
+            editField.heightAnchor.constraint(lessThanOrEqualToConstant: 80)
         ])
 
         view = containerView
@@ -1469,6 +1456,11 @@ class IconGridItem: NSCollectionViewItem {
     // MARK: - Configuration
 
     func configure(with item: FileItem, directoryState: DirectoryState) {
+        // Ensure edit field is hidden and reset before configuring
+        editField.isHidden = true
+        editField.stringValue = ""
+        nameLabel.isHidden = false
+        
         nameLabel.stringValue = FileNameFormatter.format(item.name, maxLength: 20)
         currentURL = item.url
         isDirectory = item.isDirectory
@@ -1579,6 +1571,7 @@ class IconGridItem: NSCollectionViewItem {
         nameLabel.stringValue = ""
         nameLabel.isHidden = false
         editField.isHidden = true
+        editField.stringValue = ""
         editField.end()
         iconView.image = nil
         currentURL = nil
@@ -1603,6 +1596,9 @@ class IconGridItem: NSCollectionViewItem {
         guard let url = currentURL else { return }
         nameLabel.isHidden = true
         editField.isHidden = false
+
+        // Update selection appearance for editing mode
+        updateSelectionAppearanceForEditing()
 
         editField.begin(
             path: url.path,
@@ -1638,6 +1634,41 @@ class IconGridItem: NSCollectionViewItem {
         nameLabel.isHidden = false
         editField.isHidden = true
         editField.end()
+        // Restore normal selection appearance
+        updateSelectionAppearance()
+    }
+    
+    private func updateSelectionAppearanceForEditing() {
+        guard isViewLoaded else { return }
+        
+        iconSelectionView?.removeFromSuperview()
+        iconSelectionView = nil
+        
+        if isSelected {
+            // Force layout to ensure editField has correct size
+            view.layoutSubtreeIfNeeded()
+            
+            let iconFrame = iconView.frame
+            let editFrame = editField.frame
+            
+            // Union of icon and edit field frames
+            let contentRect = iconFrame.union(editFrame)
+            
+            // Add padding around content
+            let padding: CGFloat = 6
+            let selectionRect = contentRect.insetBy(dx: -padding, dy: -padding)
+            
+            let selection = NSView(frame: selectionRect)
+            selection.wantsLayer = true
+            selection.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+            selection.layer?.cornerRadius = 6
+            selection.autoresizingMask = []
+            view.addSubview(selection, positioned: .below, relativeTo: nil)
+            
+            iconSelectionView = selection
+        }
+        
+        updateCutAppearance()
     }
 }
 
@@ -1702,15 +1733,15 @@ extension IconGridViewController: DropTargetViewDelegate {
     func dropTargetView(_ view: DropTargetView, draggingUpdated sender: NSDraggingInfo) -> NSDragOperation {
         let location = sender.draggingLocation
         let localLocation = collectionView.convert(location, from: nil)
-        let indexPath = collectionView.indexPathForItem(at: localLocation)
         
         clearDropHighlight()
         
-        if let indexPath = indexPath, indexPath.item < directoryState.filteredItems.count {
-            let item = directoryState.filteredItems[indexPath.item]
-            // Skip if this item is being dragged
-            if !draggedURLs.contains(item.url) && item.isDirectory {
-                if let iconItem = collectionView.item(at: indexPath) as? IconGridItem {
+        // Find target item, excluding dragged items
+        if let targetIndexPath = findDropTargetIndexPath(at: localLocation),
+           targetIndexPath.item < directoryState.filteredItems.count {
+            let item = directoryState.filteredItems[targetIndexPath.item]
+            if item.isDirectory {
+                if let iconItem = collectionView.item(at: targetIndexPath) as? IconGridItem {
                     iconItem.isDropTarget = true
                 }
             }
@@ -1719,8 +1750,42 @@ extension IconGridViewController: DropTargetViewDelegate {
         return FileDragOperations.dragOperation(for: sender)
     }
     
+    /// Find the drop target at a given location, excluding dragged items.
+    /// When dragging an item over another item's position, indexPathForItem(at:) returns
+    /// the dragged item because it's on top. We need to find the item underneath.
+    private func findDropTargetIndexPath(at localLocation: NSPoint) -> IndexPath? {
+        // First try the standard approach
+        if let indexPath = collectionView.indexPathForItem(at: localLocation),
+           indexPath.item < directoryState.filteredItems.count {
+            let item = directoryState.filteredItems[indexPath.item]
+            // If this item is not being dragged, it's the target
+            if !draggedURLs.contains(item.url) {
+                return indexPath
+            }
+        }
+        
+        // If the item at location is being dragged, we need to find what's underneath
+        // by iterating through visible items and checking their frames
+        for item in collectionView.visibleItems() {
+            guard let indexPath = collectionView.indexPath(for: item),
+                  indexPath.item < directoryState.filteredItems.count else { continue }
+            
+            let fileItem = directoryState.filteredItems[indexPath.item]
+            // Skip dragged items
+            if draggedURLs.contains(fileItem.url) { continue }
+            
+            // Check if the point is within this item's frame
+            if let layoutAttributes = collectionView.layoutAttributesForItem(at: indexPath) {
+                if layoutAttributes.frame.contains(localLocation) {
+                    return indexPath
+                }
+            }
+        }
+        
+        return nil
+    }
+    
     func dropTargetView(_ view: DropTargetView, draggingExited sender: NSDraggingInfo?) {
-        // Clear any folder highlight
         clearDropHighlight()
     }
 
@@ -1734,15 +1799,15 @@ extension IconGridViewController: DropTargetViewDelegate {
 
         let location = sender.draggingLocation
         let localLocation = collectionView.convert(location, from: nil)
-        let indexPath = collectionView.indexPathForItem(at: localLocation)
 
         var destinationDir = directoryState.currentURL
 
-        if let indexPath = indexPath, indexPath.item < directoryState.filteredItems.count {
-            let item = directoryState.filteredItems[indexPath.item]
-            // Skip if this item is being dragged
-            if !draggedURLs.contains(item.url) && item.isDirectory {
-                destinationDir = item.url
+        // Find target item, excluding dragged items
+        if let targetIndexPath = findDropTargetIndexPath(at: localLocation),
+           targetIndexPath.item < directoryState.filteredItems.count {
+            let targetItem = directoryState.filteredItems[targetIndexPath.item]
+            if targetItem.isDirectory {
+                destinationDir = targetItem.url
             }
         }
 
