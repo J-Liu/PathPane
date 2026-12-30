@@ -6,8 +6,10 @@ import AppKit
 /// Manages custom drag-and-drop for icon grid view
 /// Uses NSEvent monitoring instead of system drag API for full control
 @MainActor
-final class IconDragManager {
+final class IconDragManager: NSObject {
     static let shared = IconDragManager()
+    
+    private override init() {}
     
     private var monitor: Any?
     private var dragging = false
@@ -39,9 +41,7 @@ final class IconDragManager {
     // Weak reference to source collection view
     private weak var sourceCollectionView: NSCollectionView?
     private weak var sourceDirectoryState: DirectoryState?
-    
-    private init() {}
-    
+
     // MARK: - Registration
     
     func startMonitoring() {
@@ -154,10 +154,62 @@ final class IconDragManager {
             updateDragPreview(at: location, in: event.window)
             updateTarget(at: location, in: event.window)
             updateCopyBadge(isCopy: event.modifierFlags.contains(.command))
+            
+            // Check if we found a valid target within the app
+            let hasTarget = currentTargetURL != nil || currentSidebarAction != nil
+            
+            // If no target and mouse is outside all app windows, start system drag
+            if !hasTarget {
+                let screenPoint = NSEvent.mouseLocation
+                let inAppWindow = NSApp.windows.contains { window in
+                    let windowRect = window.frame
+                    return windowRect.contains(screenPoint)
+                }
+                
+                if !inAppWindow {
+                    startSystemDrag()
+                }
+            }
             return true
         }
         
         return false
+    }
+    
+    private func startSystemDrag() {
+        guard !draggedURLs.isEmpty, let collectionView = sourceCollectionView else { return }
+        
+        // Clean up custom drag UI first
+        dragPreviewWindow?.orderOut(nil)
+        dragPreviewWindow = nil
+        NSCursor.pop()
+        
+        // Show items again (system drag will handle visibility)
+        sourceCollectionView?.visibleItems().forEach { item in
+            item.view.isHidden = false
+        }
+        
+        // Create dragging items from URLs
+        var draggingItems: [NSDraggingItem] = []
+        for (index, url) in draggedURLs.enumerated() {
+            let pasteboardItem = NSPasteboardItem()
+            pasteboardItem.setData(url.dataRepresentation, forType: .fileURL)
+            
+            let draggingItem = NSDraggingItem(pasteboardWriter: pasteboardItem)
+            if index == 0, let iconImage = draggedIconImage {
+                let size = NSSize(width: 64, height: 64)
+                let rect = NSRect(origin: .zero, size: size)
+                draggingItem.setDraggingFrame(rect, contents: iconImage)
+            }
+            draggingItems.append(draggingItem)
+        }
+        
+        // Begin dragging session
+        collectionView.beginDraggingSession(with: draggingItems, event: .init(), source: self)
+        
+        // Reset custom drag state
+        dragging = false
+        startPoint = nil
     }
     
     private func updateCopyBadge(isCopy: Bool) {
@@ -659,6 +711,21 @@ final class IconDragManager {
         handler(view)
         for subview in view.subviews {
             enumerateSubviews(subview, handler: handler)
+        }
+    }
+}
+
+// MARK: - NSDraggingSource
+
+extension IconDragManager: NSDraggingSource {
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        switch context {
+        case .outsideApplication:
+            return [.copy, .delete]
+        case .withinApplication:
+            return [.copy, .move, .delete]
+        @unknown default:
+            return []
         }
     }
 }

@@ -35,6 +35,9 @@ class DropTargetView: NSView {
         }
     }
     
+    // Track if we're in an active drag session (even if false draggingExited was called)
+    private var isInDragSession: Bool = false
+    
     // Whether to show highlight when targeted
     var showHighlight: Bool = true
     
@@ -43,10 +46,12 @@ class DropTargetView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        registerForDraggedTypes([.fileURL])
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
+        registerForDraggedTypes([.fileURL])
     }
 
     override var acceptsFirstResponder: Bool {
@@ -65,29 +70,45 @@ class DropTargetView: NSView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        isTargeted = true
+        // Don't set isTargeted = true here - let the delegate control per-item highlighting
+        isInDragSession = true
         guard let delegate = delegate else { return [] }
         return delegate.dropTargetView(self, draggingEntered: sender)
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        isInDragSession = true
         guard let delegate = delegate else { return [] }
         return delegate.dropTargetView(self, draggingUpdated: sender)
     }
-    
+
     override func draggingExited(_ sender: NSDraggingInfo?) {
-        isTargeted = false
+        // Check if mouse is still within bounds - this means it's a false exit
+        // But still notify delegate so it can handle the drop
+        if let location = sender?.draggingLocation {
+            let localLocation = convert(location, from: nil)
+            if bounds.contains(localLocation) {
+                delegate?.dropTargetView(self, draggingExited: sender)
+                return
+            }
+        }
+
+        // Real exit - notify delegate
         delegate?.dropTargetView(self, draggingExited: sender)
+        isInDragSession = false
+        isTargeted = false
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         isTargeted = false
+        isInDragSession = false
         guard let delegate = delegate else { return false }
         return delegate.dropTargetView(self, performDragOperation: sender)
     }
 
     override func concludeDragOperation(_ sender: NSDraggingInfo?) {
         isTargeted = false
+        isInDragSession = false
     }
     
     // MARK: - Appearance
