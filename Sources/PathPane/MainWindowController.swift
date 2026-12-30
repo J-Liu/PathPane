@@ -2285,24 +2285,36 @@ class MainWindowController: NSWindowController {
     }
     
     func connectToServerProfile(_ profile: ServerProfile) {
-        // Load password from Keychain if saved
-        var password: String?
+        // Load password from Keychain with Touch ID verification
         if profile.savePassword, let username = profile.username {
-            password = CredentialStore.shared.loadCredential(
+            CredentialStore.shared.loadCredentialAsync(
                 server: profile.credentialKey,
                 username: username
-            )?.password
+            ) { [weak self] result in
+                guard let self = self else { return }
+                let password = result?.password
+                let config = FileSystemConnectionConfig(
+                    serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
+                    host: profile.host,
+                    port: profile.port,
+                    username: profile.username,
+                    password: password,
+                    path: profile.defaultPath
+                )
+                self.connectToServer(config: config)
+            }
+        } else {
+            // No saved password, connect without
+            let config = FileSystemConnectionConfig(
+                serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
+                host: profile.host,
+                port: profile.port,
+                username: profile.username,
+                password: nil,
+                path: profile.defaultPath
+            )
+            connectToServer(config: config)
         }
-        
-        let config = FileSystemConnectionConfig(
-            serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
-            host: profile.host,
-            port: profile.port,
-            username: profile.username,
-            password: password,
-            path: profile.defaultPath
-        )
-        connectToServer(config: config)
     }
     
     @objc func quickConnectToDefaultServer() {
@@ -2314,26 +2326,38 @@ class MainWindowController: NSWindowController {
             return
         }
         
-        // Load password from Keychain if saved
-        var password: String?
+        // Load password from Keychain with Touch ID verification
         if profile.savePassword, let username = profile.username {
-            password = CredentialStore.shared.loadCredential(
+            CredentialStore.shared.loadCredentialAsync(
                 server: profile.credentialKey,
                 username: username
-            )?.password
+            ) { [weak self] result in
+                guard let self = self else { return }
+                let password = result?.password
+                let config = FileSystemConnectionConfig(
+                    serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
+                    host: profile.host,
+                    port: profile.port,
+                    username: profile.username,
+                    password: password,
+                    path: profile.defaultPath
+                )
+                self.connectToServer(config: config)
+            }
+        } else {
+            // No saved password, connect without
+            let config = FileSystemConnectionConfig(
+                serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
+                host: profile.host,
+                port: profile.port,
+                username: profile.username,
+                password: nil,
+                path: profile.defaultPath
+            )
+            connectToServer(config: config)
         }
-        
-        let config = FileSystemConnectionConfig(
-            serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
-            host: profile.host,
-            port: profile.port,
-            username: profile.username,
-            password: password,
-            path: profile.defaultPath
-        )
-        connectToServer(config: config)
     }
-
+    
     private func connectToServer(config: FileSystemConnectionConfig) {
         Task {
             do {

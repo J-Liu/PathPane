@@ -150,11 +150,11 @@ final class ConnectionDialogController: NSWindowController {
         } else {
             passwordButton.state = .on
             
-            // Load saved password from Keychain if available
+            // Load saved password from Keychain if available (no Touch ID for editing)
             if profile.savePassword {
                 let serverKey = profile.credentialKey
                 if let username = profile.username,
-                   let cred = CredentialStore.shared.loadCredential(server: serverKey, username: username) {
+                   let cred = CredentialStore.shared.loadCredentialUnprotected(server: serverKey, username: username) {
                     passwordField.stringValue = cred.password
                 }
             }
@@ -343,14 +343,10 @@ final class ConnectionDialogController: NSWindowController {
     }
     
     private func updateButtonForMode() {
-        switch mode {
-        case .save:
-            testButton.title = "Test"
-            saveButton.title = "Save"
-        case .connect:
-            testButton.title = "Test"
-            saveButton.title = "Connect"
-        }
+        // Both modes just save the profile
+        // The difference is only in the window title
+        testButton.title = "Test"
+        saveButton.title = "Save"
     }
     
     private func addRow(_ contentView: NSView, label: String, view: NSView, y: CGFloat, inputWidth: CGFloat = 300) -> CGFloat {
