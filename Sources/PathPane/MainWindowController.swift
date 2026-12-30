@@ -1368,9 +1368,12 @@ class MainWindowController: NSWindowController {
             return
         }
         
-        // Otherwise use window's undo manager
-        guard let undoManager = window?.undoManager, undoManager.canUndo else { return }
-        undoManager.undo()
+        // Use FileUndoManager for file operations
+        guard FileUndoManager.shared.canUndo else { return }
+        if let operation = FileUndoManager.shared.undo() {
+            // Refresh the affected directories
+            refreshAffectedDirectories(for: operation)
+        }
     }
 
     @objc func redo() {
@@ -1381,9 +1384,44 @@ class MainWindowController: NSWindowController {
             return
         }
         
-        // Otherwise use window's undo manager
-        guard let undoManager = window?.undoManager, undoManager.canRedo else { return }
-        undoManager.redo()
+        // Use FileUndoManager for file operations
+        guard FileUndoManager.shared.canRedo else { return }
+        if let operation = FileUndoManager.shared.redo() {
+            // Refresh the affected directories
+            refreshAffectedDirectories(for: operation)
+        }
+    }
+    
+    private func refreshAffectedDirectories(for operation: FileOperation) {
+        // Get all directory states from visible panes
+        var dirsToRefresh: Set<URL> = []
+        
+        if let sourceURL = operation.sourceURL {
+            dirsToRefresh.insert(sourceURL.deletingLastPathComponent())
+        }
+        if let destURL = operation.destinationURL {
+            dirsToRefresh.insert(destURL.deletingLastPathComponent())
+            // Also refresh the destination directory itself for move/copy operations
+            if operation.type == .move || operation.type == .copy {
+                dirsToRefresh.insert(destURL)
+            }
+        }
+        
+        // Refresh current panes
+        for dirURL in dirsToRefresh {
+            if let leftVC = leftContentViewController {
+                let state = leftVC.directoryState
+                if state.currentURL == dirURL {
+                    state.reload()
+                }
+            }
+            if let rightVC = rightContentViewController {
+                let state = rightVC.directoryState
+                if state.currentURL == dirURL {
+                    state.reload()
+                }
+            }
+        }
     }
 
     @objc func selectAllItems() {

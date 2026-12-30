@@ -164,8 +164,12 @@ extension FileClipboard {
             do {
                 if move {
                     try FileManager.default.moveItem(at: sourceURL, to: finalDestURL)
+                    // Register undo for move
+                    FileUndoManager.shared.registerMove(source: sourceURL, destination: finalDestURL)
                 } else {
                     try FileManager.default.copyItem(at: sourceURL, to: finalDestURL)
+                    // Register undo for copy
+                    FileUndoManager.shared.registerCopy(source: sourceURL, destination: finalDestURL)
                 }
                 successful.append(finalDestURL)
             } catch {

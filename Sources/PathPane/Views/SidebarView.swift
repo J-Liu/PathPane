@@ -4,6 +4,15 @@
 import AppKit
 import UniformTypeIdentifiers
 
+// MARK: - Sidebar Drop Action
+
+enum SidebarDropAction {
+    case moveToFolder(URL)
+    case delete
+    case applyTag(String)
+    case addToFavorites
+}
+
 // MARK: - Sidebar Row View with Custom Selection
 
 class SidebarRowView: NSTableRowView {
@@ -777,6 +786,124 @@ class SidebarView: NSView {
         }
         tableView.deselectAll(nil)
     }
+    
+    // MARK: - Custom Drag Support
+    
+    /// Returns the drop target info at the given point in sidebar coordinates
+    func getDropTarget(at point: CGPoint) -> (row: Int, action: SidebarDropAction)? {
+        // Convert point to tableView coordinates
+        let tableViewPoint = scrollView.convert(point, from: self)
+        let row = tableView.row(at: tableViewPoint)
+        
+        guard row >= 0 && row < items.count else { return nil }
+        
+        let item = items[row]
+        guard item.type == .item || item.type == .dropTarget else { return nil }
+        
+        if item.type == .dropTarget {
+            return (row, .addToFavorites)
+        }
+        
+        guard let path = item.path else { return nil }
+        
+        if path.hasPrefix("tag:") {
+            let tagName = String(path.dropFirst(4))
+            return (row, .applyTag(tagName))
+        }
+        
+        // Check if it's Trash
+        if let trashURL = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false),
+           path == trashURL.path {
+            return (row, .delete)
+        }
+        
+        // Regular folder
+        return (row, .moveToFolder(URL(fileURLWithPath: path)))
+    }
+    
+    /// Highlights a row as drop target
+    func highlightDropRow(_ row: Int?) {
+        if row != dropTargetRow {
+            dropTargetRow = row
+            tableView.reloadData()
+        }
+    }
+    
+    /// Performs the drop action
+    func performDropAction(_ action: SidebarDropAction, urls: [URL], isCopy: Bool) -> Bool {
+        switch action {
+        case .moveToFolder(let folderURL):
+            return moveFiles(urls: urls, to: folderURL, isCopy: isCopy)
+            
+        case .delete:
+            for url in urls {
+                do {
+                    var trashURL: NSURL?
+                    try FileManager.default.trashItem(at: url, resultingItemURL: &trashURL)
+                    // Register undo for delete
+                    if let trashItemURL = trashURL as URL? {
+                        FileUndoManager.shared.registerDelete(source: url, trashURL: trashItemURL)
+                    }
+                } catch {
+                    print("Error trashing file: \(error)")
+                }
+            }
+            return true
+            
+        case .applyTag(let tagName):
+            for url in urls {
+                _ = TagManager.shared.applyTag(tagName, to: url)
+            }
+            return true
+            
+        case .addToFavorites:
+            var favorites = UserDefaults.standard.stringArray(forKey: FavoriteFolders.key) ?? []
+            for url in urls {
+                var isDir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+                    if !favorites.contains(url.path) {
+                        favorites.append(url.path)
+                    }
+                }
+            }
+            UserDefaults.standard.set(favorites, forKey: FavoriteFolders.key)
+            NotificationCenter.default.post(name: FavoriteFolders.changed, object: nil)
+            return true
+        }
+    }
+    
+    private func moveFiles(urls: [URL], to destination: URL, isCopy: Bool) -> Bool {
+        for sourceURL in urls {
+            // Skip if source is already in destination
+            guard sourceURL.deletingLastPathComponent() != destination else { continue }
+            
+            let destURL = destination.appendingPathComponent(sourceURL.lastPathComponent)
+            let finalDestURL = uniqueURL(for: destURL)
+            
+            do {
+                if isCopy {
+                    try FileManager.default.copyItem(at: sourceURL, to: finalDestURL)
+                    // Register undo for copy
+                    FileUndoManager.shared.registerCopy(source: sourceURL, destination: finalDestURL)
+                } else {
+                    try FileManager.default.moveItem(at: sourceURL, to: finalDestURL)
+                    // Register undo for move
+                    FileUndoManager.shared.registerMove(source: sourceURL, destination: finalDestURL)
+                }
+            } catch {
+                print("Error moving/copying file: \(error)")
+            }
+        }
+        return true
+    }
+    
+    /// Shows/hides the "Add to Favorites" drop target
+    func setShowDropTarget(_ show: Bool) {
+        if showDropTarget != show {
+            showDropTarget = show
+            loadItems()
+        }
+    }
 
     // MARK: - Context Menu
 
@@ -1084,11 +1211,48 @@ extension SidebarView: NSMenuDelegate {
         let item = items[row]
         guard item.type == .item else { return }
 
+        // Check if this is Trash
+        if let path = item.path,
+           let trashURL = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false),
+           path == trashURL.path {
+            let emptyTrashItem = NSMenuItem(title: "Empty Trash", action: #selector(emptyTrash(_:)), keyEquivalent: "")
+            emptyTrashItem.target = self
+            menu.addItem(emptyTrashItem)
+            return
+        }
+
         if isFavoriteRow(row), let path = item.path {
             let removeItem = NSMenuItem(title: "Remove from Favorites", action: #selector(removeFromFavorites(_:)), keyEquivalent: "")
             removeItem.target = self
             removeItem.representedObject = path
             menu.addItem(removeItem)
+        }
+    }
+    
+    @objc private func emptyTrash(_ sender: NSMenuItem) {
+        // Show confirmation dialog
+        let alert = NSAlert()
+        alert.messageText = "Empty Trash"
+        alert.informativeText = "Are you sure you want to permanently delete all items in the Trash? This action cannot be undone."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Empty Trash")
+        alert.addButton(withTitle: "Cancel")
+        
+        let response = alert.runModal()
+        guard response == .alertFirstButtonReturn else { return }
+        
+        // Use FileManager to empty trash without opening Finder
+        if let trashURL = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false) {
+            do {
+                let contents = try FileManager.default.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: nil, options: [])
+                for itemURL in contents {
+                    try FileManager.default.removeItem(at: itemURL)
+                }
+                // Register empty trash (cannot be undone)
+                FileUndoManager.shared.registerEmptyTrash()
+            } catch {
+                print("Error emptying trash: \(error)")
+            }
         }
     }
 }
