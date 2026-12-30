@@ -2591,12 +2591,8 @@ extension MainWindowController: QLPreviewPanelDelegate {
             let currentIndex = contentVC.getSelectedIndex() ?? -1
             if newIndex != currentIndex {
                 contentVC.selectItemAtIndex(newIndex)
-                // Update preview index after selection has been processed
-                DispatchQueue.main.async {
-                    if panel.currentPreviewItemIndex != newIndex {
-                        panel.currentPreviewItemIndex = newIndex
-                    }
-                }
+                // Reload data to refresh the preview with the newly selected item
+                panel.reloadData()
             }
             return true
         }

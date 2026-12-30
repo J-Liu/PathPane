@@ -346,8 +346,6 @@ class IconGridViewController: NSViewController {
 
     var selectedItems: [FileItem]? {
         let selectedIndexPaths = collectionView.selectionIndexPaths
-        if selectedIndexPaths.isEmpty {
-        }
         return selectedIndexPaths.compactMap { indexPath in
             guard indexPath.item < directoryState.filteredItems.count else { return nil }
             return directoryState.filteredItems[indexPath.item]
@@ -709,8 +707,6 @@ class IconGridViewController: NSViewController {
         collectionView.deselectAll(nil)
         let indexPath = Set([IndexPath(item: index, section: 0)])
         collectionView.selectItems(at: indexPath, scrollPosition: .centeredVertically)
-        if collectionView.selectionIndexPaths.isEmpty {
-        }
     }
     
     /// Get the number of items per row in the grid
