@@ -83,9 +83,9 @@ struct ServerProfile: Identifiable, Codable, Sendable {
         return components.url
     }
     
-    /// Key for storing credentials in Keychain
+    /// Key for storing credentials in Keychain (uses UUID for stable identification)
     var credentialKey: String {
-        "\(serverType.rawValue)://\(host):\(port ?? (serverType == .smb ? 445 : 22))"
+        id.uuidString
     }
 }
 
@@ -142,6 +142,12 @@ final class ServerProfileManager: ObservableObject {
         if defaultProfileId == profile.id {
             defaultProfileId = profiles.first?.id
         }
+        
+        // Delete associated Keychain credential
+        if profile.savePassword {
+            _ = CredentialStore.shared.deleteCredential(server: profile.credentialKey)
+        }
+        
         saveProfiles()
         NotificationCenter.default.post(name: .serverProfilesDidChange, object: nil)
     }

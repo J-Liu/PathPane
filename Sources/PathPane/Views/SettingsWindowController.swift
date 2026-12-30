@@ -447,6 +447,7 @@ class SettingsWindowController: NSWindowController {
         serversTableView.delegate = self
         serversTableView.doubleAction = #selector(editServer)
         serversTableView.target = self
+        serversTableView.menu = createServersContextMenu()
         
         // Create scroll view
         serversScrollView = NSScrollView()
@@ -581,6 +582,76 @@ class SettingsWindowController: NSWindowController {
         let profile = ServerProfileManager.shared.profiles[row]
         ServerProfileManager.shared.setDefaultProfile(profile)
         serversTableView.reloadData()
+    }
+    
+    // MARK: - Context Menu
+    
+    private func createServersContextMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.delegate = self
+        return menu
+    }
+    
+    private func buildContextMenu(for row: Int?) -> NSMenu {
+        let menu = NSMenu()
+        
+        // New
+        let newItem = NSMenuItem(title: L("settings.servers.new"), action: #selector(addServer), keyEquivalent: "")
+        newItem.target = self
+        menu.addItem(newItem)
+        
+        // Edit (only if a row is selected)
+        let editItem = NSMenuItem(title: L("settings.servers.edit"), action: #selector(editServer), keyEquivalent: "")
+        editItem.target = self
+        editItem.isEnabled = row != nil
+        menu.addItem(editItem)
+        
+        // Delete
+        let deleteItem = NSMenuItem(title: L("settings.servers.delete"), action: #selector(deleteServer), keyEquivalent: "")
+        deleteItem.target = self
+        deleteItem.isEnabled = row != nil
+        menu.addItem(deleteItem)
+        
+        // Set as Default
+        let setDefaultItem = NSMenuItem(title: L("settings.servers.setdefault"), action: #selector(setDefaultServer), keyEquivalent: "")
+        setDefaultItem.target = self
+        setDefaultItem.isEnabled = row != nil
+        menu.addItem(setDefaultItem)
+        
+        // Separator
+        menu.addItem(NSMenuItem.separator())
+        
+        // Clear All
+        let clearItem = NSMenuItem(title: L("settings.servers.clearAll"), action: #selector(clearAllServers), keyEquivalent: "")
+        clearItem.target = self
+        clearItem.isEnabled = !ServerProfileManager.shared.profiles.isEmpty
+        menu.addItem(clearItem)
+        
+        return menu
+    }
+    
+    @objc private func clearAllServers() {
+        guard !ServerProfileManager.shared.profiles.isEmpty else { return }
+        
+        let alert = NSAlert()
+        alert.messageText = L("settings.servers.clearAll.confirm")
+        alert.informativeText = L("settings.servers.clearAll.message")
+        alert.addButton(withTitle: L("Delete"))
+        alert.addButton(withTitle: L("Cancel"))
+        alert.alertStyle = .warning
+        
+        activeSheetWindow = alert.window
+        alert.beginSheetModal(for: window!) { [weak self] response in
+            self?.activeSheetWindow = nil
+            if response == .alertFirstButtonReturn {
+                // Remove all profiles and their Keychain credentials
+                for profile in ServerProfileManager.shared.profiles {
+                    ServerProfileManager.shared.removeProfile(profile)
+                }
+                self?.serversTableView.reloadData()
+                self?.updateButtonStates()
+            }
+        }
     }
     
     private func updateButtonStates() {
@@ -916,5 +987,38 @@ extension SettingsWindowController: NSTableViewDelegate {
         ])
         
         return cellView
+    }
+    
+    // Right-click context menu
+    func tableView(_ tableView: NSTableView, menuFor event: NSEvent) -> NSMenu? {
+        let point = tableView.convert(event.locationInWindow, from: nil)
+        let row = tableView.row(at: point)
+        
+        // If clicking on a row that's not selected, select it
+        if row >= 0 && row < ServerProfileManager.shared.profiles.count {
+            if !tableView.selectedRowIndexes.contains(row) {
+                tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            }
+        }
+        
+        return buildContextMenu(for: row >= 0 ? row : nil)
+    }
+}
+
+// MARK: - NSMenuDelegate
+
+extension SettingsWindowController: NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        // Clear existing items
+        menu.removeAllItems()
+        
+        // Get selected row
+        let selectedRow = serversTableView.selectedRow
+        
+        // Build new menu
+        let newMenu = buildContextMenu(for: selectedRow >= 0 ? selectedRow : nil)
+        for item in newMenu.items {
+            menu.addItem(item)
+        }
     }
 }

@@ -249,7 +249,6 @@ class MainWindowController: NSWindowController {
     }
     
     private func handleConnection(profile: ServerProfile, password: String?) {
-        print("=== handleConnection: \(profile.name) ===")
         let config = FileSystemConnectionConfig(
             serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
             host: profile.host,
@@ -2248,12 +2247,21 @@ class MainWindowController: NSWindowController {
     }
     
     func connectToServerProfile(_ profile: ServerProfile) {
+        // Load password from Keychain if saved
+        var password: String?
+        if profile.savePassword, let username = profile.username {
+            password = CredentialStore.shared.loadCredential(
+                server: profile.credentialKey,
+                username: username
+            )?.password
+        }
+        
         let config = FileSystemConnectionConfig(
             serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
             host: profile.host,
             port: profile.port,
             username: profile.username,
-            password: nil,
+            password: password,
             path: profile.defaultPath
         )
         connectToServer(config: config)
@@ -2267,12 +2275,22 @@ class MainWindowController: NSWindowController {
             )
             return
         }
+        
+        // Load password from Keychain if saved
+        var password: String?
+        if profile.savePassword, let username = profile.username {
+            password = CredentialStore.shared.loadCredential(
+                server: profile.credentialKey,
+                username: username
+            )?.password
+        }
+        
         let config = FileSystemConnectionConfig(
             serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
             host: profile.host,
             port: profile.port,
             username: profile.username,
-            password: nil,
+            password: password,
             path: profile.defaultPath
         )
         connectToServer(config: config)
@@ -2573,8 +2591,12 @@ extension MainWindowController: QLPreviewPanelDelegate {
             let currentIndex = contentVC.getSelectedIndex() ?? -1
             if newIndex != currentIndex {
                 contentVC.selectItemAtIndex(newIndex)
-                // Update preview index directly instead of reloading entire panel
-                panel.currentPreviewItemIndex = newIndex
+                // Update preview index after selection has been processed
+                DispatchQueue.main.async {
+                    if panel.currentPreviewItemIndex != newIndex {
+                        panel.currentPreviewItemIndex = newIndex
+                    }
+                }
             }
             return true
         }

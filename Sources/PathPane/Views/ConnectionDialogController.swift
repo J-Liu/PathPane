@@ -149,6 +149,15 @@ final class ConnectionDialogController: NSWindowController {
             keyPathField.stringValue = URL(fileURLWithPath: profile.keyId ?? "").lastPathComponent
         } else {
             passwordButton.state = .on
+            
+            // Load saved password from Keychain if available
+            if profile.savePassword {
+                let serverKey = profile.credentialKey
+                if let username = profile.username,
+                   let cred = CredentialStore.shared.loadCredential(server: serverKey, username: username) {
+                    passwordField.stringValue = cred.password
+                }
+            }
         }
         
         savePasswordCheckbox.state = profile.savePassword ? .on : .off
@@ -557,6 +566,7 @@ final class ConnectionDialogController: NSWindowController {
         let port = Int(portField.stringValue) ?? getDefaultPort()
         let path = pathField.stringValue.isEmpty ? (pathField.placeholderString ?? "~") : pathField.stringValue
         let savePassword = savePasswordCheckbox.state == .on
+        let password = passwordField.stringValue
         
         // Name: use username@host as default if empty
         var name = nameField.stringValue
@@ -585,8 +595,11 @@ final class ConnectionDialogController: NSWindowController {
             savePassword: savePassword
         )
         
-        // Don't save here - let the caller decide
-        // In edit mode, caller will update; in add mode, caller will add
+        // Save password to Keychain if requested
+        if savePassword && !isKeyAuth && !username.isEmpty && !password.isEmpty {
+            let serverKey = newProfile.credentialKey
+            CredentialStore.shared.saveCredential(server: serverKey, username: username, password: password)
+        }
         
         if let monitor = keyMonitor {
             NSEvent.removeMonitor(monitor)
@@ -599,7 +612,7 @@ final class ConnectionDialogController: NSWindowController {
                 sheetWindow.close()
             }
         }
-        onConnect?(newProfile, nil)
+        onConnect?(newProfile, isKeyAuth ? nil : password)
     }
     
     private func isNameUnique(_ name: String) -> Bool {

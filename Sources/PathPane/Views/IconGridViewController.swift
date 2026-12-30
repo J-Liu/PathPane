@@ -1645,16 +1645,16 @@ class IconGridItem: NSCollectionViewItem {
         iconSelectionView = nil
         
         if isSelected {
-            // Force layout to ensure editField has correct size
+            // Force layout to ensure frames are correct
             view.layoutSubtreeIfNeeded()
             
             let iconFrame = iconView.frame
             let editFrame = editField.frame
             
-            // Union of icon and edit field frames
+            // Selection rect includes icon and edit field
             let contentRect = iconFrame.union(editFrame)
             
-            // Add padding around content
+            // Padding around content
             let padding: CGFloat = 6
             let selectionRect = contentRect.insetBy(dx: -padding, dy: -padding)
             
@@ -1754,35 +1754,39 @@ extension IconGridViewController: DropTargetViewDelegate {
     /// When dragging an item over another item's position, indexPathForItem(at:) returns
     /// the dragged item because it's on top. We need to find the item underneath.
     private func findDropTargetIndexPath(at localLocation: NSPoint) -> IndexPath? {
-        // First try the standard approach
-        if let indexPath = collectionView.indexPathForItem(at: localLocation),
-           indexPath.item < directoryState.filteredItems.count {
-            let item = directoryState.filteredItems[indexPath.item]
-            // If this item is not being dragged, it's the target
-            if !draggedURLs.contains(item.url) {
-                return indexPath
-            }
-        }
+        // Get all visible items
+        let visibleItems = collectionView.visibleItems()
         
-        // If the item at location is being dragged, we need to find what's underneath
-        // by iterating through visible items and checking their frames
-        for item in collectionView.visibleItems() {
+        // Find all items whose icon frame contains the location, excluding dragged items
+        var candidates: [(indexPath: IndexPath, frame: NSRect)] = []
+        
+        for item in visibleItems {
             guard let indexPath = collectionView.indexPath(for: item),
                   indexPath.item < directoryState.filteredItems.count else { continue }
-            
             let fileItem = directoryState.filteredItems[indexPath.item]
+            
             // Skip dragged items
             if draggedURLs.contains(fileItem.url) { continue }
             
-            // Check if the point is within this item's frame
-            if let layoutAttributes = collectionView.layoutAttributesForItem(at: indexPath) {
-                if layoutAttributes.frame.contains(localLocation) {
-                    return indexPath
+            // Get the item's icon frame in collection view coordinates
+            if let gridItem = item as? IconGridItem {
+                let iconFrame = gridItem.iconView.frame
+                let iconRectInCollectionView = gridItem.view.convert(iconFrame, to: collectionView)
+                if iconRectInCollectionView.contains(localLocation) {
+                    candidates.append((indexPath, iconRectInCollectionView))
                 }
             }
         }
         
-        return nil
+        // Return the first directory candidate, or any candidate if no directory
+        for candidate in candidates {
+            let fileItem = directoryState.filteredItems[candidate.indexPath.item]
+            if fileItem.isDirectory {
+                return candidate.indexPath
+            }
+        }
+        
+        return candidates.first?.indexPath
     }
     
     func dropTargetView(_ view: DropTargetView, draggingExited sender: NSDraggingInfo?) {

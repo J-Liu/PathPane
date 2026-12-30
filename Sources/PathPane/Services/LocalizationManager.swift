@@ -158,6 +158,26 @@ enum LocalizationManager {
             .simplifiedChinese: "设为默认",
             .traditionalChinese: "設為預設"
         ],
+        "settings.servers.new": [
+            .english: "New",
+            .simplifiedChinese: "新建",
+            .traditionalChinese: "新建"
+        ],
+        "settings.servers.clearAll": [
+            .english: "Clear All",
+            .simplifiedChinese: "清空",
+            .traditionalChinese: "清空"
+        ],
+        "settings.servers.clearAll.confirm": [
+            .english: "Clear all servers?",
+            .simplifiedChinese: "清空所有服务器？",
+            .traditionalChinese: "清空所有伺服器？"
+        ],
+        "settings.servers.clearAll.message": [
+            .english: "All server configurations and saved passwords will be deleted.",
+            .simplifiedChinese: "所有服务器配置和已保存的密码将被删除。",
+            .traditionalChinese: "所有伺服器配置和已儲存的密碼將被刪除。"
+        ],
         "settings.servers.delete.confirm": [
             .english: "Delete server?",
             .simplifiedChinese: "删除服务器？",
