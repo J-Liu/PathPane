@@ -12,6 +12,14 @@ final class IconDragManager: NSObject {
 
     private override init() {}
 
+    // MARK: - Types
+    
+    /// Represents a target in Finder window
+    enum FinderTarget {
+        case folder(URL)
+        case application(URL)
+    }
+
     // MARK: - Drag State
 
     private var draggedIndexPaths: Set<IndexPath> = []
@@ -39,6 +47,7 @@ final class IconDragManager: NSObject {
 
     // Finder icon target (external)
     private var finderIconTargetURL: URL?
+    private var finderApplicationTargetURL: URL?  // Application to open files with
 
     // Event monitor
     private nonisolated(unsafe) var eventMonitor: Any?
@@ -162,12 +171,26 @@ final class IconDragManager: NSObject {
             updateTarget(at: screenPoint)
         } else {
             clearInternalTargets()
-            finderIconTargetURL = getFinderIconAt(screenPoint: screenPoint)
+            // Check if over Finder icon
+            if let target = getFinderIconAt(screenPoint: screenPoint) {
+                switch target {
+                case .folder(let url):
+                    finderIconTargetURL = url
+                    finderApplicationTargetURL = nil
+                case .application(let url):
+                    finderApplicationTargetURL = url
+                    finderIconTargetURL = nil
+                }
+            } else {
+                finderIconTargetURL = nil
+                finderApplicationTargetURL = nil
+            }
         }
     }
 
     private func clearFinderIconTarget() {
         finderIconTargetURL = nil
+        finderApplicationTargetURL = nil
     }
 
     private func clearInternalTargets() {
@@ -186,8 +209,8 @@ final class IconDragManager: NSObject {
     }
 
     /// Get the Finder icon at the given screen point (if any)
-    /// Returns the URL of the folder if mouse is over a folder icon in Finder
-    private func getFinderIconAt(screenPoint: NSPoint) -> URL? {
+    /// Returns FinderTarget if mouse is over a folder or application icon in Finder
+    private func getFinderIconAt(screenPoint: NSPoint) -> FinderTarget? {
         // First, get window bounds
         let windowScript = """
             tell application "Finder"
@@ -232,7 +255,7 @@ final class IconDragManager: NSObject {
                 && finderMouseY <= winY + winHeight
         else { return nil }
 
-        // Get items in Finder window
+        // Get items in Finder window - include item class for type detection
         let itemsScript = """
             tell application "Finder"
                 set frontWin to front window
@@ -243,13 +266,17 @@ final class IconDragManager: NSObject {
                         set itemName to name of anItem
                         set itemPos to position of anItem
                         set itemClass to class of anItem as string
-                        set isFolder to "false"
+                        set itemType to "file"
                         if itemClass is "folder" then
-                            set isFolder to "true"
+                            set itemType to "folder"
+                        else if itemClass is "application file" then
+                            set itemType to "application"
+                        else if itemClass is "application" then
+                            set itemType to "application"
                         end if
                         set px to item 1 of itemPos as integer
                         set py to item 2 of itemPos as integer
-                        set itemString to itemName & "|" & (px as string) & "," & (py as string) & "|" & isFolder & "||"
+                        set itemString to itemName & "|" & (px as string) & "," & (py as string) & "|" & itemType & "||"
                         set resultText to resultText & itemString
                     end try
                 end repeat
@@ -261,7 +288,7 @@ final class IconDragManager: NSObject {
             return nil
         }
 
-        // Parse items - format is "itemName|x,y|isFolder||itemName|x,y|isFolder||..."
+        // Parse items - format is "itemName|x,y|itemType||..."
         let itemEntries = itemsResult.components(separatedBy: "||")
 
         for entry in itemEntries {
@@ -272,7 +299,7 @@ final class IconDragManager: NSObject {
 
             let itemName = itemParts[0]
             let posString = itemParts[1]
-            let isFolder = itemParts[2] == "true"
+            let itemType = itemParts[2]
 
             // Parse position - format is "x,y"
             let posParts = posString.components(separatedBy: ",")
@@ -282,8 +309,6 @@ final class IconDragManager: NSObject {
             else { continue }
 
             // Convert item position from window-local to screen coordinates
-            // Finder's position of item returns coordinates relative to the window's content area
-            // The window's position includes the title bar, so we need to account for that
             let toolbarOffset: Double = 78
             let itemScreenX = winX + itemLocalX
             let itemScreenY = winY + toolbarOffset + itemLocalY
@@ -301,8 +326,8 @@ final class IconDragManager: NSObject {
             if finderMouseX >= iconLeft && finderMouseX <= iconRight && finderMouseY >= iconBottom
                 && finderMouseY <= iconTop
             {
-                if isFolder {
-                    // Get the full path of this folder
+                // Handle folder
+                if itemType == "folder" {
                     let folderScript = """
                         tell application "Finder"
                             set frontWin to front window
@@ -310,7 +335,20 @@ final class IconDragManager: NSObject {
                         end tell
                         """
                     if let path = runAppleScript(folderScript) {
-                        return URL(fileURLWithPath: path)
+                        return .folder(URL(fileURLWithPath: path))
+                    }
+                }
+                
+                // Handle application - check by type or extension
+                if itemType == "application" || itemName.hasSuffix(".app") {
+                    let appScript = """
+                        tell application "Finder"
+                            set frontWin to front window
+                            return POSIX path of (item "\(itemName)" of frontWin as alias)
+                        end tell
+                        """
+                    if let path = runAppleScript(appScript) {
+                        return .application(URL(fileURLWithPath: path))
                     }
                 }
             }
@@ -388,6 +426,9 @@ final class IconDragManager: NSObject {
             || currentDestinationDirectory != nil || currentTargetApplication != nil
         {
             performInternalDrop(at: screenPoint)
+        } else if let appURL = finderApplicationTargetURL, !draggedURLs.isEmpty {
+            // Open files with Finder application
+            FileDragOperations.openFiles(draggedURLs, withApplication: appURL)
         } else if let finderIconTarget = finderIconTargetURL {
             performTransfer(to: finderIconTarget, isCopy: isCopy)
         } else {
@@ -740,6 +781,7 @@ final class IconDragManager: NSObject {
         currentDestinationCollectionView = nil
         sourceDirectoryURL = nil
         finderIconTargetURL = nil
+        finderApplicationTargetURL = nil
     }
 
     // MARK: - Helpers
