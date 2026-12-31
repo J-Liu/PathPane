@@ -252,8 +252,47 @@ class MainWindowController: NSWindowController {
         // Save profile to ServerProfileManager
         ServerProfileManager.shared.addProfile(profile)
         
-        // For now, Connect button only saves profile (no actual connection)
-        // Connection will be implemented in a later phase
+        // Create connection config and connect
+        let config = FileSystemConnectionConfig(
+            serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
+            host: profile.host,
+            port: profile.port,
+            username: profile.username,
+            password: password,
+            path: profile.defaultPath
+        )
+        
+        connectToRemotePane(config: config)
+    }
+    
+    private func connectToRemotePane(config: FileSystemConnectionConfig) {
+        Task {
+            do {
+                // Connect to server
+                let connection = try await NetworkManager.shared.createConnection(config: config)
+                
+                await MainActor.run {
+                    // Create or update remote pane with the connected provider
+                    let remotePane = RemotePaneContainerView(provider: connection.provider)
+                    dualPaneContainer?.setRightPane(remotePane)
+                    
+                    // Update right content view controller reference
+                    rightContentViewController = remotePane.contentViewController
+                    
+                    // Focus on right pane
+                    activePane = .right
+                    dualPaneContainer?.leftPaneContainer?.isActive = false
+                    dualPaneContainer?.rightPaneContainer?.isActive = true
+                }
+            } catch {
+                await MainActor.run {
+                    ErrorHandler.shared.showError(
+                        title: "Connection Failed",
+                        message: "Could not connect to \(config.host): \(error.localizedDescription)"
+                    )
+                }
+            }
+        }
     }
 
     // MARK: - Toolbar Setup
@@ -2354,35 +2393,12 @@ class MainWindowController: NSWindowController {
                 password: nil,
                 path: profile.defaultPath
             )
-            connectToServer(config: config)
+            self.connectToRemotePane(config: config)
         }
     }
     
     private func connectToServer(config: FileSystemConnectionConfig) {
-        Task {
-            do {
-                // Show loading indicator
-                await MainActor.run {
-                    // Could show a progress sheet here
-                }
-
-                // Connect to server
-                let connection = try await NetworkManager.shared.createConnection(config: config)
-
-                // Create new tab with the connected server and its provider
-                await MainActor.run {
-                    tabManager.createNewTab(url: connection.rootURL, provider: connection.provider)
-                    updateActiveTab()
-                }
-            } catch {
-                await MainActor.run {
-                    ErrorHandler.shared.showError(
-                        title: "Connection Failed",
-                        message: "Could not connect to \(config.host): \(error.localizedDescription)"
-                    )
-                }
-            }
-        }
+        connectToRemotePane(config: config)
     }
 
     private func reloadCurrentView() {
