@@ -278,6 +278,16 @@ final class IconDragManager: NSObject {
     
     /// Recursively try to extract a FinderTarget from an element and its ancestors
     private func extractTargetFromElement(_ element: AXUIElement) -> FinderTarget? {
+        // Get the element's role
+        var role: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+        let roleString = (role as? String) ?? ""
+        
+        // If this is an application element, try to get its bundle URL
+        if roleString == "AXApplication" {
+            return extractApplicationFromElement(element)
+        }
+        
         // Get the element's title
         var title: CFTypeRef?
         AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &title)
@@ -316,25 +326,45 @@ final class IconDragManager: NSObject {
             }
         }
         
-        // Try to get the description (sometimes has file info)
-        var desc: CFTypeRef?
-        AXUIElementCopyAttributeValue(element, kAXDescriptionAttribute as CFString, &desc)
-        if let descString = desc as? String, !descString.isEmpty {
-
-        }
-        
         // Walk up to parent and try again
         var parent: CFTypeRef?
         AXUIElementCopyAttributeValue(element, kAXParentAttribute as CFString, &parent)
         if let parentElement = parent as! AXUIElement? {
-            // Don't go beyond the application level
-            var parentRole: CFTypeRef?
-            AXUIElementCopyAttributeValue(parentElement, kAXRoleAttribute as CFString, &parentRole)
-            let parentRoleString = (parentRole as? String) ?? ""
-            if parentRoleString != "AXApplication" {
-                if let result = extractTargetFromElement(parentElement) {
-                    return result
-                }
+            if let result = extractTargetFromElement(parentElement) {
+                return result
+            }
+        }
+        
+        return nil
+    }
+    
+    /// Extract application URL from an AXApplication element
+    private func extractApplicationFromElement(_ element: AXUIElement) -> FinderTarget? {
+        // Try to get the bundle URL directly
+        var urlValue: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXURLAttribute as CFString, &urlValue)
+        if let url = urlValue as? URL, url.pathExtension.lowercased() == "app" {
+            return .application(url)
+        }
+        
+        // Try to get bundle identifier and resolve to URL
+        var bundleIdValue: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXIdentifierAttribute as CFString, &bundleIdValue)
+        if let bundleId = bundleIdValue as? String {
+            if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) {
+                return .application(appURL)
+            }
+        }
+        
+        // Get application title and try to find it by name
+        var titleValue: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &titleValue)
+        if let title = titleValue as? String, !title.isEmpty {
+            // Try to find app by name in /Applications
+            let appsURL = URL(fileURLWithPath: "/Applications")
+            let appURL = appsURL.appendingPathComponent("\(title).app")
+            if FileManager.default.fileExists(atPath: appURL.path) {
+                return .application(appURL)
             }
         }
         
@@ -712,7 +742,8 @@ final class IconDragManager: NSObject {
             backing: .buffered,
             defer: false
         )
-        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.floatingWindow)))
+        // Use a level higher than Dock so preview appears on top of Dock icons
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.draggingWindow)))
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
