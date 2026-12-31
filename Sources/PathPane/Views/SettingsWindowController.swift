@@ -497,19 +497,19 @@ class SettingsWindowController: NSWindowController {
         addButton.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(addButton)
 
+        let deleteButton = NSButton(title: "−", target: self, action: #selector(deleteServer))
+        deleteButton.bezelStyle = .rounded
+        deleteButton.isEnabled = false
+        deleteButton.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(deleteButton)
+        deleteServerButton = deleteButton
+
         editServerButton = NSButton(
             title: L("settings.servers.edit"), target: self, action: #selector(editServer))
         editServerButton.bezelStyle = .rounded
         editServerButton.isEnabled = false
         editServerButton.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(editServerButton)
-
-        deleteServerButton = NSButton(
-            title: L("settings.servers.delete"), target: self, action: #selector(deleteServer))
-        deleteServerButton.bezelStyle = .rounded
-        deleteServerButton.isEnabled = false
-        deleteServerButton.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(deleteServerButton)
 
         setDefaultServerButton = NSButton(
             title: L("settings.servers.setdefault"), target: self,
@@ -532,18 +532,18 @@ class SettingsWindowController: NSWindowController {
             addButton.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -20),
             addButton.widthAnchor.constraint(equalToConstant: 40),
 
-            editServerButton.leadingAnchor.constraint(
+            deleteButton.leadingAnchor.constraint(
                 equalTo: addButton.trailingAnchor, constant: 8),
+            deleteButton.centerYAnchor.constraint(equalTo: addButton.centerYAnchor),
+            deleteButton.widthAnchor.constraint(equalToConstant: 40),
+
+            editServerButton.leadingAnchor.constraint(
+                equalTo: deleteButton.trailingAnchor, constant: 8),
             editServerButton.centerYAnchor.constraint(equalTo: addButton.centerYAnchor),
             editServerButton.widthAnchor.constraint(equalToConstant: 70),
 
-            deleteServerButton.leadingAnchor.constraint(
-                equalTo: editServerButton.trailingAnchor, constant: 8),
-            deleteServerButton.centerYAnchor.constraint(equalTo: addButton.centerYAnchor),
-            deleteServerButton.widthAnchor.constraint(equalToConstant: 70),
-
             setDefaultServerButton.leadingAnchor.constraint(
-                equalTo: deleteServerButton.trailingAnchor, constant: 8),
+                equalTo: editServerButton.trailingAnchor, constant: 8),
             setDefaultServerButton.centerYAnchor.constraint(equalTo: addButton.centerYAnchor),
             setDefaultServerButton.widthAnchor.constraint(equalToConstant: 90),
         ])

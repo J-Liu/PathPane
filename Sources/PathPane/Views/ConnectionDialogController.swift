@@ -198,13 +198,22 @@ final class ConnectionDialogController: NSWindowController {
         } else {
             passwordButton.state = .on
             
-            // Load saved password from Keychain if available (no Touch ID for editing)
+            // Load saved password from Keychain with Touch ID authentication
             if profile.savePassword {
                 let serverKey = profile.credentialKey
-                if let username = profile.username,
-                   let cred = CredentialStore.shared.loadCredentialUnprotected(server: serverKey, username: username) {
-                    passwordSecureField.stringValue = cred.password
-                    passwordVisibleField.stringValue = cred.password
+                if let username = profile.username {
+                    // Try unprotected first (for legacy credentials)
+                    if let cred = CredentialStore.shared.loadCredentialUnprotected(server: serverKey, username: username) {
+                        passwordSecureField.stringValue = cred.password
+                        passwordVisibleField.stringValue = cred.password
+                    } else {
+                        // Try with Touch ID authentication
+                        CredentialStore.shared.loadCredentialAsync(server: serverKey, username: username) { [weak self] result in
+                            guard let self = self, let cred = result else { return }
+                            self.passwordSecureField.stringValue = cred.password
+                            self.passwordVisibleField.stringValue = cred.password
+                        }
+                    }
                 }
             }
         }
@@ -777,7 +786,21 @@ final class ConnectionDialogController: NSWindowController {
         // Save password to Keychain if requested
         if savePassword && !isKeyAuth && !username.isEmpty && !password.isEmpty {
             let serverKey = newProfile.credentialKey
-            _ = CredentialStore.shared.saveCredential(server: serverKey, username: username, password: password)
+            let success = CredentialStore.shared.saveCredential(
+                server: serverKey,
+                username: username,
+                password: password
+            )
+            if !success {
+                PPLog("ConnectionDialog: Failed to save password to Keychain for \(serverKey)")
+            }
+        } else if savePassword && !isKeyAuth {
+            // Log why password was not saved
+            if username.isEmpty {
+                PPLog("ConnectionDialog: Password not saved - username is empty")
+            } else if password.isEmpty {
+                PPLog("ConnectionDialog: Password not saved - password is empty")
+            }
         }
 
         if let monitor = keyMonitor {
