@@ -52,6 +52,27 @@ class StatusBarView: NSView {
             updateProgressBytes()
         }
     }
+    
+    /// Total disk space in bytes
+    var totalSpace: Int64 = 0 {
+        didSet {
+            updateSpaceLabel()
+        }
+    }
+    
+    /// Used disk space in bytes
+    var usedSpace: Int64 = 0 {
+        didSet {
+            updateSpaceLabel()
+        }
+    }
+    
+    /// Available disk space in bytes (alternative to usedSpace)
+    var availableSpace: Int64 = 0 {
+        didSet {
+            updateSpaceLabel()
+        }
+    }
 
     // MARK: - UI Elements
 
@@ -60,6 +81,15 @@ class StatusBarView: NSView {
         label.font = .systemFont(ofSize: 11)
         label.textColor = .secondaryLabelColor
         label.alignment = .left
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+    
+    private lazy var spaceLabel: NSTextField = {
+        let label = NSTextField(labelWithString: "")
+        label.font = .systemFont(ofSize: 11)
+        label.textColor = .secondaryLabelColor
+        label.alignment = .right
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
     }()
@@ -168,6 +198,7 @@ class StatusBarView: NSView {
 
         addSubview(loadingIndicator)
         addSubview(statusLabel)
+        addSubview(spaceLabel)
         addSubview(progressContainer)
         
         // Add top border
@@ -194,6 +225,9 @@ class StatusBarView: NSView {
             
             statusLabel.leadingAnchor.constraint(equalTo: loadingIndicator.trailingAnchor, constant: 6),
             statusLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+            
+            spaceLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            spaceLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             
             progressContainer.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
             progressContainer.centerYAnchor.constraint(equalTo: centerYAnchor)
@@ -254,6 +288,25 @@ class StatusBarView: NSView {
         }
     }
     
+    private func updateSpaceLabel() {
+        guard totalSpace > 0 else {
+            spaceLabel.stringValue = ""
+            return
+        }
+        
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        
+        let totalStr = formatter.string(fromByteCount: totalSpace)
+        let usedStr = formatter.string(fromByteCount: usedSpace)
+        
+        // Calculate percentage
+        let percentage = totalSpace > 0 ? Double(usedSpace) / Double(totalSpace) * 100 : 0
+        let percentageStr = String(format: "%.1f%%", percentage)
+        
+        spaceLabel.stringValue = "\(usedStr) / \(totalStr) (\(percentageStr) used)"
+    }
+    
     // MARK: - Actions
     
     var onCancelAction: (() -> Void)?
@@ -282,6 +335,20 @@ class FileListStatusBarView: NSView {
         }
     }
     
+    /// Total disk space in bytes
+    var totalSpace: Int64 = 0 {
+        didSet {
+            updateSpaceLabel()
+        }
+    }
+    
+    /// Used disk space in bytes
+    var usedSpace: Int64 = 0 {
+        didSet {
+            updateSpaceLabel()
+        }
+    }
+    
     // MARK: - UI Elements
     
     private lazy var statusLabel: NSTextField = {
@@ -289,6 +356,15 @@ class FileListStatusBarView: NSView {
         label.font = .systemFont(ofSize: 11)
         label.textColor = .secondaryLabelColor
         label.alignment = .left
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }()
+    
+    private lazy var spaceLabel: NSTextField = {
+        let label = NSTextField(labelWithString: "")
+        label.font = .systemFont(ofSize: 11)
+        label.textColor = .secondaryLabelColor
+        label.alignment = .right
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
     }()
@@ -321,6 +397,7 @@ class FileListStatusBarView: NSView {
         
         addSubview(loadingIndicator)
         addSubview(statusLabel)
+        addSubview(spaceLabel)
         
         // Add top border
         let topBorder = NSView()
@@ -345,7 +422,10 @@ class FileListStatusBarView: NSView {
             loadingIndicator.heightAnchor.constraint(equalToConstant: 16),
             
             statusLabel.leadingAnchor.constraint(equalTo: loadingIndicator.trailingAnchor, constant: 6),
-            statusLabel.centerYAnchor.constraint(equalTo: centerYAnchor)
+            statusLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+            
+            spaceLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            spaceLabel.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
     }
     
@@ -357,6 +437,25 @@ class FileListStatusBarView: NSView {
         } else {
             statusLabel.stringValue = "\(itemCount) items"
         }
+    }
+    
+    private func updateSpaceLabel() {
+        guard totalSpace > 0 else {
+            spaceLabel.stringValue = ""
+            return
+        }
+        
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        
+        let totalStr = formatter.string(fromByteCount: totalSpace)
+        let usedStr = formatter.string(fromByteCount: usedSpace)
+        
+        // Calculate percentage
+        let percentage = totalSpace > 0 ? Double(usedSpace) / Double(totalSpace) * 100 : 0
+        let percentageStr = String(format: "%.1f%%", percentage)
+        
+        spaceLabel.stringValue = "\(usedStr) / \(totalStr) (\(percentageStr) used)"
     }
     
     var isLoading: Bool = false {

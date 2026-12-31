@@ -1379,7 +1379,7 @@ extension FileListViewController: NSTableViewDelegate {
 extension FileListViewController: DropTargetViewDelegate {
 
     func dropTargetView(_ view: DropTargetView, draggingEntered sender: NSDraggingInfo) -> NSDragOperation {
-        return FileDragOperations.dragOperation(for: sender)
+        return FileDragOperations.dragOperation(for: sender, isWritable: directoryState.isWritable)
     }
 
     func dropTargetView(_ view: DropTargetView, draggingUpdated sender: NSDraggingInfo) -> NSDragOperation {
@@ -1393,39 +1393,68 @@ extension FileListViewController: DropTargetViewDelegate {
             rowView.isEmphasized = false
         }
         
-        // If hovering over a directory, highlight it
+        // If hovering over an item, check if it can accept the drop
         if row >= 0 && row < directoryState.filteredItems.count {
             let item = directoryState.filteredItems[row]
+            
+            // If it's an application, allow drop for "Open With"
+            if item.isApplication {
+                tableView.rowView(atRow: row, makeIfNecessary: false)?.isEmphasized = true
+                return .copy  // Use copy to indicate "open with"
+            }
+            
+            // If it's a directory, allow drop for move/copy
             if item.isDirectory {
                 tableView.rowView(atRow: row, makeIfNecessary: false)?.isEmphasized = true
             }
         }
         
-        return FileDragOperations.dragOperation(for: sender)
+        return FileDragOperations.dragOperation(for: sender, isWritable: directoryState.isWritable)
     }
 
     func dropTargetView(_ view: DropTargetView, performDragOperation sender: NSDraggingInfo) -> Bool {
+        // Get the dragged URLs
         let pasteboard = sender.draggingPasteboard
         guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
             return false
         }
 
-        let isCopy = NSEvent.modifierFlags.contains(.option)
-
-        // Check if dropping on a directory row
+        // Check if dropping on a row
         let location = sender.draggingLocation
         let localLocation = tableView.convert(location, from: nil)
         let row = tableView.row(at: localLocation)
 
-        var destinationDir = directoryState.currentURL
+        // Clear highlights
+        tableView.enumerateAvailableRowViews { rowView, _ in
+            rowView.isEmphasized = false
+        }
 
-        // If hovering over a directory, use that as destination
         if row >= 0 && row < directoryState.filteredItems.count {
             let item = directoryState.filteredItems[row]
+            
+            // If it's an application, open files with it
+            if item.isApplication {
+                FileDragOperations.openFiles(urls, withApplication: item.url)
+                return true
+            }
+            
+            // If it's a directory, drop into it
             if item.isDirectory {
-                destinationDir = item.url
+                guard directoryState.isWritable else { return false }
+                let isCopy = NSEvent.modifierFlags.contains(.option)
+                FileClipboard.shared.transfer(urls, to: item.url, move: !isCopy) { [weak self] _ in
+                    self?.directoryState.reload()
+                    self?.tableView.reloadData()
+                }
+                return true
             }
         }
+
+        // Background drop - check if writable
+        guard directoryState.isWritable else { return false }
+        
+        let isCopy = NSEvent.modifierFlags.contains(.option)
+        let destinationDir = directoryState.currentURL
 
         // Filter out items that are already in the destination directory
         let urlsToMove = urls.filter { sourceURL in
@@ -1436,9 +1465,6 @@ extension FileListViewController: DropTargetViewDelegate {
 
         guard !urlsToMove.isEmpty else {
             // No files to move - this was a no-op drag in the same directory
-            tableView.enumerateAvailableRowViews { rowView, _ in
-                rowView.isEmphasized = false
-            }
             return true
         }
 
@@ -1446,9 +1472,6 @@ extension FileListViewController: DropTargetViewDelegate {
         FileClipboard.shared.transfer(urlsToMove, to: destinationDir, move: !isCopy) { [weak self] _ in
             guard let self else { return }
             self.tableView.deselectAll(nil)
-            self.tableView.enumerateAvailableRowViews { rowView, _ in
-                rowView.isEmphasized = false
-            }
             self.directoryState.reload()
             self.tableView.reloadData()
         }

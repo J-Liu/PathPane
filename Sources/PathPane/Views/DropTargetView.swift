@@ -144,6 +144,12 @@ class FolderDropTargetView: NSView {
         }
     }
     
+    /// Whether the folder accepts drops (based on file system writability)
+    private var canAcceptDrop: Bool {
+        guard let directoryState = directoryState else { return false }
+        return directoryState.isWritable
+    }
+    
     // MARK: - Initialization
     
     override init(frame frameRect: NSRect) {
@@ -166,11 +172,11 @@ class FolderDropTargetView: NSView {
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         guard folderURL != nil else { return [] }
         isTargeted = true
-        return FileDragOperations.dragOperation(for: sender)
+        return FileDragOperations.dragOperation(for: sender, isWritable: canAcceptDrop)
     }
     
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        return FileDragOperations.dragOperation(for: sender)
+        return FileDragOperations.dragOperation(for: sender, isWritable: canAcceptDrop)
     }
     
     override func draggingExited(_ sender: NSDraggingInfo?) {
@@ -180,6 +186,7 @@ class FolderDropTargetView: NSView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         isTargeted = false
         guard let folderURL = folderURL else { return false }
+        guard canAcceptDrop else { return false }
 
         let pasteboard = sender.draggingPasteboard
         guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
@@ -199,7 +206,29 @@ class FolderDropTargetView: NSView {
         }
 
         let isCopy = NSEvent.modifierFlags.contains(.option)
+        
+        // Use FileSystemProvider for remote file systems
+        if let directoryState = directoryState, directoryState.isNetworkProvider {
+            Task {
+                let provider = directoryState.fileSystemProvider
+                for sourceURL in urlsToMove {
+                    let destURL = folderURL.appendingPathComponent(sourceURL.lastPathComponent)
+                    do {
+                        if isCopy {
+                            try await provider.copyItem(at: sourceURL, to: destURL)
+                        } else {
+                            try await provider.moveItem(at: sourceURL, to: destURL)
+                        }
+                    } catch {
+                        print("Error dragging file: \(error)")
+                    }
+                }
+                directoryState.reload()
+            }
+            return true
+        }
 
+        // Local file system
         var success = false
         for sourceURL in urlsToMove {
             let destURL = folderURL.appendingPathComponent(sourceURL.lastPathComponent)
@@ -228,9 +257,15 @@ class FolderDropTargetView: NSView {
     private func updateAppearance() {
         if isTargeted {
             wantsLayer = true
-            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+            // Show red tint if not writable
+            if canAcceptDrop {
+                layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+                layer?.borderColor = NSColor.controlAccentColor.cgColor
+            } else {
+                layer?.backgroundColor = NSColor.systemRed.withAlphaComponent(0.22).cgColor
+                layer?.borderColor = NSColor.systemRed.cgColor
+            }
             layer?.borderWidth = 2
-            layer?.borderColor = NSColor.controlAccentColor.cgColor
             layer?.cornerRadius = 5
         } else {
             layer?.backgroundColor = nil
@@ -280,13 +315,19 @@ class BackgroundDropHandler {
         view.registerForDraggedTypes([.fileURL])
     }
     
+    /// Whether the current directory accepts drops
+    private var canAcceptDrop: Bool {
+        guard let directoryState = directoryState else { return false }
+        return directoryState.isWritable
+    }
+    
     func handleDragEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         guard directoryState?.currentURL != nil else { return [] }
-        return FileDragOperations.dragOperation(for: sender)
+        return FileDragOperations.dragOperation(for: sender, isWritable: canAcceptDrop)
     }
     
     func handleDragUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        return FileDragOperations.dragOperation(for: sender)
+        return FileDragOperations.dragOperation(for: sender, isWritable: canAcceptDrop)
     }
     
     func handleDragExited(_ sender: NSDraggingInfo?) {
@@ -295,6 +336,7 @@ class BackgroundDropHandler {
     
     func handlePerformDrag(_ sender: NSDraggingInfo) -> Bool {
         guard let directoryState = directoryState else { return false }
+        guard canAcceptDrop else { return false }
         let destination = directoryState.currentURL
 
         let pasteboard = sender.draggingPasteboard
@@ -315,7 +357,29 @@ class BackgroundDropHandler {
         }
 
         let isCopy = NSEvent.modifierFlags.contains(.option)
+        
+        // Use FileSystemProvider for remote file systems
+        if directoryState.isNetworkProvider {
+            Task {
+                let provider = directoryState.fileSystemProvider
+                for sourceURL in urlsToMove {
+                    let destURL = destination.appendingPathComponent(sourceURL.lastPathComponent)
+                    do {
+                        if isCopy {
+                            try await provider.copyItem(at: sourceURL, to: destURL)
+                        } else {
+                            try await provider.moveItem(at: sourceURL, to: destURL)
+                        }
+                    } catch {
+                        print("Error dragging file to background: \(error)")
+                    }
+                }
+                directoryState.reload()
+            }
+            return true
+        }
 
+        // Local file system
         var success = false
         for sourceURL in urlsToMove {
             let destURL = destination.appendingPathComponent(sourceURL.lastPathComponent)

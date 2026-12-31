@@ -236,6 +236,88 @@ enum FileDragOperations {
         return true
     }
     
+    /// Accept drag operation using FileSystemProvider
+    /// - Parameters:
+    ///   - providers: Item providers from drag
+    ///   - folder: Destination folder
+    ///   - directoryState: Directory state for reload and provider
+    ///   - provider: The file system provider to use
+    static func accept(_ providers: [NSItemProvider], into folder: URL, directoryState: DirectoryState, provider: FileSystemProvider) async -> Bool {
+        var urls: [URL] = []
+        
+        for provider in providers {
+            let url: URL? = await withCheckedContinuation { continuation in
+                _ = provider.loadObject(ofClass: URL.self) { value, _ in
+                    continuation.resume(returning: value)
+                }
+            }
+            if let url {
+                urls.append(url)
+            }
+        }
+        
+        guard !urls.isEmpty else { return false }
+        
+        // Check for Option key - copy if held, move otherwise
+        let isCopy = NSEvent.modifierFlags.contains(.option)
+        
+        // Perform transfer using the provider
+        await transferWithProvider(urls, to: folder, move: !isCopy, provider: provider)
+        
+        directoryState.reload()
+        return true
+    }
+    
+    /// Transfer files using FileSystemProvider
+    private static func transferWithProvider(_ sourceURLs: [URL], to destination: URL, move: Bool, provider: FileSystemProvider) async {
+        for sourceURL in sourceURLs {
+            let destURL = destination.appendingPathComponent(sourceURL.lastPathComponent)
+            
+            do {
+                if move {
+                    try await provider.moveItem(at: sourceURL, to: destURL)
+                } else {
+                    try await provider.copyItem(at: sourceURL, to: destURL)
+                }
+            } catch {
+                print("Error transferring \(sourceURL): \(error)")
+            }
+        }
+    }
+    
+    /// Open files with an application
+    /// - Parameters:
+    ///   - sourceURLs: Files to open
+    ///   - appURL: Application to open with
+    static func openFiles(_ sourceURLs: [URL], withApplication appURL: URL) {
+        let config = NSWorkspace.OpenConfiguration()
+        NSWorkspace.shared.open(sourceURLs, withApplicationAt: appURL, configuration: config)
+    }
+    
+    /// Check if a URL is an application
+    /// - Parameter url: URL to check
+    /// - Returns: Whether the URL points to an application
+    static func isApplication(at url: URL) -> Bool {
+        // Check extension first (fast)
+        if url.pathExtension.lowercased() == "app" {
+            return true
+        }
+        
+        // Check if it's a package
+        do {
+            let resourceValues = try url.resourceValues(forKeys: [.contentTypeKey, .isDirectoryKey])
+            if let contentType = resourceValues.contentType {
+                return contentType.conforms(to: .application)
+            }
+            // Check if it's a directory with .app extension
+            if resourceValues.isDirectory == true && url.pathExtension.lowercased() == "app" {
+                return true
+            }
+        } catch {}
+        
+        return false
+    }
+    
     /// Get drag operation based on modifiers
     /// - Returns: Drag operation
     static func dragOperation(for info: NSDraggingInfo) -> NSDragOperation {
@@ -252,5 +334,38 @@ enum FileDragOperations {
         }
         
         return .copy
+    }
+    
+    /// Get drag operation based on modifiers and destination writability
+    /// - Parameters:
+    ///   - info: Dragging info
+    ///   - isWritable: Whether the destination is writable
+    /// - Returns: Drag operation (empty if not writable)
+    static func dragOperation(for info: NSDraggingInfo, isWritable: Bool) -> NSDragOperation {
+        // If not writable, reject the drag
+        guard isWritable else { return [] }
+        
+        return dragOperation(for: info)
+    }
+    
+    /// Get drag operation for a target item (application or folder)
+    /// - Parameters:
+    ///   - info: Dragging info
+    ///   - targetItem: The target FileItem (can be application or folder)
+    /// - Returns: Drag operation
+    static func dragOperation(for info: NSDraggingInfo, targetItem: FileItem) -> NSDragOperation {
+        // If target is an application, always allow (open operation)
+        if targetItem.isApplication {
+            return .copy  // Use copy to indicate "open with"
+        }
+        
+        // For directories, check if writable
+        if targetItem.isDirectory {
+            // We don't have isWritable here, assume it is
+            return dragOperation(for: info)
+        }
+        
+        // For regular files, don't allow drop
+        return []
     }
 }

@@ -20,6 +20,9 @@ protocol FileSystemProvider: AnyObject, Sendable {
     /// Whether this provider is connected
     var isConnected: Bool { get }
     
+    /// Whether this provider supports write operations
+    var isWritable: Bool { get }
+    
     // MARK: - Directory Operations
     
     /// List contents of a directory

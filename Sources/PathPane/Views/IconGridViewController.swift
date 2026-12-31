@@ -1787,32 +1787,99 @@ extension IconGridViewController: NSMenuDelegate {
 extension IconGridViewController: DropTargetViewDelegate {
 
     // Drag handling moved to IconDragManager, these are minimal implementations
+    // But we need to handle drops on application icons for "Open With" functionality
 
     func dropTargetView(_ view: DropTargetView, draggingEntered sender: NSDraggingInfo)
         -> NSDragOperation
     {
-        return FileDragOperations.dragOperation(for: sender)
+        return FileDragOperations.dragOperation(for: sender, isWritable: directoryState.isWritable)
     }
 
     func dropTargetView(_ view: DropTargetView, draggingUpdated sender: NSDraggingInfo)
         -> NSDragOperation
     {
-        return FileDragOperations.dragOperation(for: sender)
+        // Check if we're hovering over an item
+        let location = sender.draggingLocation
+        let localLocation = collectionView.convert(location, from: nil)
+        
+        // Clear all highlights first
+        for item in collectionView.visibleItems() {
+            (item as? IconGridItem)?.isDropTarget = false
+        }
+        
+        // Find the item under the mouse
+        if let indexPath = collectionView.indexPathForItem(at: localLocation),
+           indexPath.item < directoryState.filteredItems.count {
+            let fileItem = directoryState.filteredItems[indexPath.item]
+            
+            // If it's an application, allow drop for "Open With"
+            if fileItem.isApplication {
+                if let gridItem = collectionView.item(at: indexPath) as? IconGridItem {
+                    gridItem.isDropTarget = true
+                }
+                return .copy  // Use copy to indicate "open with"
+            }
+            
+            // If it's a directory, allow drop for move/copy
+            if fileItem.isDirectory {
+                if let gridItem = collectionView.item(at: indexPath) as? IconGridItem {
+                    gridItem.isDropTarget = true
+                }
+                return FileDragOperations.dragOperation(for: sender, isWritable: directoryState.isWritable)
+            }
+        }
+        
+        // Background drop
+        return FileDragOperations.dragOperation(for: sender, isWritable: directoryState.isWritable)
     }
 
     func dropTargetView(_ view: DropTargetView, draggingExited sender: NSDraggingInfo?) {
-        // No-op, handled by IconDragManager
+        // Clear all highlights
+        for item in collectionView.visibleItems() {
+            (item as? IconGridItem)?.isDropTarget = false
+        }
     }
 
     func dropTargetView(_ view: DropTargetView, performDragOperation sender: NSDraggingInfo) -> Bool
     {
-        // Handle external drops (from Finder, etc.)
+        // Clear all highlights
+        for item in collectionView.visibleItems() {
+            (item as? IconGridItem)?.isDropTarget = false
+        }
+        
+        // Get the dragged URLs
         let pasteboard = sender.draggingPasteboard
         guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL]
         else {
             return false
         }
-
+        
+        // Check if we're dropping on an application (open with)
+        if let indexPath = collectionView.indexPathForItem(at: collectionView.convert(sender.draggingLocation, from: nil)),
+           indexPath.item < directoryState.filteredItems.count {
+            let fileItem = directoryState.filteredItems[indexPath.item]
+            
+            if fileItem.isApplication {
+                // Open files with this application
+                FileDragOperations.openFiles(urls, withApplication: fileItem.url)
+                return true
+            }
+            
+            if fileItem.isDirectory {
+                // Drop into directory
+                guard directoryState.isWritable else { return false }
+                let isCopy = NSEvent.modifierFlags.contains(.option)
+                FileClipboard.shared.transfer(urls, to: fileItem.url, move: !isCopy) { [weak self] _ in
+                    self?.directoryState.reload()
+                    self?.collectionView.reloadData()
+                }
+                return true
+            }
+        }
+        
+        // Background drop - check if writable
+        guard directoryState.isWritable else { return false }
+        
         let isCopy = NSEvent.modifierFlags.contains(.option)
         let destinationDir = directoryState.currentURL
 

@@ -208,6 +208,9 @@ class PaneContainerView: NSView {
 
         // Update tab bar
         updateTabBar()
+        
+        // Update disk space
+        updateDiskSpace(for: activeTab.directoryState.currentURL)
     }
     
     private func setupNotifications() {
@@ -311,6 +314,7 @@ class PaneContainerView: NSView {
         guard let dirState = notification.object as? DirectoryState,
               dirState === tabManager.activeTab?.directoryState else { return }
         statusBarView?.itemCount = dirState.items.count
+        updateDiskSpace(for: dirState.currentURL)
     }
     
     // MARK: - Mouse Events
@@ -320,7 +324,7 @@ class PaneContainerView: NSView {
         super.mouseDown(with: event)
     }
     
-    // MARK: - Navigation
+    // MARK: Navigation
     
     func navigateTo(url: URL) {
         directoryState?.load(url: url)
@@ -352,6 +356,22 @@ class PaneContainerView: NSView {
     
     func updateStatusText(_ text: String?) {
         statusBarView?.statusText = text
+    }
+    
+    func updateDiskSpace(for url: URL) {
+        do {
+            let attributes = try FileManager.default.attributesOfFileSystem(forPath: url.path)
+            if let totalSize = attributes[.systemSize] as? Int64,
+               let availableSize = attributes[.systemFreeSize] as? Int64 {
+                let usedSize = totalSize - availableSize
+                statusBarView?.totalSpace = totalSize
+                statusBarView?.usedSpace = usedSize
+            }
+        } catch {
+            // Failed to get disk space, clear the display
+            statusBarView?.totalSpace = 0
+            statusBarView?.usedSpace = 0
+        }
     }
     
     func reloadContent() {

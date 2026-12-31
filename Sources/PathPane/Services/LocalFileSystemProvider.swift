@@ -14,6 +14,7 @@ final class LocalFileSystemProvider: FileSystemProvider, @unchecked Sendable {
     let rootURL: URL
     let displayName: String
     private(set) var isConnected: Bool = true
+    let isWritable: Bool = true  // Local file system is always writable
 
     // MARK: - Initialization
 

@@ -20,6 +20,7 @@ class ConnectionDialogWindow: NSWindow {
     }
     
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // Handle Cmd+W to close
         if event.modifierFlags.contains(.command) && event.keyCode == 13 {
             if let parent = sheetParent {
                 parent.endSheet(self, returnCode: .cancel)
@@ -28,6 +29,50 @@ class ConnectionDialogWindow: NSWindow {
             }
             return true
         }
+        
+        // Let standard editing shortcuts (Cmd+C/V/X/A/Z) pass to the first responder
+        if event.modifierFlags.contains(.command) {
+            let keyChar = event.charactersIgnoringModifiers?.lowercased()
+            if let responder = firstResponder {
+                switch keyChar {
+                case "c":
+                    if responder.responds(to: NSSelectorFromString("copy:")) {
+                        responder.tryToPerform(NSSelectorFromString("copy:"), with: nil)
+                        return true
+                    }
+                case "v":
+                    if responder.responds(to: NSSelectorFromString("paste:")) {
+                        responder.tryToPerform(NSSelectorFromString("paste:"), with: nil)
+                        return true
+                    }
+                case "x":
+                    if responder.responds(to: NSSelectorFromString("cut:")) {
+                        responder.tryToPerform(NSSelectorFromString("cut:"), with: nil)
+                        return true
+                    }
+                case "a":
+                    if responder.responds(to: NSSelectorFromString("selectAll:")) {
+                        responder.tryToPerform(NSSelectorFromString("selectAll:"), with: nil)
+                        return true
+                    }
+                case "z":
+                    if event.modifierFlags.contains(.shift) {
+                        if responder.responds(to: NSSelectorFromString("redo:")) {
+                            responder.tryToPerform(NSSelectorFromString("redo:"), with: nil)
+                            return true
+                        }
+                    } else {
+                        if responder.responds(to: NSSelectorFromString("undo:")) {
+                            responder.tryToPerform(NSSelectorFromString("undo:"), with: nil)
+                            return true
+                        }
+                    }
+                default:
+                    break
+                }
+            }
+        }
+        
         return super.performKeyEquivalent(with: event)
     }
 }
@@ -78,7 +123,9 @@ final class ConnectionDialogController: NSWindowController {
     private let hostField = NSTextField()
     private let portField = NSTextField()
     private let usernameField = NSTextField()
-    private let passwordField = NSSecureTextField()
+    private let passwordSecureField = NSSecureTextField()
+    private let passwordVisibleField = NSTextField()
+    private var isPasswordVisible = false
     private let keyPathField = NSTextField()
     private let chooseKeyButton = NSButton()
     private let savePasswordCheckbox = NSButton()
@@ -91,6 +138,7 @@ final class ConnectionDialogController: NSWindowController {
     
     private var passwordLabel: NSTextField!
     private var passwordFieldView: NSView!
+    private var showPasswordButton: NSButton!
     private var keyLabel: NSTextField!
     private var keyRowView: NSView!
     private var savePasswordView: NSView!
@@ -155,7 +203,8 @@ final class ConnectionDialogController: NSWindowController {
                 let serverKey = profile.credentialKey
                 if let username = profile.username,
                    let cred = CredentialStore.shared.loadCredentialUnprotected(server: serverKey, username: username) {
-                    passwordField.stringValue = cred.password
+                    passwordSecureField.stringValue = cred.password
+                    passwordVisibleField.stringValue = cred.password
                 }
             }
         }
@@ -252,14 +301,39 @@ final class ConnectionDialogController: NSWindowController {
         contentView.addSubview(passwordLabel)
         
         passwordFieldView = NSView()
-        passwordField.placeholderString = "Password"
-        passwordField.bezelStyle = .roundedBezel
-        passwordField.isBezeled = true
-        passwordField.drawsBackground = true
-        passwordField.frame = NSRect(x: 0, y: 0, width: inputWidth, height: controlHeight)
-        passwordFieldView.addSubview(passwordField)
+        
+        // Secure password field
+        passwordSecureField.placeholderString = "Password"
+        passwordSecureField.bezelStyle = .roundedBezel
+        passwordSecureField.isBezeled = true
+        passwordSecureField.drawsBackground = true
+        passwordSecureField.frame = NSRect(x: 0, y: 0, width: inputWidth - 32, height: controlHeight)
+        passwordFieldView.addSubview(passwordSecureField)
+        
+        // Visible password field (hidden by default)
+        passwordVisibleField.placeholderString = "Password"
+        passwordVisibleField.bezelStyle = .roundedBezel
+        passwordVisibleField.isBezeled = true
+        passwordVisibleField.drawsBackground = true
+        passwordVisibleField.frame = NSRect(x: 0, y: 0, width: inputWidth - 32, height: controlHeight)
+        passwordVisibleField.isHidden = true
+        passwordFieldView.addSubview(passwordVisibleField)
+        
+        // Show/hide password button (eye icon)
+        showPasswordButton = NSButton()
+        showPasswordButton.bezelStyle = .inline
+        showPasswordButton.isBordered = false
+        showPasswordButton.image = NSImage(systemSymbolName: "eye", accessibilityDescription: "Show Password")
+        showPasswordButton.imagePosition = .imageOnly
+        showPasswordButton.target = self
+        showPasswordButton.action = #selector(togglePasswordVisibility)
+        showPasswordButton.refusesFirstResponder = false
+        showPasswordButton.frame = NSRect(x: inputWidth - 28, y: 2, width: 24, height: controlHeight - 4)
+        passwordFieldView.addSubview(showPasswordButton)
+        
         contentView.addSubview(passwordFieldView)
-        keyViews.append(passwordField)
+        keyViews.append(passwordSecureField)
+        keyViews.append(passwordVisibleField)
         
         // Save Password (dynamic)
         savePasswordView = NSView()
@@ -390,8 +464,11 @@ final class ConnectionDialogController: NSWindowController {
         passwordLabel.isHidden = false
         passwordFieldView.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: inputWidth, height: controlHeight)
         passwordFieldView.isHidden = false
-        passwordField.isEnabled = !isKeyAuth
-        passwordField.textColor = isKeyAuth ? .disabledControlTextColor : .controlTextColor
+        passwordSecureField.isEnabled = !isKeyAuth
+        passwordVisibleField.isEnabled = !isKeyAuth
+        passwordSecureField.textColor = isKeyAuth ? .disabledControlTextColor : .controlTextColor
+        passwordVisibleField.textColor = isKeyAuth ? .disabledControlTextColor : .controlTextColor
+        showPasswordButton.isEnabled = !isKeyAuth
         y -= rowHeight + 10
         
         // Save Password - always visible, enabled/disabled based on auth
@@ -427,6 +504,15 @@ final class ConnectionDialogController: NSWindowController {
         let controller = self
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard let window = controller.window, window.isKeyWindow else { return event }
+            
+            // Let standard editing shortcuts pass through to the responder chain
+            if event.modifierFlags.contains(.command) {
+                let keyChar = event.charactersIgnoringModifiers?.lowercased()
+                if keyChar == "c" || keyChar == "v" || keyChar == "x" || keyChar == "a" || keyChar == "z" {
+                    // Let the standard responder chain handle these
+                    return event
+                }
+            }
             
             if event.keyCode == 48 { // Tab
                 // Get enabled views only
@@ -478,6 +564,32 @@ final class ConnectionDialogController: NSWindowController {
     
     @objc func authChanged(_ sender: NSButton) {
         updateAuthVisibility()
+    }
+    
+    @objc func togglePasswordVisibility() {
+        isPasswordVisible.toggle()
+        
+        // Sync values between fields
+        if isPasswordVisible {
+            passwordVisibleField.stringValue = passwordSecureField.stringValue
+        } else {
+            passwordSecureField.stringValue = passwordVisibleField.stringValue
+        }
+        
+        // Toggle visibility
+        passwordSecureField.isHidden = isPasswordVisible
+        passwordVisibleField.isHidden = !isPasswordVisible
+        
+        // Update button image
+        let iconName = isPasswordVisible ? "eye.slash" : "eye"
+        showPasswordButton.image = NSImage(systemSymbolName: iconName, accessibilityDescription: isPasswordVisible ? "Hide Password" : "Show Password")
+        
+        // Maintain focus on the visible field
+        if isPasswordVisible {
+            window?.makeFirstResponder(passwordVisibleField)
+        } else {
+            window?.makeFirstResponder(passwordSecureField)
+        }
     }
     
     private func updateKeyTypeAvailability() {
@@ -537,15 +649,83 @@ final class ConnectionDialogController: NSWindowController {
     @objc func testClicked() {
         let host = hostField.stringValue.isEmpty ? (hostField.placeholderString ?? "") : hostField.stringValue
         let port = Int(portField.stringValue) ?? getDefaultPort()
-        
+        let username = usernameField.stringValue.isEmpty ? (usernameField.placeholderString ?? "") : usernameField.stringValue
+        let password = isPasswordVisible ? passwordVisibleField.stringValue : passwordSecureField.stringValue
+
         if host.isEmpty {
             showError(title: "Missing Host", message: "Please enter a host address to test.")
             return
         }
-        
+
+        // Disable test button during test
+        testButton.isEnabled = false
+        testButton.title = "Testing..."
+
+        let serverType = getServerType()
+
+        Task { @MainActor in
+            do {
+                // Create a temporary config for testing
+                let config: FileSystemConnectionConfig
+                switch serverType {
+                case .sftp:
+                    config = FileSystemConnectionConfig(
+                        serverType: .sftp,
+                        host: host,
+                        port: port,
+                        username: username.isEmpty ? nil : username,
+                        password: password.isEmpty ? nil : password
+                    )
+                case .ftp:
+                    config = FileSystemConnectionConfig(
+                        serverType: .ftp,
+                        host: host,
+                        port: port,
+                        username: username.isEmpty ? nil : username,
+                        password: password.isEmpty ? nil : password
+                    )
+                case .smb:
+                    config = FileSystemConnectionConfig(
+                        serverType: .smb,
+                        host: host,
+                        port: port,
+                        username: username.isEmpty ? nil : username,
+                        password: password.isEmpty ? nil : password
+                    )
+                }
+
+                // Create provider and test connection
+                let provider: FileSystemProvider
+                switch serverType {
+                case .sftp:
+                    provider = SFTPFileSystemProvider(config: config)
+                case .ftp:
+                    provider = FTPFileSystemProvider(config: config)
+                case .smb:
+                    provider = SMBFileSystemProvider(config: config)
+                }
+
+                try await provider.connect()
+                await provider.disconnect()
+
+                // Show success
+                showSuccess(title: "Connection Successful", message: "Successfully connected to \(host):\(port).")
+            } catch {
+                // Show error
+                showError(title: "Connection Failed", message: "Could not connect to \(host):\(port).\n\nError: \(error.localizedDescription)")
+            }
+
+            // Re-enable test button
+            testButton.isEnabled = true
+            testButton.title = "Test"
+        }
+    }
+
+    private func showSuccess(title: String, message: String) {
         let alert = NSAlert()
-        alert.messageText = "Test Connection"
-        alert.informativeText = "Testing connection to \(host):\(port)...\n\n(Connection test not yet implemented)"
+        alert.messageText = title
+        alert.informativeText = message
+        alert.alertStyle = .informational
         alert.addButton(withTitle: "OK")
         alert.beginSheetModal(for: window!)
     }
@@ -565,7 +745,7 @@ final class ConnectionDialogController: NSWindowController {
         let port = Int(portField.stringValue) ?? getDefaultPort()
         let path = pathField.stringValue.isEmpty ? (pathField.placeholderString ?? "~") : pathField.stringValue
         let savePassword = savePasswordCheckbox.state == .on
-        let password = passwordField.stringValue
+        let password = isPasswordVisible ? passwordVisibleField.stringValue : passwordSecureField.stringValue
         
         // Name: use username@host as default if empty
         var name = nameField.stringValue

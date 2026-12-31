@@ -1258,19 +1258,70 @@ extension ThumbnailGridViewController: NSMenuDelegate {
 extension ThumbnailGridViewController: DropTargetViewDelegate {
 
     func dropTargetView(_ view: DropTargetView, draggingEntered sender: NSDraggingInfo) -> NSDragOperation {
-        return FileDragOperations.dragOperation(for: sender)
+        return FileDragOperations.dragOperation(for: sender, isWritable: directoryState.isWritable)
     }
 
     func dropTargetView(_ view: DropTargetView, draggingUpdated sender: NSDraggingInfo) -> NSDragOperation {
-        return FileDragOperations.dragOperation(for: sender)
+        // Check if we're hovering over an item
+        let location = sender.draggingLocation
+        let localLocation = collectionView.convert(location, from: nil)
+        
+        // Find the item under the mouse
+        if let indexPath = collectionView.indexPathForItem(at: localLocation),
+           indexPath.item < directoryState.filteredItems.count {
+            let fileItem = directoryState.filteredItems[indexPath.item]
+            
+            // If it's an application, allow drop for "Open With"
+            if fileItem.isApplication {
+                return .copy  // Use copy to indicate "open with"
+            }
+            
+            // If it's a directory, allow drop for move/copy
+            if fileItem.isDirectory {
+                return FileDragOperations.dragOperation(for: sender, isWritable: directoryState.isWritable)
+            }
+        }
+        
+        // Background drop
+        return FileDragOperations.dragOperation(for: sender, isWritable: directoryState.isWritable)
     }
 
     func dropTargetView(_ view: DropTargetView, performDragOperation sender: NSDraggingInfo) -> Bool {
+        // Get the dragged URLs
         let pasteboard = sender.draggingPasteboard
         guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
             return false
         }
-
+        
+        // Check if we're dropping on an application (open with)
+        let location = sender.draggingLocation
+        let localLocation = collectionView.convert(location, from: nil)
+        
+        if let indexPath = collectionView.indexPathForItem(at: localLocation),
+           indexPath.item < directoryState.filteredItems.count {
+            let fileItem = directoryState.filteredItems[indexPath.item]
+            
+            if fileItem.isApplication {
+                // Open files with this application
+                FileDragOperations.openFiles(urls, withApplication: fileItem.url)
+                return true
+            }
+            
+            if fileItem.isDirectory {
+                // Drop into directory
+                guard directoryState.isWritable else { return false }
+                let isCopy = NSEvent.modifierFlags.contains(.option)
+                FileClipboard.shared.transfer(urls, to: fileItem.url, move: !isCopy) { [weak self] _ in
+                    self?.directoryState.reload()
+                    self?.collectionView.reloadData()
+                }
+                return true
+            }
+        }
+        
+        // Background drop - check if writable
+        guard directoryState.isWritable else { return false }
+        
         let isCopy = NSEvent.modifierFlags.contains(.option)
 
         let destinationDir = directoryState.currentURL

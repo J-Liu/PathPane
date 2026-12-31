@@ -30,6 +30,7 @@ final class IconDragManager: NSObject {
 
     // Current target (internal)
     private var currentTargetURL: URL?
+    private var currentTargetApplication: URL?  // Application to open files with
     private var currentSidebarView: SidebarView?
     private var currentSidebarAction: SidebarDropAction?
     private var currentTargetItem: IconGridItem?
@@ -384,7 +385,7 @@ final class IconDragManager: NSObject {
 
         // Determine drop target
         if currentSidebarView != nil || currentTargetURL != nil
-            || currentDestinationDirectory != nil
+            || currentDestinationDirectory != nil || currentTargetApplication != nil
         {
             performInternalDrop(at: screenPoint)
         } else if let finderIconTarget = finderIconTargetURL {
@@ -436,6 +437,7 @@ final class IconDragManager: NSObject {
         currentTargetItem?.isDropTarget = false
         currentTargetItem = nil
         currentTargetURL = nil
+        currentTargetApplication = nil  // Clear application target
         if let sidebar = currentSidebarView {
             sidebar.highlightDropRow(nil)
             sidebar.setShowDropTarget(false)
@@ -488,16 +490,27 @@ final class IconDragManager: NSObject {
                     else { continue }
 
                     let fileItem = dirState.filteredItems[indexPath.item]
-                    guard fileItem.isDirectory else { continue }
                     guard !draggedURLs.contains(fileItem.url) else { continue }
 
                     let iconFrame = gridItem.view.convert(
                         gridItem.iconView.frame, to: collectionView)
                     if iconFrame.contains(localPoint) {
-                        gridItem.isDropTarget = true
-                        currentTargetItem = gridItem
-                        currentTargetURL = fileItem.url
-                        return
+                        // Check if target is an application
+                        if fileItem.isApplication {
+                            // Allow dropping on applications to open files
+                            gridItem.isDropTarget = true
+                            currentTargetItem = gridItem
+                            currentTargetApplication = fileItem.url
+                            return
+                        }
+                        
+                        // Check if target is a directory
+                        if fileItem.isDirectory {
+                            gridItem.isDropTarget = true
+                            currentTargetItem = gridItem
+                            currentTargetURL = fileItem.url
+                            return
+                        }
                     }
                 }
 
@@ -517,6 +530,12 @@ final class IconDragManager: NSObject {
 
     private func performInternalDrop(at screenPoint: NSPoint) {
         let isCopy = NSEvent.modifierFlags.contains(.option)
+
+        // If dropping on an application, open files with that application
+        if let appURL = currentTargetApplication, !draggedURLs.isEmpty {
+            FileDragOperations.openFiles(draggedURLs, withApplication: appURL)
+            return
+        }
 
         if let sidebar = currentSidebarView, let action = currentSidebarAction, !draggedURLs.isEmpty
         {
@@ -713,6 +732,7 @@ final class IconDragManager: NSObject {
         isDragging = false
         dragStarted = false
         currentTargetURL = nil
+        currentTargetApplication = nil
         currentTargetItem = nil
         currentSidebarView = nil
         currentSidebarAction = nil
@@ -739,10 +759,22 @@ final class IconDragManager: NSObject {
         in window: NSWindow, handler: (NSCollectionView, DirectoryState) -> Void
     ) {
         enumerateSubviews(window.contentView) { view in
-            if let collectionView = view as? NSCollectionView,
-                let viewController = collectionView.delegate as? IconGridViewController
-            {
-                handler(collectionView, viewController.directoryState)
+            if let collectionView = view as? NSCollectionView {
+                // Get directory state from any view controller type
+                let dirState: DirectoryState?
+                if let vc = collectionView.delegate as? IconGridViewController {
+                    dirState = vc.directoryState
+                } else if let vc = collectionView.delegate as? ThumbnailGridViewController {
+                    dirState = vc.directoryState
+                } else if let vc = collectionView.delegate as? FileListViewController {
+                    dirState = vc.directoryState
+                } else {
+                    dirState = nil
+                }
+                
+                if let dirState = dirState {
+                    handler(collectionView, dirState)
+                }
             }
         }
     }

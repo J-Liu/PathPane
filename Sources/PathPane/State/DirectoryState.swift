@@ -150,10 +150,15 @@ class DirectoryState {
 
     // MARK: - Private Properties
 
-    private var fileSystemProvider: FileSystemProvider
+    private(set) var fileSystemProvider: FileSystemProvider
     private var loadCompletion: LoadCompletion?
     private let watcher = FileSystemWatcher()
-    private var isNetworkProvider: Bool = false
+    private(set) var isNetworkProvider: Bool = false
+    
+    /// Whether the current file system provider supports write operations
+    var isWritable: Bool {
+        return fileSystemProvider.isWritable && fileSystemProvider.isConnected
+    }
 
     // MARK: - Initialization
 

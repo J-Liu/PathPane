@@ -8,7 +8,7 @@ import LocalAuthentication
 // MARK: - Credential Store
 
 /// Manages secure storage of server credentials in macOS Keychain
-/// Credentials are protected with Touch ID / password requirement on access
+/// Credentials are protected with Touch ID / Face ID / password requirement on access
 final class CredentialStore: @unchecked Sendable {
     
     // MARK: - Singleton
@@ -19,13 +19,30 @@ final class CredentialStore: @unchecked Sendable {
     
     private let serviceIdentifier = "com.jialiu.pathpane.credentials"
     
+    // MARK: - Properties
+    
+    /// Whether biometric authentication is available on this device
+    var isBiometricsAvailable: Bool {
+        let context = LAContext()
+        var error: NSError?
+        return context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+    }
+    
+    /// The type of biometric authentication available
+    var biometricType: LABiometryType {
+        let context = LAContext()
+        var error: NSError?
+        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+        return context.biometryType
+    }
+    
     // MARK: - Initialization
     
     private init() {}
     
     // MARK: - Public Methods
     
-    /// Save credentials to Keychain with Touch ID protection
+    /// Save credentials to Keychain with biometric protection
     /// - Parameters:
     ///   - server: Server identifier (e.g., "smb://192.168.1.1:445")
     ///   - username: Username
@@ -36,13 +53,21 @@ final class CredentialStore: @unchecked Sendable {
         // Delete any existing credential first
         deleteCredential(server: server, username: username)
         
+        // Create access control for biometric protection
+        let accessControl = SecAccessControlCreateWithFlags(
+            kCFAllocatorDefault,
+            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            .biometryCurrentSet,
+            nil
+        )
+        
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceIdentifier,
             kSecAttrAccount as String: "\(username)@\(server)",
             kSecAttrServer as String: server,
             kSecValueData as String: password.data(using: .utf8)!,
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            kSecAttrAccessControl as String: accessControl!
         ]
         
         let status = SecItemAdd(query as CFDictionary, nil)
@@ -53,7 +78,6 @@ final class CredentialStore: @unchecked Sendable {
     }
     
     /// Load credentials from Keychain (synchronous, for checking existence)
-    /// Note: For Touch ID protected credentials, use loadCredentialAsync instead
     /// - Parameters:
     ///   - server: Server identifier
     ///   - username: Username (optional)
@@ -76,17 +100,25 @@ final class CredentialStore: @unchecked Sendable {
         return status == errSecSuccess
     }
     
-    /// Load credentials with Touch ID / password authentication
+    /// Load credentials with biometric / password authentication
     /// - Parameters:
     ///   - server: Server identifier
     ///   - username: Username (optional)
     ///   - completion: Callback with (username, password) or nil if not found/cancelled
     @MainActor
-    func loadCredentialAsync(server: String, username: String? = nil, completion: @escaping ((username: String, password: String)?) -> Void) {
-        // Use a local authentication context for Touch ID prompt
+    func loadCredentialAsync(
+        server: String,
+        username: String? = nil,
+        completion: @escaping ((username: String, password: String)?) -> Void
+    ) {
         let context = LAContext()
-        context.localizedReason = "Authenticate to access server credentials"
+        context.localizedReason = NSLocalizedString(
+            "Authenticate to access server credentials",
+            comment: "Biometric auth prompt reason"
+        )
+        context.localizedFallbackTitle = NSLocalizedString("Use Password", comment: "Fallback to password button")
         
+        // Build query
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceIdentifier,
@@ -101,6 +133,7 @@ final class CredentialStore: @unchecked Sendable {
             query[kSecAttrAccount as String] = "\(username)@\(server)"
         }
         
+        // Access keychain directly - the system will handle biometric/password prompt
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         
@@ -120,7 +153,7 @@ final class CredentialStore: @unchecked Sendable {
         
         // Parse username from account string
         let accountParts = account.split(separator: "@", maxSplits: 1)
-        let retrievedUsername = accountParts.first.map(String.init) ?? username ?? ""
+        let retrievedUsername = accountParts.first.map(String.init) ?? ""
         
         completion((retrievedUsername, password))
     }

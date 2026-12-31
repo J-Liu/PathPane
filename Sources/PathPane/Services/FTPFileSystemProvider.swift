@@ -5,7 +5,7 @@ import Foundation
 
 // MARK: - FTP File System Provider
 
-/// File system provider for FTP servers
+/// File system provider for FTP servers using URLSession
 final class FTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
 
     // MARK: - Properties
@@ -13,42 +13,72 @@ final class FTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
     let rootURL: URL
     let displayName: String
     private(set) var isConnected: Bool = false
+    var isWritable: Bool { config.username != nil && config.password != nil }  // FTP is writable only with credentials
 
     private let config: FileSystemConnectionConfig
+    private var session: URLSession?
     
     // MARK: - Initialization
     
     init(config: FileSystemConnectionConfig) {
         self.config = config
-        self.rootURL = config.url ?? URL(fileURLWithPath: "/")
+        
+        // Build FTP URL
+        var urlComponents = URLComponents()
+        urlComponents.scheme = "ftp"
+        urlComponents.host = config.host
+        if let port = config.port {
+            urlComponents.port = port
+        }
+        if let path = config.path {
+            urlComponents.path = path
+        }
+        self.rootURL = urlComponents.url ?? URL(fileURLWithPath: "/")
         self.displayName = config.displayName
+        
+        // Create URLSession with credential handling
+        let delegate = FTPSessionDelegate(config: config)
+        self.session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
     }
     
     // MARK: - Directory Operations
     
     func listContents(of url: URL, showHidden: Bool) async throws -> [FileItem] {
-        guard isConnected else {
+        guard let session = session else {
             throw FileSystemProviderError.notConnected
         }
         
-        let path = url.path
-        let output = try await executeFTPCommands([
-            "cd \"\(path)\"",
-            "dir"
-        ])
+        var request = URLRequest(url: url)
+        request.httpMethod = "LIST"
         
-        return parseListOutput(output, baseURL: url)
+        let (data, response) = try await session.data(for: request)
+        
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw FileSystemProviderError.itemNotFound
+        }
+        
+        guard httpResponse.statusCode == 200 || httpResponse.statusCode == 226 else {
+            throw FileSystemProviderError.itemNotFound
+        }
+        
+        let output = String(data: data, encoding: .utf8) ?? ""
+        return parseListOutput(output, baseURL: url, showHidden: showHidden)
     }
     
     func createDirectory(at url: URL) async throws {
-        guard isConnected else {
+        guard let session = session else {
             throw FileSystemProviderError.notConnected
         }
         
-        let path = url.path
-        _ = try await executeFTPCommands([
-            "mkdir \"\(path)\""
-        ])
+        var request = URLRequest(url: url)
+        request.httpMethod = "MKD"
+        
+        let (_, response) = try await session.data(for: request)
+        
+        guard let httpResponse = response as? HTTPURLResponse,
+              httpResponse.statusCode == 200 || httpResponse.statusCode == 257 else {
+            throw FileSystemProviderError.itemNotFound
+        }
     }
     
     // MARK: - File Operations
@@ -59,36 +89,57 @@ final class FTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
     }
     
     func moveItem(at source: URL, to destination: URL) async throws {
-        guard isConnected else {
+        guard let session = session else {
             throw FileSystemProviderError.notConnected
         }
         
-        let sourcePath = source.path
-        let destPath = destination.path
-        _ = try await executeFTPCommands([
-            "rename \"\(sourcePath)\" \"\(destPath)\""
-        ])
+        var request = URLRequest(url: source)
+        request.httpMethod = "RNFR"
+        
+        // Rename: first RNFR (rename from), then RNTO (rename to)
+        let (_, response1) = try await session.data(for: request)
+        
+        guard let httpResponse1 = response1 as? HTTPURLResponse,
+              httpResponse1.statusCode == 350 else {
+            throw FileSystemProviderError.itemNotFound
+        }
+        
+        // Now send RNTO
+        var request2 = URLRequest(url: destination)
+        request2.httpMethod = "RNTO"
+        
+        let (_, response2) = try await session.data(for: request2)
+        
+        guard let httpResponse2 = response2 as? HTTPURLResponse,
+              httpResponse2.statusCode == 250 else {
+            throw FileSystemProviderError.itemNotFound
+        }
     }
     
     func deleteItem(at url: URL) async throws {
-        guard isConnected else {
+        guard let session = session else {
             throw FileSystemProviderError.notConnected
         }
         
-        let path = url.path
+        // Try to delete as file first, if fails try as directory
+        var request = URLRequest(url: url)
+        request.httpMethod = "DELE"
         
-        // Check if it's a directory or file
-        if let items = try? await listContents(of: url, showHidden: false), !items.isEmpty {
-            // It's a non-empty directory, need to delete recursively
-            // For now, just delete the directory if empty
-            _ = try await executeFTPCommands([
-                "rmdir \"\(path)\""
-            ])
-        } else {
-            // Try deleting as file first
-            _ = try await executeFTPCommands([
-                "delete \"\(path)\""
-            ])
+        let (_, response) = try await session.data(for: request)
+        
+        if let httpResponse = response as? HTTPURLResponse,
+           httpResponse.statusCode == 250 {
+            return // Successfully deleted as file
+        }
+        
+        // Try as directory
+        request.httpMethod = "RMD"
+        
+        let (_, response2) = try await session.data(for: request)
+        
+        guard let httpResponse2 = response2 as? HTTPURLResponse,
+              httpResponse2.statusCode == 250 else {
+            throw FileSystemProviderError.itemNotFound
         }
     }
     
@@ -98,15 +149,8 @@ final class FTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
     }
     
     func renameItem(at url: URL, to newName: String) async throws {
-        guard isConnected else {
-            throw FileSystemProviderError.notConnected
-        }
-        
-        let sourcePath = url.path
-        let destPath = url.deletingLastPathComponent().appendingPathComponent(newName).path
-        _ = try await executeFTPCommands([
-            "rename \"\(sourcePath)\" \"\(destPath)\""
-        ])
+        let destPath = url.deletingLastPathComponent().appendingPathComponent(newName)
+        try await moveItem(at: url, to: destPath)
     }
     
     // MARK: - Connection
@@ -114,11 +158,9 @@ final class FTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
     func connect() async throws {
         guard !isConnected else { return }
         
-        // Test connection with a simple command
+        // Test connection by listing root
         do {
-            _ = try await executeFTPCommands([
-                "pwd"
-            ])
+            _ = try await listContents(of: rootURL, showHidden: false)
             isConnected = true
         } catch {
             throw FileSystemProviderError.notConnected
@@ -126,77 +168,14 @@ final class FTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
     }
     
     func disconnect() async {
+        session?.invalidateAndCancel()
+        session = nil
         isConnected = false
     }
     
     // MARK: - Private Methods
     
-    private func executeFTPCommands(_ commands: [String]) async throws -> String {
-        // Build FTP command file
-        let commandsString = commands.joined(separator: "\n")
-        
-        // Build arguments
-        var arguments = ["-n"] // No auto-login
-        
-        // Add port if specified
-        if let port = config.port {
-            arguments.append(contentsOf: ["-P", "\(port)"])
-        }
-        
-        // Add host
-        arguments.append(config.host)
-        
-        // Create process
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/ftp")
-        process.arguments = arguments
-        
-        let inputPipe = Pipe()
-        let outputPipe = Pipe()
-        let errorPipe = Pipe()
-        
-        process.standardInput = inputPipe
-        process.standardOutput = outputPipe
-        process.standardError = errorPipe
-        
-        // Build input commands
-        var inputCommands = ""
-        
-        // Add login commands if credentials provided
-        if let username = config.username {
-            inputCommands += "user \(username)"
-            if let password = config.password {
-                inputCommands += " \(password)"
-            }
-            inputCommands += "\n"
-        }
-        
-        // Add user commands
-        inputCommands += commandsString + "\n"
-        inputCommands += "quit\n"
-        
-        // Write commands to stdin
-        let inputData = inputCommands.data(using: .utf8)!
-        inputPipe.fileHandleForWriting.write(inputData)
-        inputPipe.fileHandleForWriting.closeFile()
-        
-        // Run process
-        try process.run()
-        process.waitUntilExit()
-        
-        // Read output
-        let outputData = outputPipe.fileHandleForReading.readDataToEndOfFile()
-        let output = String(data: outputData, encoding: .utf8) ?? ""
-        
-        if process.terminationStatus != 0 {
-            _ = errorPipe.fileHandleForReading.readDataToEndOfFile()
-            throw FileSystemProviderError.itemNotFound
-        }
-        
-        return output
-    }
-    
-    private func parseListOutput(_ output: String, baseURL: URL) -> [FileItem] {
+    private func parseListOutput(_ output: String, baseURL: URL, showHidden: Bool) -> [FileItem] {
         var items: [FileItem] = []
         
         let lines = output.components(separatedBy: "\n")
@@ -222,6 +201,7 @@ final class FTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
             
             // Check if hidden
             let isHidden = name.hasPrefix(".")
+            if !showHidden && isHidden { continue }
             
             // Try to parse date
             var modificationDate: Date? = nil
@@ -269,6 +249,47 @@ final class FTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
                 return lhs.isDirectory
             }
             return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+    }
+}
+
+// MARK: - FTP Session Delegate
+
+private final class FTPSessionDelegate: NSObject, URLSessionDelegate, URLSessionTaskDelegate, Sendable {
+    private let config: FileSystemConnectionConfig
+    
+    init(config: FileSystemConnectionConfig) {
+        self.config = config
+    }
+    
+    func urlSession(
+        _ session: URLSession,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        // Handle FTP authentication
+        if let username = config.username,
+           let password = config.password {
+            let credential = URLCredential(user: username, password: password, persistence: .forSession)
+            completionHandler(.useCredential, credential)
+        } else {
+            completionHandler(.performDefaultHandling, nil)
+        }
+    }
+    
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        // Handle task-level authentication
+        if let username = config.username,
+           let password = config.password {
+            let credential = URLCredential(user: username, password: password, persistence: .forSession)
+            completionHandler(.useCredential, credential)
+        } else {
+            completionHandler(.performDefaultHandling, nil)
         }
     }
 }

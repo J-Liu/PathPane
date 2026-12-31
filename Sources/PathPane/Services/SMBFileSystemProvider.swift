@@ -2,10 +2,11 @@
 // Copyright © 2026 Jia Liu
 
 import Foundation
+import SMBClient
 
 // MARK: - SMB File System Provider
 
-/// File system provider for SMB/CIFS shares
+/// File system provider for SMB/CIFS shares using SMBClient library
 final class SMBFileSystemProvider: FileSystemProvider, @unchecked Sendable {
 
     // MARK: - Properties
@@ -13,70 +14,109 @@ final class SMBFileSystemProvider: FileSystemProvider, @unchecked Sendable {
     let rootURL: URL
     let displayName: String
     private(set) var isConnected: Bool = false
+    let isWritable: Bool = true  // SMB is typically writable
 
     private let config: FileSystemConnectionConfig
-    private var mountPoint: URL?
-    private var localProvider: LocalFileSystemProvider?
+    private var client: SMBClient?
+    private var connectedShare: String?
     
     // MARK: - Initialization
     
     init(config: FileSystemConnectionConfig) {
         self.config = config
-        self.rootURL = config.url ?? URL(fileURLWithPath: "/")
-        self.displayName = config.displayName
+        // Build SMB URL
+        var urlComponents = URLComponents()
+        urlComponents.scheme = "smb"
+        urlComponents.host = config.host
+        if let path = config.path {
+            urlComponents.path = path
+        }
+        self.rootURL = urlComponents.url ?? URL(fileURLWithPath: "/")
+        self.displayName = "SMB: \(config.host)"
     }
     
     // MARK: - Directory Operations
     
     func listContents(of url: URL, showHidden: Bool) async throws -> [FileItem] {
-        guard isConnected, let localProvider = localProvider else {
+        guard isConnected, let client = client else {
             throw FileSystemProviderError.notConnected
         }
-        return try await localProvider.listContents(of: url, showHidden: showHidden)
+        
+        let path = url.path
+        let files = try await client.listDirectory(path: path)
+        
+        return files.compactMap { file -> FileItem? in
+            let name = file.name
+            guard !name.isEmpty, name != ".", name != ".." else { return nil }
+            if !showHidden && file.isHidden { return nil }
+            
+            let isDirectory = file.isDirectory
+            let fileUrl = url.appendingPathComponent(name)
+            
+            return FileItem(
+                url: fileUrl,
+                name: name,
+                isDirectory: isDirectory,
+                isHidden: file.isHidden,
+                size: file.size,
+                modifiedDate: file.lastWriteTime,
+                createdDate: file.creationTime,
+                isSymlink: false,
+                kind: isDirectory ? "Folder" : "Document"
+            )
+        }.sorted { lhs, rhs in
+            if lhs.isDirectory != rhs.isDirectory {
+                return lhs.isDirectory
+            }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
     }
     
     func createDirectory(at url: URL) async throws {
-        guard isConnected, let localProvider = localProvider else {
+        guard isConnected, let client = client else {
             throw FileSystemProviderError.notConnected
         }
-        try await localProvider.createDirectory(at: url)
+        
+        try await client.createDirectory(path: url.path)
     }
     
     // MARK: - File Operations
     
     func copyItem(at source: URL, to destination: URL) async throws {
-        guard isConnected, let localProvider = localProvider else {
-            throw FileSystemProviderError.notConnected
-        }
-        try await localProvider.copyItem(at: source, to: destination)
+        // SMB doesn't have native copy command
+        throw FileSystemProviderError.operationNotSupported
     }
     
     func moveItem(at source: URL, to destination: URL) async throws {
-        guard isConnected, let localProvider = localProvider else {
+        guard isConnected, let client = client else {
             throw FileSystemProviderError.notConnected
         }
-        try await localProvider.moveItem(at: source, to: destination)
+        
+        try await client.move(from: source.path, to: destination.path)
     }
     
     func deleteItem(at url: URL) async throws {
-        guard isConnected, let localProvider = localProvider else {
+        guard isConnected, let client = client else {
             throw FileSystemProviderError.notConnected
         }
-        try await localProvider.deleteItem(at: url)
+        
+        // Check if it's a directory or file
+        let fileStat = try await client.fileStat(path: url.path)
+        if fileStat.isDirectory {
+            try await client.deleteDirectory(path: url.path)
+        } else {
+            try await client.deleteFile(path: url.path)
+        }
     }
     
     func trashItem(at url: URL) async throws -> URL? {
-        guard isConnected, let localProvider = localProvider else {
-            throw FileSystemProviderError.notConnected
-        }
-        return try await localProvider.trashItem(at: url)
+        // SMB doesn't have trash
+        throw FileSystemProviderError.operationNotSupported
     }
     
     func renameItem(at url: URL, to newName: String) async throws {
-        guard isConnected, let localProvider = localProvider else {
-            throw FileSystemProviderError.notConnected
-        }
-        try await localProvider.renameItem(at: url, to: newName)
+        let destPath = url.deletingLastPathComponent().appendingPathComponent(newName).path
+        try await moveItem(at: url, to: URL(fileURLWithPath: destPath))
     }
     
     // MARK: - Connection
@@ -84,123 +124,41 @@ final class SMBFileSystemProvider: FileSystemProvider, @unchecked Sendable {
     func connect() async throws {
         guard !isConnected else { return }
         
-        // Create mount point in /Volumes
-        let mountName = "\(config.host)_\(config.path?.replacingOccurrences(of: "/", with: "_") ?? "root")"
-        let mountPoint = URL(fileURLWithPath: "/Volumes/\(mountName)")
+        let host = config.host
+        let username = config.username
+        let password = config.password
         
-        // Create mount point directory
-        try? FileManager.default.createDirectory(at: mountPoint, withIntermediateDirectories: true)
+        // Create client
+        let client = SMBClient(host: host)
         
-        // Build mount_smbfs command
-        var arguments = ["mount_smbfs"]
+        // Login
+        try await client.login(username: username, password: password)
         
-        // Add credentials if provided
-        if let username = config.username {
-            var credential = username
-            if let password = config.password {
-                credential = "\(username):\(password)"
-            }
-            arguments.append("//\(credential)@\(config.host)\(config.path ?? "/")")
+        // Connect to share (use path as share name, or first available share)
+        let shareName = config.path?.trimmingCharacters(in: CharacterSet(charactersIn: "/")) ?? ""
+        if !shareName.isEmpty {
+            try await client.connectShare(shareName)
+            self.connectedShare = shareName
         } else {
-            arguments.append("//\(config.host)\(config.path ?? "/")")
-        }
-        
-        arguments.append(mountPoint.path)
-        
-        // Execute mount command
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
-        process.arguments = arguments
-        
-        // Alternative: use open command to let system handle authentication
-        let openProcess = Process()
-        openProcess.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        openProcess.arguments = [rootURL.absoluteString]
-        
-        do {
-            try openProcess.run()
-            openProcess.waitUntilExit()
-            
-            // Wait a moment for mount to complete
-            try await Task.sleep(nanoseconds: 1_000_000_000) // 1 second
-            
-            // Find the actual mount point
-            if let mountedURL = findMountPoint(for: config.host) {
-                self.mountPoint = mountedURL
-                self.localProvider = LocalFileSystemProvider(rootURL: mountedURL)
-                self.isConnected = true
-            } else {
-                throw FileSystemProviderError.notConnected
+            // List shares and connect to the first disk share
+            let shares = try await client.listShares()
+            if let firstShare = shares.first(where: { $0.type == .diskTree || $0.type.isEmpty }) {
+                try await client.connectShare(firstShare.name)
+                self.connectedShare = firstShare.name
             }
-        } catch {
-            throw FileSystemProviderError.notConnected
         }
+        
+        self.client = client
+        isConnected = true
     }
     
     func disconnect() async {
-        guard isConnected, let mountPoint = mountPoint else { return }
-        
-        // Unmount using diskutil
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil")
-        process.arguments = ["unmount", mountPoint.path]
-        
-        do {
-            try process.run()
-            process.waitUntilExit()
-        } catch {
-            // Ignore errors during disconnect
+        if let client = client {
+            _ = try? await client.disconnectShare()
+            _ = try? await client.logoff()
         }
-        
-        self.isConnected = false
-        self.mountPoint = nil
-        self.localProvider = nil
-    }
-    
-    // MARK: - Private Methods
-    
-    private func findMountPoint(for host: String) -> URL? {
-        // Check /Volumes for mounted shares
-        let volumesURL = URL(fileURLWithPath: "/Volumes")
-        guard let contents = try? FileManager.default.contentsOfDirectory(at: volumesURL, includingPropertiesForKeys: nil) else {
-            return nil
-        }
-        
-        // Find the most recently mounted volume matching the host
-        for volume in contents {
-            // Check if this volume is our SMB mount
-            if let mountInfo = getMountInfo(for: volume.path), mountInfo.contains(host) {
-                return volume
-            }
-        }
-        
-        return nil
-    }
-    
-    private func getMountInfo(for path: String) -> String? {
-        // Use mount command to get mount info
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/sbin/mount")
-        process.arguments = ["-t", "smbfs"]
-        
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        
-        do {
-            try process.run()
-            process.waitUntilExit()
-            
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let output = String(data: data, encoding: .utf8) ?? ""
-            
-            // Look for our path in the output
-            if output.contains(path) {
-                return output
-            }
-        } catch {
-            // Ignore errors
-        }
-        
-        return nil
+        client = nil
+        connectedShare = nil
+        isConnected = false
     }
 }
