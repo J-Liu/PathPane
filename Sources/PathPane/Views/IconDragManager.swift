@@ -211,149 +211,211 @@ final class IconDragManager: NSObject {
     /// Get the Finder icon at the given screen point (if any)
     /// Returns FinderTarget if mouse is over a folder or application icon in Finder
     private func getFinderIconAt(screenPoint: NSPoint) -> FinderTarget? {
-        // First, get window bounds
-        let windowScript = """
-            tell application "Finder"
-                if (count of windows) = 0 then
-                    return "NO_WINDOWS"
-                end if
-                set frontWin to front window
-                set winPos to position of frontWin
-                set winBounds to bounds of frontWin
-                set x1 to item 1 of winPos as integer
-                set y1 to item 2 of winPos as integer
-                set x2 to item 3 of winBounds as integer
-                set y2 to item 4 of winBounds as integer
-                return (x1 as string) & "," & (y1 as string) & "," & (x2 as string) & "," & (y2 as string)
-            end tell
-            """
+        // Check Accessibility permission
+        let trusted = AXIsProcessTrusted()
+        guard trusted else {
 
-        guard let windowResult = runAppleScript(windowScript), windowResult != "NO_WINDOWS" else {
+            // Show permission dialog (only once per session)
+            showAccessibilityPermissionDialog()
             return nil
         }
-
-        // Parse window bounds
-        let windowInfo = windowResult.components(separatedBy: ",")
-        guard windowInfo.count >= 4,
-            let winX = Double(windowInfo[0]),
-            let winY = Double(windowInfo[1]),
-            let winRight = Double(windowInfo[2]),
-            let winTop = Double(windowInfo[3])
-        else { return nil }
-
-        let winWidth = winRight - winX
-        let winHeight = winTop - winY
-
-        // Convert screen coordinates (top-left origin) to Finder coordinates (bottom-left origin)
+        
+        // Get the window at screen point
+        let windowNumber = NSWindow.windowNumber(at: screenPoint, belowWindowWithWindowNumber: 0)
+        guard NSApp.window(withWindowNumber: windowNumber) == nil else {
+            // It's our window, not Finder
+            return nil
+        }
+        
+        return getFinderIconViaAccessibility(screenPoint: screenPoint)
+    }
+    
+    private var hasShownAccessibilityDialog = false
+    
+    private func showAccessibilityPermissionDialog() {
+        guard !hasShownAccessibilityDialog else { return }
+        hasShownAccessibilityDialog = true
+        
+        let alert = NSAlert()
+        alert.messageText = "Accessibility Permission Required"
+        alert.informativeText = "PathPane needs Accessibility permission to detect Finder icons when dragging files.\n\nPlease click 'Open System Settings' and enable PathPane in Privacy & Security > Accessibility."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Open System Settings")
+        alert.addButton(withTitle: "Cancel")
+        
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            // Open System Preferences to Accessibility
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                NSWorkspace.shared.open(url)
+            }
+        }
+    }
+    
+    /// Use Accessibility API to get Finder icon at screen point
+    private func getFinderIconViaAccessibility(screenPoint: NSPoint) -> FinderTarget? {
+        // Get the system-wide accessibility object
+        let systemWide = AXUIElementCreateSystemWide()
+        
+        // macOS Accessibility uses top-left origin, but NSEvent.mouseLocation uses bottom-left origin
+        // Convert screen point: flip Y coordinate
         let screenHeight = NSScreen.main?.frame.height ?? 0
-        let finderMouseX = screenPoint.x
-        let finderMouseY = screenHeight - screenPoint.y
+        let axPoint = CGPoint(x: screenPoint.x, y: screenHeight - screenPoint.y)
 
-        // Check if mouse is within Finder window
-        guard
-            finderMouseX >= winX && finderMouseX <= winX + winWidth && finderMouseY >= winY
-                && finderMouseY <= winY + winHeight
-        else { return nil }
+        
+        // Get the element at the screen point
+        var element: AXUIElement?
+        let result = AXUIElementCopyElementAtPosition(systemWide, Float(axPoint.x), Float(axPoint.y), &element)
+        
+        guard result == .success, let axElement = element else {
 
-        // Get items in Finder window - include item class for type detection
-        let itemsScript = """
-            tell application "Finder"
-                set frontWin to front window
-                set allItems to items of frontWin
-                set resultText to ""
-                repeat with anItem in allItems
-                    try
-                        set itemName to name of anItem
-                        set itemPos to position of anItem
-                        set itemClass to class of anItem as string
-                        set itemType to "file"
-                        if itemClass is "folder" then
-                            set itemType to "folder"
-                        else if itemClass is "application file" then
-                            set itemType to "application"
-                        else if itemClass is "application" then
-                            set itemType to "application"
-                        end if
-                        set px to item 1 of itemPos as integer
-                        set py to item 2 of itemPos as integer
-                        set itemString to itemName & "|" & (px as string) & "," & (py as string) & "|" & itemType & "||"
-                        set resultText to resultText & itemString
-                    end try
-                end repeat
-                return resultText
-            end tell
-            """
-
-        guard let itemsResult = runAppleScript(itemsScript), !itemsResult.isEmpty else {
             return nil
         }
+        
+        // Try to extract target from this element or its ancestors
+        return extractTargetFromElement(axElement)
+    }
+    
+    /// Recursively try to extract a FinderTarget from an element and its ancestors
+    private func extractTargetFromElement(_ element: AXUIElement) -> FinderTarget? {
+        // Get the element's title
+        var title: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &title)
+        let titleString = (title as? String) ?? ""
+        
+        // Try to get URL directly
+        var urlValue: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXURLAttribute as CFString, &urlValue)
+        if let url = urlValue as? URL {
 
-        // Parse items - format is "itemName|x,y|itemType||..."
-        let itemEntries = itemsResult.components(separatedBy: "||")
-
-        for entry in itemEntries {
-            guard !entry.isEmpty else { continue }
-
-            let itemParts = entry.components(separatedBy: "|")
-            guard itemParts.count >= 3 else { continue }
-
-            let itemName = itemParts[0]
-            let posString = itemParts[1]
-            let itemType = itemParts[2]
-
-            // Parse position - format is "x,y"
-            let posParts = posString.components(separatedBy: ",")
-            guard posParts.count >= 2,
-                let itemLocalX = Double(posParts[0]),
-                let itemLocalY = Double(posParts[1])
-            else { continue }
-
-            // Convert item position from window-local to screen coordinates
-            let toolbarOffset: Double = 78
-            let itemScreenX = winX + itemLocalX
-            let itemScreenY = winY + toolbarOffset + itemLocalY
-
-            // Icon size (approximate - standard Finder icon is about 76x76 in icon view)
-            let iconWidth: Double = 76
-            let iconHeight: Double = 76
-
-            // Check if mouse is within icon bounds
-            let iconLeft = itemScreenX - iconWidth / 2
-            let iconRight = itemScreenX + iconWidth / 2
-            let iconBottom = itemScreenY - iconHeight / 2
-            let iconTop = itemScreenY + iconHeight / 2
-
-            if finderMouseX >= iconLeft && finderMouseX <= iconRight && finderMouseY >= iconBottom
-                && finderMouseY <= iconTop
-            {
-                // Handle folder
-                if itemType == "folder" {
-                    let folderScript = """
-                        tell application "Finder"
-                            set frontWin to front window
-                            return POSIX path of (folder "\(itemName)" of frontWin as alias)
-                        end tell
-                        """
-                    if let path = runAppleScript(folderScript) {
-                        return .folder(URL(fileURLWithPath: path))
-                    }
+            if url.pathExtension.lowercased() == "app" {
+                return .application(url)
+            } else {
+                var isDir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+                    return .folder(url)
                 }
-                
-                // Handle application - check by type or extension
-                if itemType == "application" || itemName.hasSuffix(".app") {
-                    let appScript = """
-                        tell application "Finder"
-                            set frontWin to front window
-                            return POSIX path of (item "\(itemName)" of frontWin as alias)
-                        end tell
-                        """
-                    if let path = runAppleScript(appScript) {
-                        return .application(URL(fileURLWithPath: path))
+            }
+        }
+        
+        // If we have a title, try to construct URL from Finder's current folder
+        if !titleString.isEmpty {
+            if let folderURL = getFinderTargetFolder() {
+                let itemURL = folderURL.appendingPathComponent(titleString)
+
+                if titleString.hasSuffix(".app") || itemURL.pathExtension.lowercased() == "app" {
+                    if FileManager.default.fileExists(atPath: itemURL.path) {
+                        return .application(itemURL)
+                    }
+                } else {
+                    var isDir: ObjCBool = false
+                    if FileManager.default.fileExists(atPath: itemURL.path, isDirectory: &isDir), isDir.boolValue {
+                        return .folder(itemURL)
                     }
                 }
             }
         }
+        
+        // Try to get the description (sometimes has file info)
+        var desc: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXDescriptionAttribute as CFString, &desc)
+        if let descString = desc as? String, !descString.isEmpty {
 
+        }
+        
+        // Walk up to parent and try again
+        var parent: CFTypeRef?
+        AXUIElementCopyAttributeValue(element, kAXParentAttribute as CFString, &parent)
+        if let parentElement = parent as! AXUIElement? {
+            // Don't go beyond the application level
+            var parentRole: CFTypeRef?
+            AXUIElementCopyAttributeValue(parentElement, kAXRoleAttribute as CFString, &parentRole)
+            let parentRoleString = (parentRole as? String) ?? ""
+            if parentRoleString != "AXApplication" {
+                if let result = extractTargetFromElement(parentElement) {
+                    return result
+                }
+            }
+        }
+        
+        return nil
+    }
+    
+    /// Find an icon element within a container at the given screen point
+    private func findIconInContainer(_ container: AXUIElement, screenPoint: NSPoint) -> FinderTarget? {
+        var children: CFTypeRef?
+        AXUIElementCopyAttributeValue(container, kAXChildrenAttribute as CFString, &children)
+        
+        guard let childArray = children as? [AXUIElement] else {
+
+            return nil
+        }
+        
+        for child in childArray {
+            // Get the element's frame
+            var frameValue: CFTypeRef?
+            AXUIElementCopyAttributeValue(child, "AXFrame" as CFString, &frameValue)
+            
+            if let frame = frameValue {
+                var rect = CGRect.zero
+                // frame should be an AXValue wrapping a CGRect
+                let axValue = unsafeDowncast(frame, to: AXValue.self)
+                if AXValueGetType(axValue) == .cgRect {
+                    _ = AXValueGetValue(axValue, .cgRect, &rect)
+
+                    
+                    // Convert screen point to window coordinates (flip Y)
+                    let screenHeight = NSScreen.main?.frame.height ?? 0
+                    let flippedY = screenHeight - screenPoint.y
+                    
+                    // Check if point is in this element's frame
+                    if rect.contains(CGPoint(x: screenPoint.x, y: flippedY)) {
+
+                        
+                        // Get the URL
+                        var urlValue: CFTypeRef?
+                        AXUIElementCopyAttributeValue(child, kAXURLAttribute as CFString, &urlValue)
+                        
+                        if let url = urlValue as? URL {
+
+                            if url.pathExtension.lowercased() == "app" {
+                                return .application(url)
+                            } else {
+                                var isDir: ObjCBool = false
+                                if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+                                    return .folder(url)
+                                }
+                            }
+                        }
+                        
+                        // Try title
+                        var title: CFTypeRef?
+                        AXUIElementCopyAttributeValue(child, kAXTitleAttribute as CFString, &title)
+                        
+                        if let titleString = title as? String, !titleString.isEmpty {
+
+                            if let folderURL = getFinderTargetFolder() {
+                                let itemURL = folderURL.appendingPathComponent(titleString)
+                                if titleString.hasSuffix(".app") {
+                                    return .application(itemURL)
+                                } else {
+                                    var isDir: ObjCBool = false
+                                    if FileManager.default.fileExists(atPath: itemURL.path, isDirectory: &isDir), isDir.boolValue {
+                                        return .folder(itemURL)
+                                    }
+                                }
+                            }
+                        }
+                        
+                        // Recursively search in this element
+                        if let result = findIconInContainer(child, screenPoint: screenPoint) {
+                            return result
+                        }
+                    }
+                }
+            }
+        }
+        
         return nil
     }
 
@@ -613,7 +675,7 @@ final class IconDragManager: NSObject {
                         source: sourceURL, destination: finalDestURL)
                 }
             } catch {
-                PPLog("IconDragManager: transfer error: \(error)")
+    
             }
         }
 

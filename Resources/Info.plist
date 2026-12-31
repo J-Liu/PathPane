@@ -26,6 +26,8 @@
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
+	<key>NSAccessibilityUsageDescription</key>
+	<string>PathPane needs Accessibility permission to detect Finder icons when dragging files to Finder windows.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>PathPane needs to control Finder to move files when dragging outside the app window.</string>
 	<key>NSHighResolutionCapable</key>
