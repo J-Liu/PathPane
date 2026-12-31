@@ -1178,33 +1178,27 @@ extension FileListViewController: NSTableViewDelegate {
     
     /// Get icon for remote file (SFTP, SMB, FTP) - uses Finder-style icons
     private func getIconForRemoteFile(_ item: FileItem) -> NSImage {
-        // Folder icon - use system folder icon (Finder style)
+        var baseIcon: NSImage
+
+        // Get base icon based on file type
         if item.isDirectory {
-            // Use a local system directory to get the Finder-style folder icon
-            let icon = NSWorkspace.shared.icon(forFile: "/Library")
-            return icon
-        }
-
-        // Symlink - add arrow badge to indicate shortcut
-        if item.isSymlink {
-            // Get base icon (folder or file based on what it links to)
-            let baseIcon = NSWorkspace.shared.icon(forFile: "/Library")
-            return Self.addSymlinkBadge(to: baseIcon)
-        }
-
-        // File icon - use UTType to get proper icon for the file type
-        let ext = item.url.pathExtension.lowercased()
-        if !ext.isEmpty {
-            if let utType = UTType(filenameExtension: ext) {
-                // Get the system icon for this file type
-                let icon = NSWorkspace.shared.icon(for: utType)
-                return icon
+            baseIcon = NSWorkspace.shared.icon(forFile: "/Library")
+        } else {
+            // File icon - use UTType to get proper icon for the file type
+            let ext = item.url.pathExtension.lowercased()
+            if !ext.isEmpty, let utType = UTType(filenameExtension: ext) {
+                baseIcon = NSWorkspace.shared.icon(for: utType)
+            } else {
+                baseIcon = NSWorkspace.shared.icon(for: .item)
             }
         }
 
-        // Default document icon
-        let icon = NSWorkspace.shared.icon(for: .item)
-        return icon
+        // Add symlink badge if needed
+        if item.isSymlink {
+            return Self.addSymlinkBadge(to: baseIcon)
+        }
+
+        return baseIcon
     }
 
     /// Add Finder-style symlink badge (arrow on gray circle at bottom-left)

@@ -1148,7 +1148,6 @@ class MainWindowController: NSWindowController {
         // disconnect first, then close
         if isDualPaneMode {
             if let rightPane = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView {
-                PPLog("toggleDualPaneMode: Disconnecting remote connection before closing panel")
                 Task {
                     await rightPane.disconnect()
                 }

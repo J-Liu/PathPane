@@ -23,15 +23,28 @@ final class FTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
     init(config: FileSystemConnectionConfig) {
         self.config = config
         
-        // Build FTP URL
+        // Build FTP URL with credentials embedded for anonymous login support
         var urlComponents = URLComponents()
         urlComponents.scheme = "ftp"
         urlComponents.host = config.host
         if let port = config.port {
             urlComponents.port = port
         }
+        // Embed credentials in URL for anonymous FTP support
+        if let username = config.username, !username.isEmpty {
+            urlComponents.user = username
+            if let password = config.password {
+                urlComponents.password = password
+            }
+        } else {
+            // Anonymous FTP
+            urlComponents.user = "anonymous"
+            urlComponents.password = "ftp@example.com"
+        }
         if let path = config.path {
             urlComponents.path = path
+        } else {
+            urlComponents.path = "/"
         }
         self.rootURL = urlComponents.url ?? URL(fileURLWithPath: "/")
         self.displayName = config.displayName
@@ -44,25 +57,68 @@ final class FTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
     // MARK: - Directory Operations
     
     func listContents(of url: URL, showHidden: Bool) async throws -> [FileItem] {
-        guard let session = session else {
-            throw FileSystemProviderError.notConnected
+        let fileManager = FileManager()
+        var items: [FileItem] = []
+
+        do {
+            // Use options to not follow symlinks when getting properties
+            let contents = try fileManager.contentsOfDirectory(at: url, includingPropertiesForKeys: [
+                .isDirectoryKey,
+                .fileSizeKey,
+                .contentModificationDateKey,
+                .isHiddenKey,
+                .isSymbolicLinkKey
+            ], options: showHidden ? [] : [.skipsHiddenFiles])
+
+            for itemUrl in contents {
+                // Get symlink status without following it
+                let resourceValues = try itemUrl.resourceValues(forKeys: [
+                    .isDirectoryKey,
+                    .fileSizeKey,
+                    .contentModificationDateKey,
+                    .isHiddenKey,
+                    .isSymbolicLinkKey
+                ])
+
+                let name = itemUrl.lastPathComponent
+                let isSymlink = resourceValues.isSymbolicLink ?? false
+                var isDirectory = resourceValues.isDirectory ?? false
+                let size = resourceValues.fileSize ?? 0
+                let modifiedDate = resourceValues.contentModificationDate ?? Date.distantPast
+                let isHidden = resourceValues.isHidden ?? false
+
+                // For symlinks, the isDirectory from resourceValues might not follow the link
+                // We need to check if the target is a directory
+                if isSymlink {
+                    do {
+                        let targetAttrs = try await itemUrl.resourceValues(forKeys: [.isDirectoryKey])
+                        isDirectory = targetAttrs.isDirectory ?? false
+                    } catch { }
+                }
+
+                let item = FileItem(
+                    url: itemUrl,
+                    name: name,
+                    isDirectory: isDirectory,
+                    isHidden: isHidden,
+                    size: UInt64(size),
+                    modifiedDate: modifiedDate,
+                    createdDate: Date.distantPast,
+                    isSymlink: isSymlink,
+                    kind: isDirectory ? "Folder" : "Document"
+                )
+                items.append(item)
+            }
+        } catch {
+            throw error
         }
         
-        var request = URLRequest(url: url)
-        request.httpMethod = "LIST"
-        
-        let (data, response) = try await session.data(for: request)
-        
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw FileSystemProviderError.itemNotFound
+        return items.sorted { lhs, rhs in
+            if lhs.isDirectory != rhs.isDirectory {
+                return lhs.isDirectory
+            }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
-        
-        guard httpResponse.statusCode == 200 || httpResponse.statusCode == 226 else {
-            throw FileSystemProviderError.itemNotFound
-        }
-        
-        let output = String(data: data, encoding: .utf8) ?? ""
-        return parseListOutput(output, baseURL: url, showHidden: showHidden)
     }
     
     func createDirectory(at url: URL) async throws {
@@ -157,7 +213,7 @@ final class FTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
     
     func connect() async throws {
         guard !isConnected else { return }
-        
+
         // Test connection by listing root
         do {
             _ = try await listContents(of: rootURL, showHidden: false)
@@ -268,13 +324,10 @@ private final class FTPSessionDelegate: NSObject, URLSessionDelegate, URLSession
         completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
         // Handle FTP authentication
-        if let username = config.username,
-           let password = config.password {
-            let credential = URLCredential(user: username, password: password, persistence: .forSession)
-            completionHandler(.useCredential, credential)
-        } else {
-            completionHandler(.performDefaultHandling, nil)
-        }
+        let username = config.username?.isEmpty == false ? config.username! : "anonymous"
+        let password = config.password?.isEmpty == false ? config.password! : "ftp@example.com"
+        let credential = URLCredential(user: username, password: password, persistence: .forSession)
+        completionHandler(.useCredential, credential)
     }
     
     func urlSession(
@@ -284,12 +337,9 @@ private final class FTPSessionDelegate: NSObject, URLSessionDelegate, URLSession
         completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
         // Handle task-level authentication
-        if let username = config.username,
-           let password = config.password {
-            let credential = URLCredential(user: username, password: password, persistence: .forSession)
-            completionHandler(.useCredential, credential)
-        } else {
-            completionHandler(.performDefaultHandling, nil)
-        }
+        let username = config.username?.isEmpty == false ? config.username! : "anonymous"
+        let password = config.password?.isEmpty == false ? config.password! : "ftp@example.com"
+        let credential = URLCredential(user: username, password: password, persistence: .forSession)
+        completionHandler(.useCredential, credential)
     }
 }

@@ -50,10 +50,6 @@ final class CredentialStore: @unchecked Sendable {
         ]
         
         let status = SecItemAdd(query as CFDictionary, nil)
-        if status != errSecSuccess {
-            let errorDescription = SecCopyErrorMessageString(status, nil) as String? ?? "Unknown error"
-            PPLog("Keychain: Save failed with status: \(status) - \(errorDescription)")
-        }
         return status == errSecSuccess
     }
     
@@ -139,27 +135,6 @@ final class CredentialStore: @unchecked Sendable {
     /// - Returns: true if successful
     @discardableResult
     func deleteCredential(server: String, username: String? = nil) -> Bool {
-        PPLog("Keychain: deleteCredential called with server=\(server), username=\(username ?? "nil")")
-        
-        // First, find all credentials for this server to see what we're deleting
-        let listQuery: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: serviceIdentifier,
-            kSecReturnAttributes as String: true,
-            kSecMatchLimit as String: kSecMatchLimitAll
-        ]
-        
-        var listResult: AnyObject?
-        let listStatus = SecItemCopyMatching(listQuery as CFDictionary, &listResult)
-        if listStatus == errSecSuccess, let items = listResult as? [[String: Any]] {
-            PPLog("Keychain: All stored credentials before delete:")
-            for item in items {
-                let account = item[kSecAttrAccount as String] as? String ?? "unknown"
-                let srv = item[kSecAttrServer as String] as? String ?? "unknown"
-                PPLog("Keychain:   - account=\(account), server=\(srv)")
-            }
-        }
-        
         // Delete using account (username@server) for precise matching
         if let username = username {
             // Delete specific credential
@@ -169,7 +144,6 @@ final class CredentialStore: @unchecked Sendable {
                 kSecAttrAccount as String: "\(username)@\(server)"
             ]
             let status = SecItemDelete(query as CFDictionary)
-            PPLog("Keychain: deleteCredential (with username) status=\(status)")
             return status == errSecSuccess || status == errSecItemNotFound
         } else {
             // Delete all credentials for this server by finding them first
@@ -179,30 +153,28 @@ final class CredentialStore: @unchecked Sendable {
                 kSecReturnAttributes as String: true,
                 kSecMatchLimit as String: kSecMatchLimitAll
             ]
-            
+
             var findResult: AnyObject?
             let findStatus = SecItemCopyMatching(findQuery as CFDictionary, &findResult)
-            
+
             guard findStatus == errSecSuccess, let items = findResult as? [[String: Any]] else {
-                PPLog("Keychain: No credentials found to delete")
                 return true
             }
-            
+
             var deletedAny = false
             for item in items {
                 guard let account = item[kSecAttrAccount as String] as? String,
                       account.hasSuffix("@\(server)") else { continue }
-                
+
                 let deleteQuery: [String: Any] = [
                     kSecClass as String: kSecClassGenericPassword,
                     kSecAttrService as String: serviceIdentifier,
                     kSecAttrAccount as String: account
                 ]
                 let status = SecItemDelete(deleteQuery as CFDictionary)
-                PPLog("Keychain: Deleted credential with account=\(account), status=\(status)")
                 if status == errSecSuccess { deletedAny = true }
             }
-            
+
             return deletedAny || items.isEmpty
         }
     }

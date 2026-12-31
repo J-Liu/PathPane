@@ -48,8 +48,17 @@ final class SFTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
                 if !showHidden && name.hasPrefix(".") { continue }
                 
                 let attrs = component.attributes
-                let isDirectory = Self.isDirectory(attrs)
+                var isDirectory = Self.isDirectory(attrs)
                 let isSymlink = Self.isSymlink(attrs)
+                
+                // For symlinks, try to get target attributes to determine if it's a directory
+                if isSymlink {
+                    let filePath = url.appendingPathComponent(name).path
+                    do {
+                        let targetAttrs = try await sftp.getAttributes(at: filePath)
+                        isDirectory = Self.isDirectory(targetAttrs)
+                    } catch { }
+                }
                 
                 let fileUrl = url.appendingPathComponent(name)
                 

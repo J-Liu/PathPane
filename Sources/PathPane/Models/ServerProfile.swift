@@ -138,19 +138,16 @@ final class ServerProfileManager: ObservableObject {
     
     /// Remove a profile
     func removeProfile(_ profile: ServerProfile) {
-        PPLog("removeProfile: Removing profile '\(profile.name)' with id=\(profile.id), credentialKey=\(profile.credentialKey), savePassword=\(profile.savePassword)")
-        
         profiles.removeAll { $0.id == profile.id }
         if defaultProfileId == profile.id {
             defaultProfileId = profiles.first?.id
         }
-        
+
         // Delete associated Keychain credential
         if profile.savePassword {
-            PPLog("removeProfile: Deleting credential for profile '\(profile.name)'")
             _ = CredentialStore.shared.deleteCredential(server: profile.credentialKey)
         }
-        
+
         saveProfiles()
         NotificationCenter.default.post(name: .serverProfilesDidChange, object: nil)
     }

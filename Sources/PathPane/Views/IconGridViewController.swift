@@ -1656,34 +1656,28 @@ class IconGridItem: NSCollectionViewItem {
 
     /// Get icon for remote file (SFTP, SMB, FTP) - uses Finder-style icons
     private func getIconForRemoteFile(_ item: FileItem, size: Int) -> NSImage {
-        // Folder icon - use system folder icon (Finder style)
+        var baseIcon: NSImage
+
+        // Get base icon based on file type
         if item.isDirectory {
-            // Use a local system directory to get the Finder-style folder icon
-            let icon = NSWorkspace.shared.icon(forFile: "/Library")
-            return IconRenderer.bitmap(icon, pixels: size)
+            baseIcon = NSWorkspace.shared.icon(forFile: "/Library")
+        } else {
+            // File icon - use UTType to get proper icon for the file type
+            let ext = item.url.pathExtension.lowercased()
+            if !ext.isEmpty, let utType = UTType(filenameExtension: ext) {
+                baseIcon = NSWorkspace.shared.icon(for: utType)
+            } else {
+                baseIcon = NSWorkspace.shared.icon(for: .item)
+            }
         }
 
-        // Symlink - add arrow badge to indicate shortcut
+        // Add symlink badge if needed
         if item.isSymlink {
-            // Get base icon
-            let baseIcon = NSWorkspace.shared.icon(forFile: "/Library")
             let badgedIcon = Self.addSymlinkBadge(to: baseIcon)
             return IconRenderer.bitmap(badgedIcon, pixels: size)
         }
 
-        // File icon - use UTType to get proper icon for the file type
-        let ext = item.url.pathExtension.lowercased()
-        if !ext.isEmpty {
-            if let utType = UTType(filenameExtension: ext) {
-                // Get the system icon for this file type
-                let icon = NSWorkspace.shared.icon(for: utType)
-                return IconRenderer.bitmap(icon, pixels: size)
-            }
-        }
-
-        // Default document icon
-        let icon = NSWorkspace.shared.icon(for: .item)
-        return IconRenderer.bitmap(icon, pixels: size)
+        return IconRenderer.bitmap(baseIcon, pixels: size)
     }
 
     /// Add Finder-style symlink badge (arrow on gray circle at bottom-left)
