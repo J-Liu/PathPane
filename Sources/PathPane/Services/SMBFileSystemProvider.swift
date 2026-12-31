@@ -27,7 +27,7 @@ final class SMBFileSystemProvider: FileSystemProvider, @unchecked Sendable {
 
     // MARK: - Properties
 
-    let rootURL: URL
+    private(set) var rootURL: URL  // Updated after connection when share is auto-selected
     let displayName: String
     private(set) var isConnected: Bool = false
     let isWritable: Bool = true  // SMB is typically writable
@@ -172,6 +172,8 @@ final class SMBFileSystemProvider: FileSystemProvider, @unchecked Sendable {
                 PPLog("SMB: Auto-connecting to share: \(firstShare.name)")
                 try await client.connectShare(firstShare.name)
                 self.connectedShare = firstShare.name
+                // rootURL should be "/" (share root), the share name is tracked in connectedShare
+                self.rootURL = URL(fileURLWithPath: "/")
             } else {
                 PPLog("SMB: No disk shares found")
                 throw SMBError.noDiskShares
@@ -181,6 +183,7 @@ final class SMBFileSystemProvider: FileSystemProvider, @unchecked Sendable {
         self.client = client
         isConnected = true
         PPLog("SMB: Connection complete, connected to share: \(self.connectedShare ?? "nil")")
+        PPLog("SMB: rootURL = \(self.rootURL.path)")
     }
     
     func disconnect() async {
