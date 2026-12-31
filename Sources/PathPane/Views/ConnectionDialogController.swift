@@ -182,7 +182,7 @@ final class ConnectionDialogController: NSWindowController {
         portField.stringValue = "\(profile.port ?? defaultPort)"
         usernameField.stringValue = profile.username ?? ""
         
-        // Set default path based on server type
+        // Set default path and placeholder based on server type
         if let path = profile.defaultPath {
             pathField.stringValue = path
         } else {
@@ -190,6 +190,13 @@ final class ConnectionDialogController: NSWindowController {
             case .sftp: pathField.stringValue = "~"
             case .smb, .ftp: pathField.stringValue = ""
             }
+        }
+        
+        // Set placeholder based on server type
+        switch profile.serverType {
+        case .sftp: pathField.placeholderString = "Home directory"
+        case .smb: pathField.placeholderString = "Share name (required)"
+        case .ftp: pathField.placeholderString = "Initial directory"
         }
         
         // Set type
@@ -393,7 +400,7 @@ final class ConnectionDialogController: NSWindowController {
         // Path
         pathLabel.alignment = .right
         contentView.addSubview(pathLabel)
-        pathField.placeholderString = ""  // No placeholder to avoid confusion
+        pathField.placeholderString = "Home directory"  // SFTP placeholder
         pathField.stringValue = "~"  // Default for SFTP
         pathField.bezelStyle = .roundedBezel
         pathField.isBezeled = true
@@ -573,12 +580,15 @@ final class ConnectionDialogController: NSWindowController {
         if sender == sftpButton {
             portField.stringValue = "22"
             pathField.stringValue = "~"
+            pathField.placeholderString = "Home directory"
         } else if sender == smbButton {
             portField.stringValue = "445"
             pathField.stringValue = ""
+            pathField.placeholderString = "Share name (required)"
         } else if sender == ftpButton {
             portField.stringValue = "21"
             pathField.stringValue = ""
+            pathField.placeholderString = "Initial directory"
         }
         updateKeyTypeAvailability()
     }

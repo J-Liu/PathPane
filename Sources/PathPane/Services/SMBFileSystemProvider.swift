@@ -147,19 +147,9 @@ final class SMBFileSystemProvider: FileSystemProvider, @unchecked Sendable {
             try await client.connectShare(shareName)
             self.connectedShare = shareName
         } else {
-            // List shares and connect to the first disk share
-            PPLog("SMB: Listing available shares...")
-            let shares = try await client.listShares()
-            PPLog("SMB: Found \(shares.count) shares: \(shares.map { $0.name })")
-            
-            if let firstShare = shares.first(where: { $0.type == .diskTree || $0.type.isEmpty }) {
-                PPLog("SMB: Auto-connecting to share: \(firstShare.name)")
-                try await client.connectShare(firstShare.name)
-                self.connectedShare = firstShare.name
-            } else {
-                PPLog("SMB: No disk shares found")
-                throw FileSystemProviderError.itemNotFound
-            }
+            // No share specified - need user to specify one
+            PPLog("SMB: No share specified, please specify a share name in Path field")
+            throw FileSystemProviderError.itemNotFound
         }
         
         self.client = client
