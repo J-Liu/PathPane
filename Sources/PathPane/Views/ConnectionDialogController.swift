@@ -2,6 +2,7 @@
 // Copyright © 2026 Jia Liu
 
 import AppKit
+import SMBClient
 
 // MARK: - Dialog Mode
 
@@ -131,6 +132,7 @@ final class ConnectionDialogController: NSWindowController {
     private let savePasswordCheckbox = NSButton()
     private let pathField = NSTextField()
     private let pathLabel = NSTextField(labelWithString: "Path (Optional):")
+    private let browseButton = NSButton()
     
     private var cancelButton: NSButton!
     private var testButton: NSButton!
@@ -194,9 +196,15 @@ final class ConnectionDialogController: NSWindowController {
         
         // Set placeholder based on server type
         switch profile.serverType {
-        case .sftp: pathField.placeholderString = "Optional, leave empty for home"
-        case .smb: pathField.placeholderString = "Optional, auto-select if empty"
-        case .ftp: pathField.placeholderString = "Optional, leave empty for root"
+        case .sftp: 
+            pathField.placeholderString = "Optional, leave empty for home"
+            browseButton.isHidden = true
+        case .smb: 
+            pathField.placeholderString = "Select share or leave empty"
+            browseButton.isHidden = false
+        case .ftp: 
+            pathField.placeholderString = "Optional, leave empty for root"
+            browseButton.isHidden = true
         }
         
         // Set type
@@ -405,8 +413,18 @@ final class ConnectionDialogController: NSWindowController {
         pathField.bezelStyle = .roundedBezel
         pathField.isBezeled = true
         pathField.drawsBackground = true
+        pathField.refusesFirstResponder = false
         contentView.addSubview(pathField)
         keyViews.append(pathField)
+        
+        // Browse button (for SMB)
+        browseButton.title = "Browse"
+        browseButton.bezelStyle = .rounded
+        browseButton.target = self
+        browseButton.action = #selector(browseShares)
+        browseButton.refusesFirstResponder = false
+        browseButton.isHidden = true  // Only visible for SMB
+        contentView.addSubview(browseButton)
         
         // Buttons
         cancelButton = NSButton()
@@ -516,7 +534,11 @@ final class ConnectionDialogController: NSWindowController {
         
         // Path
         pathLabel.frame = NSRect(x: padding, y: y - rowHeight + 2, width: labelWidth, height: controlHeight)
-        pathField.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: inputWidth, height: controlHeight)
+        
+        let browseWidth: CGFloat = browseButton.isHidden ? 0 : 80
+        let browseSpacing: CGFloat = browseButton.isHidden ? 0 : 8
+        pathField.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: inputWidth - browseWidth - browseSpacing, height: controlHeight)
+        browseButton.frame = NSRect(x: padding + labelWidth + 12 + inputWidth - browseWidth, y: y - rowHeight + 2, width: browseWidth, height: controlHeight)
         y -= rowHeight + 10
         
         // Buttons
@@ -581,16 +603,88 @@ final class ConnectionDialogController: NSWindowController {
             portField.stringValue = "22"
             pathField.stringValue = "~"
             pathField.placeholderString = "Optional, leave empty for home"
+            browseButton.isHidden = true
         } else if sender == smbButton {
             portField.stringValue = "445"
             pathField.stringValue = ""
-            pathField.placeholderString = "Optional, auto-select if empty"
+            pathField.placeholderString = "Select share or leave empty"
+            browseButton.isHidden = false
         } else if sender == ftpButton {
             portField.stringValue = "21"
             pathField.stringValue = ""
             pathField.placeholderString = "Optional, leave empty for root"
+            browseButton.isHidden = true
         }
         updateKeyTypeAvailability()
+        relayout()
+    }
+    
+    @objc private func browseShares() {
+        // Validate host and credentials first
+        let host = hostField.stringValue.trimmingCharacters(in: .whitespaces)
+        guard !host.isEmpty else {
+            ErrorHandler.shared.showError(title: "Error", message: "Please enter a server address.")
+            return
+        }
+        
+        let username = usernameField.stringValue.isEmpty ? nil : usernameField.stringValue
+        let password = isPasswordVisible ? passwordVisibleField.stringValue : passwordSecureField.stringValue
+        let passwordToUse = password.isEmpty ? nil : password
+        
+        // Show loading indicator
+        browseButton.title = "Loading..."
+        browseButton.isEnabled = false
+        
+        Task {
+            do {
+                // Create a temporary SMB client to list shares
+                let client = SMBClient(host: host)
+                try await client.login(username: username, password: passwordToUse)
+                let shares = try await client.listShares()
+                try? await client.logoff()
+                
+                await MainActor.run {
+                    self.browseButton.title = "Browse"
+                    self.browseButton.isEnabled = true
+                    self.showShareSelectionMenu(shares: shares)
+                }
+            } catch {
+                await MainActor.run {
+                    self.browseButton.title = "Browse"
+                    self.browseButton.isEnabled = true
+                    ErrorHandler.shared.showError(
+                        title: "Connection Failed",
+                        message: "Could not list shares: \(error.localizedDescription)"
+                    )
+                }
+            }
+        }
+    }
+    
+    private func showShareSelectionMenu(shares: [Share]) {
+        // Filter to disk shares only
+        let diskShares = shares.filter { $0.type == .diskTree || $0.type.isEmpty }
+        
+        guard !diskShares.isEmpty else {
+            ErrorHandler.shared.showError(title: "No Shares", message: "No shared folders found on this server.")
+            return
+        }
+        
+        let menu = NSMenu()
+        for share in diskShares {
+            let item = NSMenuItem(title: share.name, action: #selector(selectShare(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = share.name
+            menu.addItem(item)
+        }
+        
+        let location = NSPoint(x: 0, y: browseButton.bounds.height + 4)
+        menu.popUp(positioning: nil, at: location, in: browseButton)
+    }
+    
+    @objc private func selectShare(_ sender: NSMenuItem) {
+        guard let shareName = sender.representedObject as? String else { return }
+        pathField.stringValue = shareName
     }
     
     @objc func authChanged(_ sender: NSButton) {
