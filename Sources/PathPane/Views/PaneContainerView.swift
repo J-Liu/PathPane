@@ -71,8 +71,8 @@ class PaneContainerView: NSView {
 
     // MARK: - Initialization
 
-    init(initialURL: URL = FileManager.default.homeDirectoryForCurrentUser) {
-        self.tabManager = TabManager(url: initialURL)
+    init(initialURL: URL = FileManager.default.homeDirectoryForCurrentUser, provider: FileSystemProvider? = nil) {
+        self.tabManager = TabManager(url: initialURL, provider: provider)
         super.init(frame: .zero)
         setupView()
         setupActiveTab()
@@ -433,7 +433,7 @@ class RemotePaneContainerView: PaneContainerView {
     init(provider: FileSystemProvider) {
         self.fileSystemProvider = provider
         let rootURL = provider.rootURL
-        super.init(initialURL: rootURL)
+        super.init(initialURL: rootURL, provider: provider)
         
         // Mark as remote
         isRemote = true
@@ -479,6 +479,25 @@ class RemotePaneContainerView: PaneContainerView {
     func disconnect() async {
         await fileSystemProvider?.disconnect()
     }
+    
+    /// Show disconnected state with visual indicator
+    func showDisconnectedState() {
+        isDisconnected = true
+        
+        // Get current path before disconnect
+        let currentPath = directoryState?.currentURL.path ?? contentViewController?.directoryState.currentURL.path ?? "/"
+        
+        // Clear the content view and show disconnected indicator
+        if let contentVC = contentViewController {
+            contentVC.showDisconnectedOverlay(lastPath: currentPath)
+        }
+        
+        // Update status bar
+        statusBarView?.statusText = "Disconnected"
+    }
+    
+    /// Whether the connection is currently disconnected
+    private(set) var isDisconnected: Bool = false
     
     /// Set the file system provider after initialization
     func setProvider(_ provider: FileSystemProvider) {

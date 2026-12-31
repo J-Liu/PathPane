@@ -1549,6 +1549,14 @@ class IconGridItem: NSCollectionViewItem {
 
         let pixels = size * 2  // 2x for retina
 
+        // For remote files, use SF Symbols instead of local file icons
+        if directoryState.isNetworkProvider {
+            let icon = getIconForRemoteFile(item, size: pixels)
+            iconView.image = icon
+            updateCutAppearance()
+            return
+        }
+
         // For directories, use system icon rendered as bitmap
         if item.isDirectory {
             let icon = NSWorkspace.shared.icon(forFile: item.url.path)
@@ -1642,6 +1650,91 @@ class IconGridItem: NSCollectionViewItem {
         dropHighlightView?.removeFromSuperview()
         dropHighlightView = nil
         isDropTarget = false
+    }
+
+    // MARK: - Remote File Icons
+
+    /// Get icon for remote file (SFTP, SMB, FTP) - uses Finder-style icons
+    private func getIconForRemoteFile(_ item: FileItem, size: Int) -> NSImage {
+        // Folder icon - use system folder icon (Finder style)
+        if item.isDirectory {
+            // Use a local system directory to get the Finder-style folder icon
+            let icon = NSWorkspace.shared.icon(forFile: "/Library")
+            return IconRenderer.bitmap(icon, pixels: size)
+        }
+
+        // Symlink - add arrow badge to indicate shortcut
+        if item.isSymlink {
+            // Get base icon
+            let baseIcon = NSWorkspace.shared.icon(forFile: "/Library")
+            let badgedIcon = Self.addSymlinkBadge(to: baseIcon)
+            return IconRenderer.bitmap(badgedIcon, pixels: size)
+        }
+
+        // File icon - use UTType to get proper icon for the file type
+        let ext = item.url.pathExtension.lowercased()
+        if !ext.isEmpty {
+            if let utType = UTType(filenameExtension: ext) {
+                // Get the system icon for this file type
+                let icon = NSWorkspace.shared.icon(for: utType)
+                return IconRenderer.bitmap(icon, pixels: size)
+            }
+        }
+
+        // Default document icon
+        let icon = NSWorkspace.shared.icon(for: .item)
+        return IconRenderer.bitmap(icon, pixels: size)
+    }
+
+    /// Add Finder-style symlink badge (arrow on gray circle at bottom-left)
+    private static func addSymlinkBadge(to icon: NSImage) -> NSImage {
+        let iconSize = icon.size
+        let badgeSize: CGFloat = 8
+        let result = NSImage(size: iconSize)
+
+        result.lockFocus()
+
+        // Draw original icon
+        icon.draw(in: NSRect(origin: .zero, size: iconSize))
+
+        // Badge position: bottom-left corner
+        let badgeOrigin = NSPoint(x: 1, y: 1)
+        let badgeRect = NSRect(origin: badgeOrigin, size: NSSize(width: badgeSize, height: badgeSize))
+
+        // Draw 3D-style light gray circle (like a small button)
+        let grayColor = NSColor(white: 0.9, alpha: 1.0)
+        grayColor.setFill()
+        let circlePath = NSBezierPath(ovalIn: badgeRect)
+        circlePath.fill()
+
+        // Draw subtle border for 3D effect
+        NSColor(white: 0.7, alpha: 1.0).setStroke()
+        circlePath.lineWidth = 0.5
+        circlePath.stroke()
+
+        // Draw the arrow symbol (rotated 45 degrees counter-clockwise)
+        if let arrowImage = NSImage(systemSymbolName: "arrowshape.turn.up.forward.fill", accessibilityDescription: nil) {
+            let config = NSImage.SymbolConfiguration(pointSize: 5, weight: .regular)
+            let configuredArrow = arrowImage.withSymbolConfiguration(config) ?? arrowImage
+
+            // Calculate arrow position
+            let arrowSize: CGFloat = 5
+            let arrowX = badgeOrigin.x + (badgeSize - arrowSize) / 2
+            let arrowY = badgeOrigin.y + (badgeSize - arrowSize) / 2
+
+            // Save graphics state for rotation
+            let transform = NSAffineTransform()
+            transform.translateX(by: arrowX + arrowSize / 2, yBy: arrowY + arrowSize / 2)
+            transform.rotate(byDegrees: 45)  // Counter-clockwise 45 degrees (positive = CCW in macOS)
+            transform.translateX(by: -arrowSize / 2, yBy: -arrowSize / 2)
+            transform.concat()
+
+            // Draw arrow
+            configuredArrow.draw(in: NSRect(x: 0, y: 0, width: arrowSize, height: arrowSize))
+        }
+
+        result.unlockFocus()
+        return result
     }
 
     private var thumbnailTask: Task<Void, Never>?

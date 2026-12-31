@@ -236,8 +236,8 @@ class MainWindowController: NSWindowController {
     
     private func connectToServer(_ profile: ServerProfile?) {
         guard let profile = profile else { return }
-        // TODO: Implement actual connection logic in later phases
-        print("Connect to: \(profile.displayName)")
+        PPLog("connectToServer: Connecting to \(profile.displayName)")
+        connectToServerProfile(profile)
     }
     
     private func showConnectionDialog() {
@@ -249,8 +249,27 @@ class MainWindowController: NSWindowController {
     }
     
     private func handleConnection(profile: ServerProfile, password: String?) {
+        PPLog("handleConnection: Starting connection for \(profile.name)")
+        PPLog("handleConnection: profile.defaultPath = \(profile.defaultPath ?? "nil")")
+        PPLog("handleConnection: lastRemotePath = \(lastRemotePath ?? "nil")")
+        
         // Save profile to ServerProfileManager
         ServerProfileManager.shared.addProfile(profile)
+        PPLog("handleConnection: Profile saved")
+        
+        // Use last remote path if this is a reconnection
+        var connectionPath = profile.defaultPath
+        if let lastPath = lastRemotePath {
+            // Always use last path on reconnection, ignore profile default
+            connectionPath = lastPath
+            PPLog("handleConnection: Using last remote path: \(lastPath)")
+        }
+        
+        // If no path specified, use ~ for home directory
+        if connectionPath == nil || connectionPath!.isEmpty {
+            connectionPath = "~"
+            PPLog("handleConnection: No path specified, using ~ for home directory")
+        }
         
         // Create connection config and connect
         let config = FileSystemConnectionConfig(
@@ -259,32 +278,52 @@ class MainWindowController: NSWindowController {
             port: profile.port,
             username: profile.username,
             password: password,
-            path: profile.defaultPath
+            path: connectionPath
         )
+        PPLog("handleConnection: Config created with path: \(connectionPath ?? "nil"), calling connectToRemotePane")
+        
+        // Clear last remote path after using it
+        lastRemotePath = nil
         
         connectToRemotePane(config: config)
     }
     
     private func connectToRemotePane(config: FileSystemConnectionConfig) {
+        PPLog("connectToRemotePane: Starting Task")
         Task {
+            PPLog("connectToRemotePane: Inside Task, calling createConnection")
             do {
                 // Connect to server
                 let connection = try await NetworkManager.shared.createConnection(config: config)
+                PPLog("connectToRemotePane: Connection established")
                 
                 await MainActor.run {
+                    PPLog("connectToRemotePane: Creating RemotePaneContainerView")
                     // Create or update remote pane with the connected provider
                     let remotePane = RemotePaneContainerView(provider: connection.provider)
+                    PPLog("connectToRemotePane: RemotePaneContainerView created")
+                    
+                    // Enable dual pane mode first
+                    isDualPaneMode = true
+                    dualPaneContainer?.isDualPaneMode = true
+                    
                     dualPaneContainer?.setRightPane(remotePane)
+                    PPLog("connectToRemotePane: Right pane set")
                     
                     // Update right content view controller reference
                     rightContentViewController = remotePane.contentViewController
+                    PPLog("connectToRemotePane: Right content VC set")
                     
                     // Focus on right pane
                     activePane = .right
                     dualPaneContainer?.leftPaneContainer?.isActive = false
                     dualPaneContainer?.rightPaneContainer?.isActive = true
+                    updateDualPaneButtonState()
+                    updateTabBar()
+                    PPLog("connectToRemotePane: Done")
                 }
             } catch {
+                PPLog("connectToRemotePane: Error - \(error.localizedDescription)")
                 await MainActor.run {
                     ErrorHandler.shared.showError(
                         title: "Connection Failed",
@@ -1149,6 +1188,42 @@ class MainWindowController: NSWindowController {
             dualPaneButton?.contentTintColor = .controlAccentColor
         } else {
             dualPaneButton?.contentTintColor = .labelColor
+        }
+    }
+    
+    // MARK: - Remote Connection
+    
+    /// Last path for reconnection
+    private var lastRemotePath: String?
+    
+    @objc func disconnectRemoteConnection() {
+        guard isDualPaneMode, let rightPane = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView else {
+            PPLog("disconnectRemoteConnection: Not in dual pane mode or right pane is not RemotePaneContainerView")
+            return
+        }
+        
+        PPLog("disconnectRemoteConnection: Disconnecting from remote server")
+        
+        // Save current path for reconnection - get from DirectoryState
+        if let dirState = rightPane.directoryState {
+            let currentPath = dirState.currentURL.path
+            PPLog("disconnectRemoteConnection: DirectoryState currentURL = \(currentPath)")
+            lastRemotePath = currentPath
+        } else if let contentVC = rightPane.contentViewController {
+            let currentPath = contentVC.directoryState.currentURL.path
+            PPLog("disconnectRemoteConnection: ContentVC DirectoryState currentURL = \(currentPath)")
+            lastRemotePath = currentPath
+        }
+        PPLog("disconnectRemoteConnection: Saved last path: \(lastRemotePath ?? "nil")")
+        
+        // Disconnect from remote server
+        Task {
+            await rightPane.disconnect()
+            
+            await MainActor.run {
+                // Show disconnected state
+                rightPane.showDisconnectedState()
+            }
         }
     }
 
@@ -2324,45 +2399,13 @@ class MainWindowController: NSWindowController {
     }
     
     func connectToServerProfile(_ profile: ServerProfile) {
-        // Load password from Keychain with Touch ID verification
-        if profile.savePassword, let username = profile.username {
-            CredentialStore.shared.loadCredentialAsync(
-                server: profile.credentialKey,
-                username: username
-            ) { [weak self] result in
-                guard let self = self else { return }
-                let password = result?.password
-                let config = FileSystemConnectionConfig(
-                    serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
-                    host: profile.host,
-                    port: profile.port,
-                    username: profile.username,
-                    password: password,
-                    path: profile.defaultPath
-                )
-                self.connectToServer(config: config)
-            }
-        } else {
-            // No saved password, connect without
-            let config = FileSystemConnectionConfig(
-                serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
-                host: profile.host,
-                port: profile.port,
-                username: profile.username,
-                password: nil,
-                path: profile.defaultPath
-            )
-            connectToServer(config: config)
-        }
-    }
-    
-    @objc func quickConnectToDefaultServer() {
-        guard let profile = ServerProfileManager.shared.defaultProfile else {
-            ErrorHandler.shared.showError(
-                title: "No Default Server",
-                message: "No default server configured. Use Connect to Server to add one."
-            )
-            return
+        PPLog("connectToServerProfile: profile.defaultPath = \(profile.defaultPath ?? "nil")")
+        
+        // Determine connection path - use ~ if not specified
+        var connectionPath = profile.defaultPath
+        if connectionPath == nil || connectionPath!.isEmpty {
+            connectionPath = "~"
+            PPLog("connectToServerProfile: No path specified, using ~ for home directory")
         }
         
         // Load password from Keychain with Touch ID verification
@@ -2379,8 +2422,9 @@ class MainWindowController: NSWindowController {
                     port: profile.port,
                     username: profile.username,
                     password: password,
-                    path: profile.defaultPath
+                    path: connectionPath
                 )
+                PPLog("connectToServerProfile: config.path = \(config.path ?? "nil")")
                 self.connectToServer(config: config)
             }
         } else {
@@ -2391,8 +2435,67 @@ class MainWindowController: NSWindowController {
                 port: profile.port,
                 username: profile.username,
                 password: nil,
-                path: profile.defaultPath
+                path: connectionPath
             )
+            PPLog("connectToServerProfile: config.path = \(config.path ?? "nil")")
+            connectToServer(config: config)
+        }
+    }
+    
+    @objc func quickConnectToDefaultServer() {
+        guard let profile = ServerProfileManager.shared.defaultProfile else {
+            ErrorHandler.shared.showError(
+                title: "No Default Server",
+                message: "No default server configured. Use Connect to Server to add one."
+            )
+            return
+        }
+        
+        // Use last remote path if available, otherwise use profile default
+        var connectionPath = profile.defaultPath
+        if let lastPath = lastRemotePath {
+            connectionPath = lastPath
+            PPLog("quickConnectToDefaultServer: Using last remote path: \(lastPath)")
+        }
+        
+        // If no path specified, use ~ for home directory
+        if connectionPath == nil || connectionPath!.isEmpty {
+            connectionPath = "~"
+            PPLog("quickConnectToDefaultServer: No path specified, using ~ for home directory")
+        }
+        
+        // Load password from Keychain with Touch ID verification
+        if profile.savePassword, let username = profile.username {
+            CredentialStore.shared.loadCredentialAsync(
+                server: profile.credentialKey,
+                username: username
+            ) { [weak self] result in
+                guard let self = self else { return }
+                let password = result?.password
+                let config = FileSystemConnectionConfig(
+                    serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
+                    host: profile.host,
+                    port: profile.port,
+                    username: profile.username,
+                    password: password,
+                    path: connectionPath
+                )
+                // Clear last remote path after using it
+                self.lastRemotePath = nil
+                self.connectToServer(config: config)
+            }
+        } else {
+            // No saved password, connect without
+            let config = FileSystemConnectionConfig(
+                serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
+                host: profile.host,
+                port: profile.port,
+                username: profile.username,
+                password: nil,
+                path: connectionPath
+            )
+            // Clear last remote path after using it
+            lastRemotePath = nil
             self.connectToRemotePane(config: config)
         }
     }

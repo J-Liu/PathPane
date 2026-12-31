@@ -39,12 +39,22 @@ final class ServerMenuHandler: NSObject {
             let defaultItem = NSMenuItem(
                 title: "Connect to Default",
                 action: #selector(connectToDefault),
-                keyEquivalent: ""
+                keyEquivalent: "k"
             )
+            defaultItem.keyEquivalentModifierMask = [.shift, .command]
             defaultItem.target = self
             defaultItem.isEnabled = ServerProfileManager.shared.defaultProfile != nil
             menu.addItem(defaultItem)
         }
+        
+        // Disconnect
+        let disconnectItem = NSMenuItem(
+            title: "Disconnect",
+            action: Selector(("disconnectRemoteConnection")),
+            keyEquivalent: "e"
+        )
+        disconnectItem.target = nil  // First responder
+        menu.addItem(disconnectItem)
         
         menu.addItem(NSMenuItem.separator())
         
@@ -168,6 +178,28 @@ final class ConnectionButtonView: NSView {
         
         menu.addItem(NSMenuItem.separator())
         
+        // Connect to Default
+        let defaultItem = NSMenuItem(
+            title: "Connect to Default",
+            action: #selector(connectToDefault),
+            keyEquivalent: "k"
+        )
+        defaultItem.keyEquivalentModifierMask = [.shift, .command]
+        defaultItem.target = self
+        defaultItem.isEnabled = ServerProfileManager.shared.defaultProfile != nil
+        menu.addItem(defaultItem)
+        
+        // Disconnect
+        let disconnectItem = NSMenuItem(
+            title: "Disconnect",
+            action: Selector(("disconnectRemoteConnection")),
+            keyEquivalent: "e"
+        )
+        disconnectItem.target = nil  // First responder
+        menu.addItem(disconnectItem)
+        
+        menu.addItem(NSMenuItem.separator())
+        
         let newItem = NSMenuItem(
             title: "New Connection...",
             action: #selector(openNewConnection),
@@ -187,6 +219,10 @@ final class ConnectionButtonView: NSView {
     
     @objc private func openNewConnection() {
         onOpenConnectionDialog?()
+    }
+    
+    @objc private func connectToDefault() {
+        onConnect?(ServerProfileManager.shared.defaultProfile)
     }
     
     // MARK: - Layout

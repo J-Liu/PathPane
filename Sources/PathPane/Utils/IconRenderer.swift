@@ -10,6 +10,16 @@ enum IconRenderer {
     
     /// Convert an NSImage to a fully decoded bitmap at the specified pixel size.
     static func bitmap(_ image: NSImage, pixels: Int) -> NSImage {
+        // Check if this is a template image (SF Symbol) - they don't need bitmap conversion
+        if image.isTemplate {
+            // Just set the size and return
+            let sizedImage = NSImage(size: NSSize(width: pixels / 2, height: pixels / 2))
+            sizedImage.lockFocus()
+            image.draw(in: NSRect(x: 0, y: 0, width: pixels / 2, height: pixels / 2))
+            sizedImage.unlockFocus()
+            return sizedImage
+        }
+        
         var rect = NSRect(x: 0, y: 0, width: pixels, height: pixels)
         guard let source = image.cgImage(forProposedRect: &rect, context: nil, hints: nil),
               let decoded = decode(source, maxPixels: pixels)

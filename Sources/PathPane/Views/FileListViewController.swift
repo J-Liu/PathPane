@@ -1174,6 +1174,92 @@ extension FileListViewController: NSTableViewDelegate {
     
     // MARK: - Cell Creation
 
+    // MARK: - Icon Helpers
+    
+    /// Get icon for remote file (SFTP, SMB, FTP) - uses Finder-style icons
+    private func getIconForRemoteFile(_ item: FileItem) -> NSImage {
+        // Folder icon - use system folder icon (Finder style)
+        if item.isDirectory {
+            // Use a local system directory to get the Finder-style folder icon
+            let icon = NSWorkspace.shared.icon(forFile: "/Library")
+            return icon
+        }
+
+        // Symlink - add arrow badge to indicate shortcut
+        if item.isSymlink {
+            // Get base icon (folder or file based on what it links to)
+            let baseIcon = NSWorkspace.shared.icon(forFile: "/Library")
+            return Self.addSymlinkBadge(to: baseIcon)
+        }
+
+        // File icon - use UTType to get proper icon for the file type
+        let ext = item.url.pathExtension.lowercased()
+        if !ext.isEmpty {
+            if let utType = UTType(filenameExtension: ext) {
+                // Get the system icon for this file type
+                let icon = NSWorkspace.shared.icon(for: utType)
+                return icon
+            }
+        }
+
+        // Default document icon
+        let icon = NSWorkspace.shared.icon(for: .item)
+        return icon
+    }
+
+    /// Add Finder-style symlink badge (arrow on gray circle at bottom-left)
+    private static func addSymlinkBadge(to icon: NSImage) -> NSImage {
+        let iconSize = icon.size
+        let badgeSize: CGFloat = 8
+        let result = NSImage(size: iconSize)
+
+        result.lockFocus()
+
+        // Draw original icon
+        icon.draw(in: NSRect(origin: .zero, size: iconSize))
+
+        // Badge position: bottom-left corner
+        let badgeOrigin = NSPoint(x: 1, y: 1)
+        let badgeRect = NSRect(origin: badgeOrigin, size: NSSize(width: badgeSize, height: badgeSize))
+
+        // Draw 3D-style light gray circle (like a small button)
+        let grayColor = NSColor(white: 0.9, alpha: 1.0)
+        grayColor.setFill()
+        let circlePath = NSBezierPath(ovalIn: badgeRect)
+        circlePath.fill()
+
+        // Draw subtle border for 3D effect
+        NSColor(white: 0.7, alpha: 1.0).setStroke()
+        circlePath.lineWidth = 0.5
+        circlePath.stroke()
+
+        // Draw the arrow symbol (rotated 45 degrees counter-clockwise)
+        if let arrowImage = NSImage(systemSymbolName: "arrowshape.turn.up.forward.fill", accessibilityDescription: nil) {
+            let config = NSImage.SymbolConfiguration(pointSize: 5, weight: .regular)
+            let configuredArrow = arrowImage.withSymbolConfiguration(config) ?? arrowImage
+
+            // Calculate arrow position (center of badge, offset slightly)
+            let arrowSize: CGFloat = 5
+            let arrowX = badgeOrigin.x + (badgeSize - arrowSize) / 2
+            let arrowY = badgeOrigin.y + (badgeSize - arrowSize) / 2
+
+            // Save graphics state for rotation
+            let transform = NSAffineTransform()
+            transform.translateX(by: arrowX + arrowSize / 2, yBy: arrowY + arrowSize / 2)
+            transform.rotate(byDegrees: 45)  // Counter-clockwise 45 degrees (positive = CCW in macOS)
+            transform.translateX(by: -arrowSize / 2, yBy: -arrowSize / 2)
+            transform.concat()
+
+            // Draw arrow
+            configuredArrow.draw(in: NSRect(x: 0, y: 0, width: arrowSize, height: arrowSize))
+        }
+
+        result.unlockFocus()
+        return result
+    }
+    
+    // MARK: - Cell Creation
+    
     private func createNameCell(for item: FileItem, row: Int) -> NSView? {
         let cellIdentifier = NSUserInterfaceItemIdentifier("NameCell")
         var cell = tableView.makeView(withIdentifier: cellIdentifier, owner: nil) as? NSTableCellView
@@ -1227,7 +1313,18 @@ extension FileListViewController: NSTableViewDelegate {
         }
 
         cell?.textField?.stringValue = FileNameFormatter.format(item.name)
-        let icon = NSWorkspace.shared.icon(forFile: item.url.path)
+        
+        // Get icon - use different method for remote files
+        print("[DEBUG] createNameCell: \(item.name), isNetworkProvider=\(directoryState.isNetworkProvider)")
+        PPLog("FileListViewController: createNameCell - directoryState.isNetworkProvider = \(directoryState.isNetworkProvider)")
+        let icon: NSImage
+        if directoryState.isNetworkProvider {
+            // For remote files, use icon based on type/extension
+            icon = getIconForRemoteFile(item)
+            PPLog("FileListViewController: Using remote icon for \(item.name), isDirectory=\(item.isDirectory)")
+        } else {
+            icon = NSWorkspace.shared.icon(forFile: item.url.path)
+        }
         cell?.imageView?.image = IconRenderer.bitmap(icon, pixels: 32) // 2x for retina
 
         // Update tag indicator asynchronously

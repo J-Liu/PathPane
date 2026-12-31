@@ -777,7 +777,7 @@ final class ConnectionDialogController: NSWindowController {
             host: host,
             port: port,
             username: username.isEmpty ? nil : username,
-            defaultPath: path == "~" ? nil : path,
+            defaultPath: path.isEmpty ? nil : path,
             authType: authType,
             keyId: isKeyAuth ? selectedKeyPath : nil,
             savePassword: savePassword

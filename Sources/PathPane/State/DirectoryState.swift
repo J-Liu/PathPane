@@ -167,6 +167,9 @@ class DirectoryState {
         self.fileSystemProvider = provider ?? LocalFileSystemProvider()
         self.isNetworkProvider = !(self.fileSystemProvider is LocalFileSystemProvider)
         
+        PPLog("DirectoryState: init - provider type: \(type(of: self.fileSystemProvider))")
+        PPLog("DirectoryState: init - isNetworkProvider: \(self.isNetworkProvider)")
+        
         // Load sort settings
         self.sortBy = Self.loadSortBy(for: initialURL)
         self.sortAscending = Self.loadSortAscending(for: initialURL)
@@ -183,9 +186,7 @@ class DirectoryState {
     ///   - completion: Completion handler called after loading
     ///   - addToHistory: Whether to add to navigation history (default: true)
     func load(url: URL, completion: LoadCompletion? = nil, addToHistory: Bool = true) {
-        // Debug: print call stack to find who is calling load with addToHistory=true
-        if addToHistory {
-        }
+        PPLog("DirectoryState: load called for \(url.path)")
         self.loadCompletion = completion
 
         // Exit virtual mode when loading a directory
@@ -216,8 +217,10 @@ class DirectoryState {
         }
 
         Task {
+            PPLog("DirectoryState: Starting listContents task")
             do {
                 let loadedItems = try await fileSystemProvider.listContents(of: url, showHidden: showHiddenFiles)
+                PPLog("DirectoryState: listContents returned \(loadedItems.count) items")
                 await MainActor.run {
                     self.items = loadedItems
                     self.sortItems()

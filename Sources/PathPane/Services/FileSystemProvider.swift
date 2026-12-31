@@ -143,9 +143,8 @@ struct FileSystemConnectionConfig: Sendable {
         if let password = password {
             components.password = password
         }
-        if let path = path {
-            components.path = path
-        }
+        // Default to root path "/" for remote file systems
+        components.path = path ?? "/"
         return components.url
     }
     

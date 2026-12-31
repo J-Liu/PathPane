@@ -829,4 +829,99 @@ class ContentViewController: NSViewController {
             columnViewController?.view.window?.makeFirstResponder(columnViewController?.view)
         }
     }
+    
+    // MARK: - Disconnected State
+    
+    private var disconnectedOverlayView: NSView?
+    
+    /// Show disconnected overlay for remote connections
+    func showDisconnectedOverlay(lastPath: String) {
+        // Remove any existing overlay
+        disconnectedOverlayView?.removeFromSuperview()
+        
+        // Create overlay view
+        let overlay = NSView()
+        overlay.translatesAutoresizingMaskIntoConstraints = false
+        overlay.wantsLayer = true
+        
+        // Light red background
+        overlay.layer?.backgroundColor = NSColor(red: 1.0, green: 0.95, blue: 0.95, alpha: 1.0).cgColor
+        
+        // Create diagonal stripe pattern
+        let stripePattern = createDiagonalStripePattern()
+        overlay.layer?.contents = stripePattern
+        
+        // Add message
+        let messageLabel = NSTextField(labelWithString: "Connection Disconnected")
+        messageLabel.translatesAutoresizingMaskIntoConstraints = false
+        messageLabel.font = NSFont.systemFont(ofSize: 18, weight: .medium)
+        messageLabel.textColor = NSColor.systemGray
+        messageLabel.alignment = .center
+        
+        let hintLabel = NSTextField(labelWithString: "Press ⇧⌘K to reconnect  •  ⌘D to close pane")
+        hintLabel.translatesAutoresizingMaskIntoConstraints = false
+        hintLabel.font = NSFont.systemFont(ofSize: 13)
+        hintLabel.textColor = NSColor.secondaryLabelColor
+        hintLabel.alignment = .center
+        
+        let pathLabel = NSTextField(labelWithString: "Last location: \(lastPath)")
+        pathLabel.translatesAutoresizingMaskIntoConstraints = false
+        pathLabel.font = NSFont.systemFont(ofSize: 11)
+        pathLabel.textColor = NSColor.tertiaryLabelColor
+        pathLabel.alignment = .center
+        
+        overlay.addSubview(messageLabel)
+        overlay.addSubview(hintLabel)
+        overlay.addSubview(pathLabel)
+        
+        NSLayoutConstraint.activate([
+            messageLabel.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            messageLabel.centerYAnchor.constraint(equalTo: overlay.centerYAnchor, constant: -20),
+            hintLabel.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            hintLabel.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 8),
+            pathLabel.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+            pathLabel.topAnchor.constraint(equalTo: hintLabel.bottomAnchor, constant: 4)
+        ])
+        
+        // Add overlay to container
+        containerView.addSubview(overlay)
+        
+        NSLayoutConstraint.activate([
+            overlay.topAnchor.constraint(equalTo: containerView.topAnchor),
+            overlay.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            overlay.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            overlay.bottomAnchor.constraint(equalTo: containerView.bottomAnchor)
+        ])
+        
+        disconnectedOverlayView = overlay
+    }
+    
+    /// Create diagonal stripe pattern for disconnected state
+    private func createDiagonalStripePattern() -> CGImage? {
+        let size = CGSize(width: 8, height: 8)
+        let bitmapRep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        
+        NSGraphicsContext.saveGraphicsState()
+        let context = NSGraphicsContext(bitmapImageRep: bitmapRep)!.cgContext
+        
+        // Fill with transparent
+        context.clear(NSRect(origin: .zero, size: size))
+        
+        // Draw diagonal stripe
+        context.setStrokeColor(NSColor.systemGray.withAlphaComponent(0.15).cgColor)
+        context.setLineWidth(1)
+        context.move(to: CGPoint(x: 0, y: 0))
+        context.addLine(to: CGPoint(x: size.width, y: size.height))
+        context.strokePath()
+        
+        NSGraphicsContext.restoreGraphicsState()
+        
+        return bitmapRep.cgImage
+    }
+    
+    /// Hide disconnected overlay
+    func hideDisconnectedOverlay() {
+        disconnectedOverlayView?.removeFromSuperview()
+        disconnectedOverlayView = nil
+    }
 }

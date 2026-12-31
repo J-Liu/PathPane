@@ -110,21 +110,32 @@ class DualPaneContainerView: NSView {
                 split.subviews[1].removeFromSuperview()
             }
             split.addArrangedSubview(pane)
+            pane.isHidden = false  // Ensure it's visible
         }
 
-        updateLayout()
+        // Ensure dual pane mode is enabled
+        isDualPaneMode = true
+        
+        // Delay layout update to ensure view is properly sized
+        DispatchQueue.main.async { [weak self] in
+            self?.updateDividerPosition()
+        }
     }
 
     override func layout() {
         super.layout()
         // Update divider position after layout when in dual-pane mode
-        if isDualPaneMode, bounds.width > 0, rightContainer != nil {
-            let position = bounds.width / 2
-            // Delay to next run loop to avoid conflict with Auto Layout
-            DispatchQueue.main.async { [weak self] in
-                self?.splitView?.setPosition(position, ofDividerAt: 0)
-            }
+        if isDualPaneMode, rightContainer != nil {
+            updateDividerPosition()
         }
+    }
+    
+    private func updateDividerPosition() {
+        guard let split = splitView, isDualPaneMode, rightContainer != nil, bounds.width > 0 else { return }
+        
+        // Equal split
+        let position = bounds.width / 2
+        split.setPosition(position, ofDividerAt: 0)
     }
 
     private func updateLayout() {
@@ -134,10 +145,9 @@ class DualPaneContainerView: NSView {
             right.isHidden = !isDualPaneMode
         }
 
-        if isDualPaneMode, rightContainer != nil, bounds.width > 0 {
-            // Equal split
-            let position = bounds.width / 2
-            split.setPosition(position, ofDividerAt: 0)
+        if isDualPaneMode, rightContainer != nil {
+            // Equal split - will be set in layout() when bounds are valid
+            needsLayout = true
         }
     }
     

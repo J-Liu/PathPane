@@ -250,6 +250,15 @@ struct MenuBuilder {
         quickConnectItem.target = AppDelegate.shared
         fileMenu.addItem(quickConnectItem)
         
+        // Disconnect remote connection
+        let disconnectItem = NSMenuItem(
+            title: L("menu.disconnect"),
+            action: #selector(MainWindowController.disconnectRemoteConnection),
+            keyEquivalent: "e"
+        )
+        disconnectItem.target = nil  // Will be handled by first responder
+        fileMenu.addItem(disconnectItem)
+        
         fileMenu.addItem(NSMenuItem.separator())
         
         fileMenu.addItem(
