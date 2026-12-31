@@ -49,8 +49,9 @@ final class ServerMenuDelegate: NSObject, NSMenuDelegate {
         let newConnectionItem = NSMenuItem(
             title: L("menu.newConnection") + "...",
             action: #selector(AppDelegate.openConnectionDialog(_:)),
-            keyEquivalent: ""
+            keyEquivalent: "k"
         )
+        newConnectionItem.keyEquivalentModifierMask = .command
         newConnectionItem.target = AppDelegate.shared
         menu.addItem(newConnectionItem)
     }

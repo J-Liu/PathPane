@@ -662,8 +662,21 @@ final class ConnectionDialogController: NSWindowController {
     }
     
     private func showShareSelectionMenu(shares: [Share]) {
-        // Filter to disk shares only
-        let diskShares = shares.filter { $0.type == .diskTree || $0.type.isEmpty }
+        // Log all shares for debugging
+        for share in shares {
+            PPLog("Share: \(share.name), type: \(share.type), isEmpty: \(share.type.isEmpty)")
+        }
+        
+        // Filter to disk shares only (exclude IPC$ and printer shares)
+        // .diskTree is an empty OptionSet, so we check for empty type
+        // Also exclude IPC$ and ADMIN$ which are special administrative shares
+        let excludedNames = ["IPC$", "ADMIN$"]
+        let diskShares = shares.filter { share in
+            !excludedNames.contains(share.name) &&
+            (share.type == .diskTree || share.type.isEmpty || share.type.contains(.diskTree))
+        }
+        
+        PPLog("Filtered disk shares: \(diskShares.map { $0.name })")
         
         guard !diskShares.isEmpty else {
             ErrorHandler.shared.showError(title: "No Shares", message: "No shared folders found on this server.")

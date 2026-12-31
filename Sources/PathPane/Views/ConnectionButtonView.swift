@@ -61,8 +61,9 @@ final class ServerMenuHandler: NSObject {
         let newItem = NSMenuItem(
             title: "New Connection...",
             action: #selector(openNewConnection),
-            keyEquivalent: ""
+            keyEquivalent: "k"
         )
+        newItem.keyEquivalentModifierMask = .command
         newItem.target = self
         menu.addItem(newItem)
         
@@ -203,8 +204,9 @@ final class ConnectionButtonView: NSView {
         let newItem = NSMenuItem(
             title: "New Connection...",
             action: #selector(openNewConnection),
-            keyEquivalent: ""
+            keyEquivalent: "k"
         )
+        newItem.keyEquivalentModifierMask = .command
         newItem.target = self
         menu.addItem(newItem)
         
