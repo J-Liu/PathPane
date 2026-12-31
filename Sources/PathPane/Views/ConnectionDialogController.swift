@@ -188,8 +188,7 @@ final class ConnectionDialogController: NSWindowController {
         } else {
             switch profile.serverType {
             case .sftp: pathField.stringValue = "~"
-            case .smb: pathField.stringValue = "homes"
-            case .ftp: pathField.stringValue = ""
+            case .smb, .ftp: pathField.stringValue = ""
             }
         }
         
@@ -576,7 +575,7 @@ final class ConnectionDialogController: NSWindowController {
             pathField.stringValue = "~"
         } else if sender == smbButton {
             portField.stringValue = "445"
-            pathField.stringValue = "homes"
+            pathField.stringValue = ""
         } else if sender == ftpButton {
             portField.stringValue = "21"
             pathField.stringValue = ""

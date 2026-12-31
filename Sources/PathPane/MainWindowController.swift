@@ -272,7 +272,7 @@ class MainWindowController: NSWindowController {
             case .sftp:
                 connectionPath = "~"
                 PPLog("handleConnection: No path specified, using ~ for SFTP home directory")
-            case .smb, .ftp:
+            case .smb, .ftp, .local:
                 connectionPath = nil
                 PPLog("handleConnection: No path specified, leaving empty for \(serverType)")
             }
@@ -2417,7 +2417,7 @@ class MainWindowController: NSWindowController {
             case .sftp:
                 connectionPath = "~"
                 PPLog("connectToServerProfile: No path specified for SFTP, using ~ for home directory")
-            case .smb, .ftp:
+            case .smb, .ftp, .local:
                 connectionPath = nil  // Leave empty for SMB/FTP
                 PPLog("connectToServerProfile: No path specified for \(serverType), leaving empty")
             }
@@ -2480,7 +2480,7 @@ class MainWindowController: NSWindowController {
             case .sftp:
                 connectionPath = "~"
                 PPLog("quickConnectToDefaultServer: No path specified, using ~ for SFTP home directory")
-            case .smb, .ftp:
+            case .smb, .ftp, .local:
                 connectionPath = nil
                 PPLog("quickConnectToDefaultServer: No path specified, leaving empty for \(serverType)")
             }
