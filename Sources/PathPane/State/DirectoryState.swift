@@ -32,7 +32,7 @@ enum SortBy: String, CaseIterable {
     case dateModified = "dateModified"
     case dateCreated = "dateCreated"
     case kind = "kind"
-    
+
     var displayName: String {
         switch self {
         case .relevance: return "Relevance"
@@ -87,7 +87,7 @@ class DirectoryState {
             }
         }
     }
-    
+
     // Sorting with persistence
     var sortBy: SortBy {
         didSet {
@@ -95,21 +95,21 @@ class DirectoryState {
             sortItems()
         }
     }
-    
+
     var sortAscending: Bool {
         didSet {
             saveSortSettings()
             sortItems()
         }
     }
-    
+
     // Search
     var searchQuery: String = "" {
         didSet {
             filterItems()
         }
     }
-    
+
     // Search mode
     var isSearchMode: Bool = false
     var searchResults: [FileItem] = [] {
@@ -120,10 +120,10 @@ class DirectoryState {
             }
         }
     }
-    
+
     // Search scope
     var searchScope: SearchScope = .currentDirectory
-    
+
     // Search results count for display
     var searchResultCount: Int = 0
 
@@ -142,7 +142,10 @@ class DirectoryState {
 
     /// Check if current directory is the Trash
     var isTrashDirectory: Bool {
-        guard let trashURL = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else {
+        guard
+            let trashURL = try? FileManager.default.url(
+                for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+        else {
             return false
         }
         return currentURL == trashURL
@@ -154,7 +157,7 @@ class DirectoryState {
     private var loadCompletion: LoadCompletion?
     private let watcher = FileSystemWatcher()
     private(set) var isNetworkProvider: Bool = false
-    
+
     /// Whether the current file system provider supports write operations
     var isWritable: Bool {
         return fileSystemProvider.isWritable && fileSystemProvider.isConnected
@@ -162,14 +165,14 @@ class DirectoryState {
 
     // MARK: - Initialization
 
-    init(initialURL: URL = FileManager.default.homeDirectoryForCurrentUser, provider: FileSystemProvider? = nil) {
+    init(
+        initialURL: URL = FileManager.default.homeDirectoryForCurrentUser,
+        provider: FileSystemProvider? = nil
+    ) {
         self.currentURL = initialURL
         self.fileSystemProvider = provider ?? LocalFileSystemProvider()
         self.isNetworkProvider = !(self.fileSystemProvider is LocalFileSystemProvider)
-        
-        PPLog("DirectoryState: init - provider type: \(type(of: self.fileSystemProvider))")
-        PPLog("DirectoryState: init - isNetworkProvider: \(self.isNetworkProvider)")
-        
+
         // Load sort settings
         self.sortBy = Self.loadSortBy(for: initialURL)
         self.sortAscending = Self.loadSortAscending(for: initialURL)
@@ -186,12 +189,11 @@ class DirectoryState {
     ///   - completion: Completion handler called after loading
     ///   - addToHistory: Whether to add to navigation history (default: true)
     func load(url: URL, completion: LoadCompletion? = nil, addToHistory: Bool = true) {
-        PPLog("DirectoryState: load called for \(url.path)")
         self.loadCompletion = completion
 
         // Exit virtual mode when loading a directory
         virtualMode = .none
-        
+
         // Exit search mode when loading a directory
         isSearchMode = false
         searchQuery = ""
@@ -217,10 +219,9 @@ class DirectoryState {
         }
 
         Task {
-            PPLog("DirectoryState: Starting listContents task")
             do {
-                let loadedItems = try await fileSystemProvider.listContents(of: url, showHidden: showHiddenFiles)
-                PPLog("DirectoryState: listContents returned \(loadedItems.count) items")
+                let loadedItems = try await fileSystemProvider.listContents(
+                    of: url, showHidden: showHiddenFiles)
                 await MainActor.run {
                     self.items = loadedItems
                     self.sortItems()
@@ -228,9 +229,11 @@ class DirectoryState {
                     self.loadCompletion?(.success(self.filteredItems))
                     // Send URL change notification after load completes
                     if previousURL != url {
-                        NotificationCenter.default.post(name: .directoryStateURLDidChange, object: self)
+                        NotificationCenter.default.post(
+                            name: .directoryStateURLDidChange, object: self)
                     }
-                    NotificationCenter.default.post(name: .directoryStateItemsDidChange, object: self)
+                    NotificationCenter.default.post(
+                        name: .directoryStateItemsDidChange, object: self)
                 }
             } catch {
                 await MainActor.run {
@@ -272,7 +275,7 @@ class DirectoryState {
 
     /// Reload current directory
     func reload() {
-        
+
         // If in virtual mode, reload virtual content
         switch virtualMode {
         case .recents:
@@ -287,13 +290,15 @@ class DirectoryState {
 
         Task {
             do {
-                let loadedItems = try await fileSystemProvider.listContents(of: currentURL, showHidden: showHiddenFiles)
+                let loadedItems = try await fileSystemProvider.listContents(
+                    of: currentURL, showHidden: showHiddenFiles)
                 await MainActor.run {
                     self.items = loadedItems
                     self.sortItems()
                     self.filterItems()
                     self.loadCompletion?(.success(self.filteredItems))
-                    NotificationCenter.default.post(name: .directoryStateItemsDidChange, object: self)
+                    NotificationCenter.default.post(
+                        name: .directoryStateItemsDidChange, object: self)
                 }
             } catch {
                 await MainActor.run {
@@ -330,73 +335,80 @@ class DirectoryState {
         virtualMode = .none
         load(url: url, completion: completion, addToHistory: addToHistory)
     }
-    
+
     // MARK: - Sort Persistence
-    
+
     private func saveSortSettings() {
         let defaults = UserDefaults.standard
-        
+
         // Save global settings
         defaults.set(sortBy.rawValue, forKey: SortSettingsKey.sortBy)
         defaults.set(sortAscending, forKey: SortSettingsKey.sortAscending)
-        
+
         // Save per-directory settings
-        var perDirectorySort = defaults.dictionary(forKey: SortSettingsKey.perDirectorySort) as? [String: [String: Any]] ?? [:]
+        var perDirectorySort =
+            defaults.dictionary(forKey: SortSettingsKey.perDirectorySort)
+            as? [String: [String: Any]] ?? [:]
         perDirectorySort[currentURL.path] = [
             "sortBy": sortBy.rawValue,
-            "ascending": sortAscending
+            "ascending": sortAscending,
         ]
         defaults.set(perDirectorySort, forKey: SortSettingsKey.perDirectorySort)
     }
-    
+
     private static func loadSortBy(for url: URL) -> SortBy {
         let defaults = UserDefaults.standard
-        
+
         // Check per-directory settings first
-        if let perDirectorySort = defaults.dictionary(forKey: SortSettingsKey.perDirectorySort) as? [String: [String: Any]],
-           let dirSettings = perDirectorySort[url.path],
-           let sortByString = dirSettings["sortBy"] as? String,
-           let sortBy = SortBy(rawValue: sortByString) {
+        if let perDirectorySort = defaults.dictionary(forKey: SortSettingsKey.perDirectorySort)
+            as? [String: [String: Any]],
+            let dirSettings = perDirectorySort[url.path],
+            let sortByString = dirSettings["sortBy"] as? String,
+            let sortBy = SortBy(rawValue: sortByString)
+        {
             return sortBy
         }
-        
+
         // Fall back to global settings
         if let sortByString = defaults.string(forKey: SortSettingsKey.sortBy),
-           let sortBy = SortBy(rawValue: sortByString) {
+            let sortBy = SortBy(rawValue: sortByString)
+        {
             return sortBy
         }
 
         // Default to name (relevance only makes sense in search mode)
         return .name
     }
-    
+
     private static func loadSortAscending(for url: URL) -> Bool {
         let defaults = UserDefaults.standard
-        
+
         // Check per-directory settings first
-        if let perDirectorySort = defaults.dictionary(forKey: SortSettingsKey.perDirectorySort) as? [String: [String: Any]],
-           let dirSettings = perDirectorySort[url.path],
-           let ascending = dirSettings["ascending"] as? Bool {
+        if let perDirectorySort = defaults.dictionary(forKey: SortSettingsKey.perDirectorySort)
+            as? [String: [String: Any]],
+            let dirSettings = perDirectorySort[url.path],
+            let ascending = dirSettings["ascending"] as? Bool
+        {
             return ascending
         }
-        
+
         // Fall back to global settings
         if defaults.object(forKey: SortSettingsKey.sortAscending) != nil {
             return defaults.bool(forKey: SortSettingsKey.sortAscending)
         }
-        
+
         return true
     }
-    
+
     // MARK: - Sorting
-    
+
     private func sortItems() {
         items = items.sorted { item1, item2 in
             // Folders always first (like Finder)
             if item1.isDirectory != item2.isDirectory {
                 return item1.isDirectory
             }
-            
+
             let result: Bool
             switch sortBy {
             case .relevance:
@@ -415,20 +427,20 @@ class DirectoryState {
             case .kind:
                 result = item1.kind.localizedStandardCompare(item2.kind) == .orderedAscending
             }
-            
+
             return sortAscending ? result : !result
         }
-        
+
         filterItems()
     }
-    
+
     // MARK: - Optimistic UI
-    
+
     /// Add a new item optimistically (before file system sees it)
     func addItemOptimistically(_ item: FileItem) {
         // Check if already exists
         if items.contains(where: { $0.url == item.url }) { return }
-        
+
         items.append(item)
         sortItems()
         filterItems()
@@ -436,7 +448,7 @@ class DirectoryState {
     }
 
     // MARK: - Filtering
-    
+
     private func filterItems() {
         if searchQuery.isEmpty {
             filteredItems = items

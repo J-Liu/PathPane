@@ -265,10 +265,17 @@ class MainWindowController: NSWindowController {
             PPLog("handleConnection: Using last remote path: \(lastPath)")
         }
         
-        // If no path specified, use ~ for home directory
+        // Set default path based on server type
         if connectionPath == nil || connectionPath!.isEmpty {
-            connectionPath = "~"
-            PPLog("handleConnection: No path specified, using ~ for home directory")
+            let serverType = FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp
+            switch serverType {
+            case .sftp:
+                connectionPath = "~"
+                PPLog("handleConnection: No path specified, using ~ for SFTP home directory")
+            case .smb, .ftp:
+                connectionPath = nil
+                PPLog("handleConnection: No path specified, leaving empty for \(serverType)")
+            }
         }
         
         // Create connection config and connect
@@ -2401,11 +2408,19 @@ class MainWindowController: NSWindowController {
     func connectToServerProfile(_ profile: ServerProfile) {
         PPLog("connectToServerProfile: profile.defaultPath = \(profile.defaultPath ?? "nil")")
         
-        // Determine connection path - use ~ if not specified
+        // Determine connection path based on server type
         var connectionPath = profile.defaultPath
         if connectionPath == nil || connectionPath!.isEmpty {
-            connectionPath = "~"
-            PPLog("connectToServerProfile: No path specified, using ~ for home directory")
+            // Set default path based on server type
+            let serverType = FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp
+            switch serverType {
+            case .sftp:
+                connectionPath = "~"
+                PPLog("connectToServerProfile: No path specified for SFTP, using ~ for home directory")
+            case .smb, .ftp:
+                connectionPath = nil  // Leave empty for SMB/FTP
+                PPLog("connectToServerProfile: No path specified for \(serverType), leaving empty")
+            }
         }
         
         // Load password from Keychain with Touch ID verification
@@ -2458,10 +2473,17 @@ class MainWindowController: NSWindowController {
             PPLog("quickConnectToDefaultServer: Using last remote path: \(lastPath)")
         }
         
-        // If no path specified, use ~ for home directory
+        // Set default path based on server type
         if connectionPath == nil || connectionPath!.isEmpty {
-            connectionPath = "~"
-            PPLog("quickConnectToDefaultServer: No path specified, using ~ for home directory")
+            let serverType = FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp
+            switch serverType {
+            case .sftp:
+                connectionPath = "~"
+                PPLog("quickConnectToDefaultServer: No path specified, using ~ for SFTP home directory")
+            case .smb, .ftp:
+                connectionPath = nil
+                PPLog("quickConnectToDefaultServer: No path specified, leaving empty for \(serverType)")
+            }
         }
         
         // Load password from Keychain with Touch ID verification

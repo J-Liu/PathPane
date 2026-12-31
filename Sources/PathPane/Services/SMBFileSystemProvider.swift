@@ -128,28 +128,43 @@ final class SMBFileSystemProvider: FileSystemProvider, @unchecked Sendable {
         let username = config.username
         let password = config.password
         
+        PPLog("SMB: Connecting to \(host)")
+        
         // Create client
         let client = SMBClient(host: host)
         
         // Login
+        PPLog("SMB: Logging in with username: \(username ?? "nil")")
         try await client.login(username: username, password: password)
+        PPLog("SMB: Login successful")
         
         // Connect to share (use path as share name, or first available share)
         let shareName = config.path?.trimmingCharacters(in: CharacterSet(charactersIn: "/")) ?? ""
+        PPLog("SMB: Attempting to connect to share: '\(shareName)' (empty = auto-select)")
+        
         if !shareName.isEmpty {
+            PPLog("SMB: Connecting to specified share: \(shareName)")
             try await client.connectShare(shareName)
             self.connectedShare = shareName
         } else {
             // List shares and connect to the first disk share
+            PPLog("SMB: Listing available shares...")
             let shares = try await client.listShares()
+            PPLog("SMB: Found \(shares.count) shares: \(shares.map { $0.name })")
+            
             if let firstShare = shares.first(where: { $0.type == .diskTree || $0.type.isEmpty }) {
+                PPLog("SMB: Auto-connecting to share: \(firstShare.name)")
                 try await client.connectShare(firstShare.name)
                 self.connectedShare = firstShare.name
+            } else {
+                PPLog("SMB: No disk shares found")
+                throw FileSystemProviderError.itemNotFound
             }
         }
         
         self.client = client
         isConnected = true
+        PPLog("SMB: Connection complete, connected to share: \(self.connectedShare ?? "nil")")
     }
     
     func disconnect() async {
