@@ -130,7 +130,7 @@ final class ConnectionDialogController: NSWindowController {
     private let chooseKeyButton = NSButton()
     private let savePasswordCheckbox = NSButton()
     private let pathField = NSTextField()
-    private let pathLabel = NSTextField(labelWithString: "Path:")
+    private let pathLabel = NSTextField(labelWithString: "Path (Optional):")
     
     private var cancelButton: NSButton!
     private var testButton: NSButton!
@@ -181,7 +181,17 @@ final class ConnectionDialogController: NSWindowController {
         }
         portField.stringValue = "\(profile.port ?? defaultPort)"
         usernameField.stringValue = profile.username ?? ""
-        pathField.stringValue = profile.defaultPath ?? "~"
+        
+        // Set default path based on server type
+        if let path = profile.defaultPath {
+            pathField.stringValue = path
+        } else {
+            switch profile.serverType {
+            case .sftp: pathField.stringValue = "~"
+            case .smb: pathField.stringValue = "homes"
+            case .ftp: pathField.stringValue = ""
+            }
+        }
         
         // Set type
         switch profile.serverType {
@@ -384,8 +394,8 @@ final class ConnectionDialogController: NSWindowController {
         // Path
         pathLabel.alignment = .right
         contentView.addSubview(pathLabel)
-        pathField.placeholderString = "~"
-        pathField.stringValue = "~"
+        pathField.placeholderString = ""  // No placeholder to avoid confusion
+        pathField.stringValue = "~"  // Default for SFTP
         pathField.bezelStyle = .roundedBezel
         pathField.isBezeled = true
         pathField.drawsBackground = true
@@ -563,10 +573,13 @@ final class ConnectionDialogController: NSWindowController {
     @objc func typeChanged(_ sender: NSButton) {
         if sender == sftpButton {
             portField.stringValue = "22"
+            pathField.stringValue = "~"
         } else if sender == smbButton {
             portField.stringValue = "445"
+            pathField.stringValue = "homes"
         } else if sender == ftpButton {
             portField.stringValue = "21"
+            pathField.stringValue = ""
         }
         updateKeyTypeAvailability()
     }
@@ -752,7 +765,7 @@ final class ConnectionDialogController: NSWindowController {
         
         let username = usernameField.stringValue.isEmpty ? (usernameField.placeholderString ?? "") : usernameField.stringValue
         let port = Int(portField.stringValue) ?? getDefaultPort()
-        let path = pathField.stringValue.isEmpty ? (pathField.placeholderString ?? "~") : pathField.stringValue
+        let path = pathField.stringValue.isEmpty ? nil : pathField.stringValue
         let savePassword = savePasswordCheckbox.state == .on
         let password = isPasswordVisible ? passwordVisibleField.stringValue : passwordSecureField.stringValue
         
@@ -777,7 +790,7 @@ final class ConnectionDialogController: NSWindowController {
             host: host,
             port: port,
             username: username.isEmpty ? nil : username,
-            defaultPath: path.isEmpty ? nil : path,
+            defaultPath: path,
             authType: authType,
             keyId: isKeyAuth ? selectedKeyPath : nil,
             savePassword: savePassword

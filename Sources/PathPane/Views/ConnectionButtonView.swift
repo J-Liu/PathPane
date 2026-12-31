@@ -50,7 +50,7 @@ final class ServerMenuHandler: NSObject {
         // Disconnect
         let disconnectItem = NSMenuItem(
             title: "Disconnect",
-            action: Selector(("disconnectRemoteConnection")),
+            action: #selector(MainWindowController.disconnectRemoteConnection),
             keyEquivalent: "e"
         )
         disconnectItem.target = nil  // First responder
@@ -192,7 +192,7 @@ final class ConnectionButtonView: NSView {
         // Disconnect
         let disconnectItem = NSMenuItem(
             title: "Disconnect",
-            action: Selector(("disconnectRemoteConnection")),
+            action: #selector(MainWindowController.disconnectRemoteConnection),
             keyEquivalent: "e"
         )
         disconnectItem.target = nil  // First responder

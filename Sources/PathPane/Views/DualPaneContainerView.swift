@@ -139,7 +139,7 @@ class DualPaneContainerView: NSView {
     }
 
     private func updateLayout() {
-        guard let split = splitView else { return }
+        guard splitView != nil else { return }
 
         if let right = rightContainer {
             right.isHidden = !isDualPaneMode
