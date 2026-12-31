@@ -257,6 +257,9 @@ class MainWindowController: NSWindowController {
         ServerProfileManager.shared.addProfile(profile)
         PPLog("handleConnection: Profile saved")
         
+        // Save as last connected profile for reconnection
+        lastConnectedProfile = profile
+        
         // Use last remote path if this is a reconnection
         var connectionPath = profile.defaultPath
         if let lastPath = lastRemotePath {
@@ -1202,6 +1205,8 @@ class MainWindowController: NSWindowController {
     
     /// Last path for reconnection
     private var lastRemotePath: String?
+    /// Last connected server profile for reconnection
+    private var lastConnectedProfile: ServerProfile?
     
     @objc func disconnectRemoteConnection() {
         guard isDualPaneMode, let rightPane = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView else {
@@ -1212,7 +1217,10 @@ class MainWindowController: NSWindowController {
         PPLog("disconnectRemoteConnection: Disconnecting from remote server")
         
         // Save share name for SMB reconnection
-        if let smbProvider = rightPane.fileSystemProvider as? SMBFileSystemProvider {
+        let provider = rightPane.fileSystemProvider
+        PPLog("disconnectRemoteConnection: Provider type: \(type(of: provider))")
+        
+        if let smbProvider = provider as? SMBFileSystemProvider {
             // For SMB, we need the share name, not the path
             let shareName = smbProvider.connectedShareName
             lastRemotePath = shareName
@@ -2466,13 +2474,18 @@ class MainWindowController: NSWindowController {
     }
     
     @objc func quickConnectToDefaultServer() {
-        guard let profile = ServerProfileManager.shared.defaultProfile else {
+        // Prefer last connected profile over default profile
+        let profile = lastConnectedProfile ?? ServerProfileManager.shared.defaultProfile
+        
+        guard let profile = profile else {
             ErrorHandler.shared.showError(
-                title: "No Default Server",
-                message: "No default server configured. Use Connect to Server to add one."
+                title: "No Server",
+                message: "No server configured. Use Connect to Server to add one."
             )
             return
         }
+        
+        PPLog("quickConnectToDefaultServer: Using profile: \(profile.name) (lastConnected: \(lastConnectedProfile != nil))")
         
         // Use last remote path if available, otherwise use profile default
         var connectionPath = profile.defaultPath

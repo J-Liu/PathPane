@@ -649,7 +649,8 @@ class SettingsWindowController: NSWindowController {
 
         // Delete
         let deleteItem = NSMenuItem(
-            title: L("settings.servers.delete"), action: #selector(deleteServer), keyEquivalent: "")
+            title: L("settings.servers.delete"), action: #selector(deleteServer), keyEquivalent: "\u{8}")
+        deleteItem.keyEquivalentModifierMask = .command
         deleteItem.target = self
         menu.addItem(deleteItem)
 
@@ -982,6 +983,16 @@ class SettingsWindowController: NSWindowController {
                 // Otherwise close settings window if it's visible
                 if settingsWindow.isVisible {
                     settingsWindow.close()
+                    return nil
+                }
+            }
+
+            // Handle Cmd+Delete (keyCode 51 = backspace/delete)
+            if event.modifierFlags.contains(.command) && event.keyCode == 51 {
+                // Delete selected server if servers tab is active and table has selection
+                if self.tabView.selectedTabViewItem?.identifier as? String == "servers" 
+                    && !self.serversTableView.selectedRowIndexes.isEmpty {
+                    self.deleteServer()
                     return nil
                 }
             }
