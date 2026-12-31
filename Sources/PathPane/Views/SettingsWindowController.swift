@@ -10,14 +10,14 @@ class ServerTableView: NSTableView {
     override func menu(for event: NSEvent) -> NSMenu? {
         let point = convert(event.locationInWindow, from: nil)
         let row = self.row(at: point)
-        
+
         // If right-clicking on a row, select it first
         if row >= 0 && row < numberOfRows {
             if !selectedRowIndexes.contains(row) {
                 selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
             }
         }
-        
+
         return super.menu(for: event)
     }
 }
@@ -35,7 +35,7 @@ class SettingsWindowController: NSWindowController {
     private var aboutTab: NSView!
     private var activeSheetWindow: NSWindow?
     private var keyEventMonitor: Any?
-    
+
     // Servers tab components
     private var serversTableView: ServerTableView!
     private var serversScrollView: NSScrollView!
@@ -103,7 +103,7 @@ class SettingsWindowController: NSWindowController {
             name: .languageChanged,
             object: nil
         )
-        
+
         // Listen for server profile changes
         NotificationCenter.default.addObserver(
             self,
@@ -112,9 +112,8 @@ class SettingsWindowController: NSWindowController {
             object: nil
         )
     }
-    
+
     @objc private func serverProfilesDidChange() {
-        PPLog("serverProfilesDidChange received")
         serversTableView?.reloadData()
     }
 
@@ -165,7 +164,7 @@ class SettingsWindowController: NSWindowController {
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: container.topAnchor),
             stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor)
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor),
         ])
         return container
     }
@@ -204,7 +203,7 @@ class SettingsWindowController: NSWindowController {
         let themes: [(key: String, value: Int)] = [
             ("settings.theme.system", 0),
             ("settings.theme.light", 1),
-            ("settings.theme.dark", 2)
+            ("settings.theme.dark", 2),
         ]
         for theme in themes {
             themePopup.addItem(withTitle: L(theme.key))
@@ -263,7 +262,8 @@ class SettingsWindowController: NSWindowController {
             // Insert custom item before "Other..."
             let customIndex = windowLocationPopup.numberOfItems
             windowLocationPopup.insertItem(withTitle: url.lastPathComponent, at: customIndex)
-            windowLocationPopup.itemArray[customIndex].representedObject = DefaultNewWindowLocation.custom
+            windowLocationPopup.itemArray[customIndex].representedObject =
+                DefaultNewWindowLocation.custom
         }
 
         // Always add "Other..." at the end
@@ -272,7 +272,9 @@ class SettingsWindowController: NSWindowController {
 
         // Select current location
         for (index, menuItem) in windowLocationPopup.itemArray.enumerated() {
-            if let loc = menuItem.representedObject as? DefaultNewWindowLocation, loc == currentWindowLocation {
+            if let loc = menuItem.representedObject as? DefaultNewWindowLocation,
+                loc == currentWindowLocation
+            {
                 windowLocationPopup.selectItem(at: index)
                 break
             }
@@ -281,7 +283,8 @@ class SettingsWindowController: NSWindowController {
         windowLocationPopup.target = self
         windowLocationPopup.action = #selector(newWindowLocationChanged(_:))
         windowLocationPopup.widthAnchor.constraint(equalToConstant: controlWidth).isActive = true
-        stack.addArrangedSubview(makeRow(label: L("settings.newwindow.location"), control: windowLocationPopup))
+        stack.addArrangedSubview(
+            makeRow(label: L("settings.newwindow.location"), control: windowLocationPopup))
 
         // Row: Default New Tab Location
         let tabLocationPopup = NSPopUpButton()
@@ -299,7 +302,8 @@ class SettingsWindowController: NSWindowController {
         tabLocationPopup.target = self
         tabLocationPopup.action = #selector(newTabLocationChanged(_:))
         tabLocationPopup.widthAnchor.constraint(equalToConstant: controlWidth).isActive = true
-        stack.addArrangedSubview(makeRow(label: L("settings.newtab.location"), control: tabLocationPopup))
+        stack.addArrangedSubview(
+            makeRow(label: L("settings.newtab.location"), control: tabLocationPopup))
 
         // Row: Update
         let updateFrequencyPopup = NSPopUpButton()
@@ -312,7 +316,8 @@ class SettingsWindowController: NSWindowController {
         updateFrequencyPopup.action = #selector(updateFrequencyChanged(_:))
         updateFrequencyPopup.widthAnchor.constraint(equalToConstant: 150).isActive = true
 
-        let checkNowButton = NSButton(title: L("settings.update.checkNow"), target: self, action: #selector(checkForUpdates))
+        let checkNowButton = NSButton(
+            title: L("settings.update.checkNow"), target: self, action: #selector(checkForUpdates))
         checkNowButton.bezelStyle = .rounded
 
         let updateRow = NSStackView(views: [updateFrequencyPopup, checkNowButton])
@@ -327,7 +332,9 @@ class SettingsWindowController: NSWindowController {
         stack.addArrangedSubview(logLabel)
 
         // Row: Enable Log
-        let logCheckbox = NSButton(checkboxWithTitle: L("settings.log.enable"), target: self, action: #selector(logEnabledChanged(_:)))
+        let logCheckbox = NSButton(
+            checkboxWithTitle: L("settings.log.enable"), target: self,
+            action: #selector(logEnabledChanged(_:)))
         logCheckbox.state = LogManager.shared.logEnabled ? .on : .off
         stack.addArrangedSubview(makeRow(label: "", control: logCheckbox))
 
@@ -376,7 +383,9 @@ class SettingsWindowController: NSWindowController {
     }
 
     @objc private func newTabLocationChanged(_ sender: NSPopUpButton) {
-        guard let selected = sender.selectedItem?.representedObject as? DefaultNewTabLocation else { return }
+        guard let selected = sender.selectedItem?.representedObject as? DefaultNewTabLocation else {
+            return
+        }
         SettingsManager.shared.defaultNewTabLocation = selected
     }
 
@@ -395,28 +404,34 @@ class SettingsWindowController: NSWindowController {
                 SettingsManager.shared.customNewWindowPath = url.path
 
                 // Check if custom item already exists (before "Other...")
-                if let existingCustomItem = sender.itemArray.first(where: { ($0.representedObject as? DefaultNewWindowLocation) == .custom }) {
+                if let existingCustomItem = sender.itemArray.first(where: {
+                    ($0.representedObject as? DefaultNewWindowLocation) == .custom
+                }) {
                     // Update existing custom item
                     existingCustomItem.title = url.lastPathComponent
                     sender.select(existingCustomItem)
                 } else {
                     // Add new custom item before "Other..."
-                    let customIndex = sender.numberOfItems - 1 // Before "Other..." which is last
+                    let customIndex = sender.numberOfItems - 1  // Before "Other..." which is last
                     sender.insertItem(withTitle: url.lastPathComponent, at: customIndex)
-                    sender.itemArray[customIndex].representedObject = DefaultNewWindowLocation.custom
+                    sender.itemArray[customIndex].representedObject =
+                        DefaultNewWindowLocation.custom
                     sender.selectItem(at: customIndex)
                 }
             } else {
                 // Cancelled, revert to previous selection
                 let currentLocation = SettingsManager.shared.defaultNewWindowLocation
                 for (index, menuItem) in sender.itemArray.enumerated() {
-                    if let loc = menuItem.representedObject as? DefaultNewWindowLocation, loc == currentLocation {
+                    if let loc = menuItem.representedObject as? DefaultNewWindowLocation,
+                        loc == currentLocation
+                    {
                         sender.selectItem(at: index)
                         break
                     }
                 }
             }
-        } else if let selected = sender.selectedItem?.representedObject as? DefaultNewWindowLocation {
+        } else if let selected = sender.selectedItem?.representedObject as? DefaultNewWindowLocation
+        {
             SettingsManager.shared.defaultNewWindowLocation = selected
         }
     }
@@ -431,7 +446,7 @@ class SettingsWindowController: NSWindowController {
 
     private func createServersTab() -> NSView {
         let container = NSView()
-        
+
         // Create table view with row height for vertical centering
         serversTableView = ServerTableView()
         serversTableView.allowsEmptySelection = true
@@ -439,35 +454,35 @@ class SettingsWindowController: NSWindowController {
         serversTableView.usesAlternatingRowBackgroundColors = true
         serversTableView.rowHeight = 24
         serversTableView.translatesAutoresizingMaskIntoConstraints = false
-        
+
         // Add columns
         let nameColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
         nameColumn.title = L("settings.servers.name")
         nameColumn.width = 120
         serversTableView.addTableColumn(nameColumn)
-        
+
         let typeColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("type"))
         typeColumn.title = L("settings.servers.type")
         typeColumn.width = 60
         serversTableView.addTableColumn(typeColumn)
-        
+
         let addressColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("address"))
         addressColumn.title = L("settings.servers.address")
         addressColumn.width = 200
         serversTableView.addTableColumn(addressColumn)
-        
+
         let statusColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("status"))
         statusColumn.title = L("settings.servers.status")
         statusColumn.width = 80
         serversTableView.addTableColumn(statusColumn)
-        
+
         // Set data source and delegate
         serversTableView.dataSource = self
         serversTableView.delegate = self
         serversTableView.doubleAction = #selector(editServer)
         serversTableView.target = self
         serversTableView.menu = createServersContextMenu()
-        
+
         // Create scroll view
         serversScrollView = NSScrollView()
         serversScrollView.documentView = serversTableView
@@ -475,58 +490,67 @@ class SettingsWindowController: NSWindowController {
         serversScrollView.borderType = .bezelBorder
         serversScrollView.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(serversScrollView)
-        
+
         // Buttons
         let addButton = NSButton(title: "+", target: self, action: #selector(addServer))
         addButton.bezelStyle = .rounded
         addButton.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(addButton)
-        
-        editServerButton = NSButton(title: L("settings.servers.edit"), target: self, action: #selector(editServer))
+
+        editServerButton = NSButton(
+            title: L("settings.servers.edit"), target: self, action: #selector(editServer))
         editServerButton.bezelStyle = .rounded
         editServerButton.isEnabled = false
         editServerButton.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(editServerButton)
-        
-        deleteServerButton = NSButton(title: L("settings.servers.delete"), target: self, action: #selector(deleteServer))
+
+        deleteServerButton = NSButton(
+            title: L("settings.servers.delete"), target: self, action: #selector(deleteServer))
         deleteServerButton.bezelStyle = .rounded
         deleteServerButton.isEnabled = false
         deleteServerButton.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(deleteServerButton)
-        
-        setDefaultServerButton = NSButton(title: L("settings.servers.setdefault"), target: self, action: #selector(setDefaultServer))
+
+        setDefaultServerButton = NSButton(
+            title: L("settings.servers.setdefault"), target: self,
+            action: #selector(setDefaultServer))
         setDefaultServerButton.bezelStyle = .rounded
         setDefaultServerButton.isEnabled = false
         setDefaultServerButton.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(setDefaultServerButton)
-        
+
         // Layout
         NSLayoutConstraint.activate([
             serversScrollView.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
-            serversScrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
-            serversScrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
+            serversScrollView.leadingAnchor.constraint(
+                equalTo: container.leadingAnchor, constant: 20),
+            serversScrollView.trailingAnchor.constraint(
+                equalTo: container.trailingAnchor, constant: -20),
             serversScrollView.bottomAnchor.constraint(equalTo: addButton.topAnchor, constant: -12),
-            
+
             addButton.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
             addButton.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -20),
             addButton.widthAnchor.constraint(equalToConstant: 40),
-            
-            editServerButton.leadingAnchor.constraint(equalTo: addButton.trailingAnchor, constant: 8),
+
+            editServerButton.leadingAnchor.constraint(
+                equalTo: addButton.trailingAnchor, constant: 8),
             editServerButton.centerYAnchor.constraint(equalTo: addButton.centerYAnchor),
             editServerButton.widthAnchor.constraint(equalToConstant: 70),
-            
-            deleteServerButton.leadingAnchor.constraint(equalTo: editServerButton.trailingAnchor, constant: 8),
+
+            deleteServerButton.leadingAnchor.constraint(
+                equalTo: editServerButton.trailingAnchor, constant: 8),
             deleteServerButton.centerYAnchor.constraint(equalTo: addButton.centerYAnchor),
             deleteServerButton.widthAnchor.constraint(equalToConstant: 70),
-            
-            setDefaultServerButton.leadingAnchor.constraint(equalTo: deleteServerButton.trailingAnchor, constant: 8),
+
+            setDefaultServerButton.leadingAnchor.constraint(
+                equalTo: deleteServerButton.trailingAnchor, constant: 8),
             setDefaultServerButton.centerYAnchor.constraint(equalTo: addButton.centerYAnchor),
-            setDefaultServerButton.widthAnchor.constraint(equalToConstant: 90)
+            setDefaultServerButton.widthAnchor.constraint(equalToConstant: 90),
         ])
-        
+
         return container
     }
-    
+
     @objc private func addServer() {
         let dialog = ConnectionDialogController()
         dialog.onConnect = { [weak self] profile, _ in
@@ -534,7 +558,7 @@ class SettingsWindowController: NSWindowController {
             self?.serversTableView.reloadData()
             self?.activeSheetWindow = nil
         }
-        
+
         if let settingsWindow = window {
             activeSheetWindow = dialog.window
             settingsWindow.beginSheet(dialog.window!) { [weak self] _ in
@@ -544,13 +568,14 @@ class SettingsWindowController: NSWindowController {
             dialog.showWindow(nil)
         }
     }
-    
+
     @objc private func editServer() {
         guard let row = serversTableView.selectedRowIndexes.first,
-              row < ServerProfileManager.shared.profiles.count else { return }
-        
+            row < ServerProfileManager.shared.profiles.count
+        else { return }
+
         let profile = ServerProfileManager.shared.profiles[row]
-        
+
         let dialog = ConnectionDialogController()
         // Pre-fill with existing data
         dialog.loadProfile(profile)
@@ -559,7 +584,7 @@ class SettingsWindowController: NSWindowController {
             self?.serversTableView.reloadData()
             self?.activeSheetWindow = nil
         }
-        
+
         if let settingsWindow = window {
             activeSheetWindow = dialog.window
             settingsWindow.beginSheet(dialog.window!) { [weak self] _ in
@@ -569,20 +594,21 @@ class SettingsWindowController: NSWindowController {
             dialog.showWindow(nil)
         }
     }
-    
+
     @objc private func deleteServer() {
         guard let row = serversTableView.selectedRowIndexes.first,
-              row < ServerProfileManager.shared.profiles.count else { return }
-        
+            row < ServerProfileManager.shared.profiles.count
+        else { return }
+
         let profile = ServerProfileManager.shared.profiles[row]
-        
+
         let alert = NSAlert()
         alert.messageText = L("settings.servers.delete.confirm")
         alert.informativeText = profile.displayName
         alert.addButton(withTitle: L("Delete"))
         alert.addButton(withTitle: L("Cancel"))
         alert.alertStyle = .warning
-        
+
         activeSheetWindow = alert.window
         alert.beginSheetModal(for: window!) { [weak self] response in
             self?.activeSheetWindow = nil
@@ -593,101 +619,116 @@ class SettingsWindowController: NSWindowController {
             }
         }
     }
-    
+
     @objc private func setDefaultServer() {
         guard let row = serversTableView.selectedRowIndexes.first,
-              row < ServerProfileManager.shared.profiles.count else { return }
-        
+            row < ServerProfileManager.shared.profiles.count
+        else { return }
+
         let profile = ServerProfileManager.shared.profiles[row]
         ServerProfileManager.shared.setDefaultProfile(profile)
         serversTableView.reloadData()
     }
-    
+
     // MARK: - Context Menu
-    
+
     private func createServersContextMenu() -> NSMenu {
         let menu = NSMenu()
-        
+
         // New
-        let newItem = NSMenuItem(title: L("settings.servers.new"), action: #selector(addServer), keyEquivalent: "")
+        let newItem = NSMenuItem(
+            title: L("settings.servers.new"), action: #selector(addServer), keyEquivalent: "")
         newItem.target = self
         menu.addItem(newItem)
-        
+
         // Edit
-        let editItem = NSMenuItem(title: L("settings.servers.edit"), action: #selector(editServer), keyEquivalent: "")
+        let editItem = NSMenuItem(
+            title: L("settings.servers.edit"), action: #selector(editServer), keyEquivalent: "")
         editItem.target = self
         menu.addItem(editItem)
-        
+
         // Delete
-        let deleteItem = NSMenuItem(title: L("settings.servers.delete"), action: #selector(deleteServer), keyEquivalent: "")
+        let deleteItem = NSMenuItem(
+            title: L("settings.servers.delete"), action: #selector(deleteServer), keyEquivalent: "")
         deleteItem.target = self
         menu.addItem(deleteItem)
-        
+
         // Set as Default
-        let setDefaultItem = NSMenuItem(title: L("settings.servers.setdefault"), action: #selector(setDefaultServer), keyEquivalent: "")
+        let setDefaultItem = NSMenuItem(
+            title: L("settings.servers.setdefault"), action: #selector(setDefaultServer),
+            keyEquivalent: "")
         setDefaultItem.target = self
         menu.addItem(setDefaultItem)
-        
+
         // Separator
         menu.addItem(NSMenuItem.separator())
-        
+
         // Clear All
-        let clearItem = NSMenuItem(title: L("settings.servers.clearAll"), action: #selector(clearAllServers), keyEquivalent: "")
+        let clearItem = NSMenuItem(
+            title: L("settings.servers.clearAll"), action: #selector(clearAllServers),
+            keyEquivalent: "")
         clearItem.target = self
         menu.addItem(clearItem)
-        
+
         menu.delegate = self
         return menu
     }
-    
+
     private func buildContextMenu(for row: Int?) -> NSMenu {
         let menu = NSMenu()
-        
+
         // New
-        let newItem = NSMenuItem(title: L("settings.servers.new"), action: #selector(addServer), keyEquivalent: "")
+        let newItem = NSMenuItem(
+            title: L("settings.servers.new"), action: #selector(addServer), keyEquivalent: "")
         newItem.target = self
         menu.addItem(newItem)
-        
+
         // Edit (only if a row is selected)
-        let editItem = NSMenuItem(title: L("settings.servers.edit"), action: #selector(editServer), keyEquivalent: "")
+        let editItem = NSMenuItem(
+            title: L("settings.servers.edit"), action: #selector(editServer), keyEquivalent: "")
         editItem.target = self
         editItem.isEnabled = row != nil
         menu.addItem(editItem)
-        
+
         // Delete
-        let deleteItem = NSMenuItem(title: L("settings.servers.delete"), action: #selector(deleteServer), keyEquivalent: "")
+        let deleteItem = NSMenuItem(
+            title: L("settings.servers.delete"), action: #selector(deleteServer), keyEquivalent: "")
         deleteItem.target = self
         deleteItem.isEnabled = row != nil
         menu.addItem(deleteItem)
-        
+
         // Set as Default
-        let setDefaultItem = NSMenuItem(title: L("settings.servers.setdefault"), action: #selector(setDefaultServer), keyEquivalent: "")
+        let setDefaultItem = NSMenuItem(
+            title: L("settings.servers.setdefault"), action: #selector(setDefaultServer),
+            keyEquivalent: "")
         setDefaultItem.target = self
         setDefaultItem.isEnabled = row != nil
         menu.addItem(setDefaultItem)
-        
+
         // Separator
         menu.addItem(NSMenuItem.separator())
-        
+
         // Clear All
-        let clearItem = NSMenuItem(title: L("settings.servers.clearAll"), action: #selector(clearAllServers), keyEquivalent: "")
+        let clearItem = NSMenuItem(
+            title: L("settings.servers.clearAll"), action: #selector(clearAllServers),
+            keyEquivalent: "")
         clearItem.target = self
         clearItem.isEnabled = !ServerProfileManager.shared.profiles.isEmpty
         menu.addItem(clearItem)
-        
+
         return menu
     }
-    
+
     @objc private func clearAllServers() {
         guard !ServerProfileManager.shared.profiles.isEmpty else { return }
-        
+
         let alert = NSAlert()
         alert.messageText = L("settings.servers.clearAll.confirm")
         alert.informativeText = L("settings.servers.clearAll.message")
         alert.addButton(withTitle: L("Delete"))
         alert.addButton(withTitle: L("Cancel"))
         alert.alertStyle = .warning
-        
+
         activeSheetWindow = alert.window
         alert.beginSheetModal(for: window!) { [weak self] response in
             self?.activeSheetWindow = nil
@@ -701,10 +742,10 @@ class SettingsWindowController: NSWindowController {
             }
         }
     }
-    
+
     private func updateButtonStates() {
         let hasSelection = serversTableView.selectedRowIndexes.count == 1
-        
+
         editServerButton?.isEnabled = hasSelection
         deleteServerButton?.isEnabled = hasSelection
         setDefaultServerButton?.isEnabled = hasSelection
@@ -731,7 +772,8 @@ class SettingsWindowController: NSWindowController {
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(nameLabel)
 
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        let version =
+            Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
         let versionLabel = NSTextField(labelWithString: "Version \(version)")
         versionLabel.alignment = .center
         versionLabel.textColor = .secondaryLabelColor
@@ -744,22 +786,27 @@ class SettingsWindowController: NSWindowController {
         copyrightLabel.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(copyrightLabel)
 
-        let githubButton = NSButton(title: "github.com/J-Liu/PathPane", target: self, action: #selector(openGitHub))
+        let githubButton = NSButton(
+            title: "github.com/J-Liu/PathPane", target: self, action: #selector(openGitHub))
         githubButton.bezelStyle = .rounded
         githubButton.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(githubButton)
 
         // Check for Updates button
-        let checkUpdateButton = NSButton(title: L("settings.update.checkForUpdates"), target: self, action: #selector(checkForUpdates))
+        let checkUpdateButton = NSButton(
+            title: L("settings.update.checkForUpdates"), target: self,
+            action: #selector(checkForUpdates))
         checkUpdateButton.bezelStyle = .rounded
         checkUpdateButton.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(checkUpdateButton)
 
-        let licenseButton = NSButton(title: L("settings.about.license"), target: self, action: #selector(showLicense))
+        let licenseButton = NSButton(
+            title: L("settings.about.license"), target: self, action: #selector(showLicense))
         licenseButton.bezelStyle = .rounded
         licenseButton.translatesAutoresizingMaskIntoConstraints = false
 
-        let noticeButton = NSButton(title: L("settings.about.notice"), target: self, action: #selector(showNotice))
+        let noticeButton = NSButton(
+            title: L("settings.about.notice"), target: self, action: #selector(showNotice))
         noticeButton.bezelStyle = .rounded
         noticeButton.translatesAutoresizingMaskIntoConstraints = false
 
@@ -785,12 +832,14 @@ class SettingsWindowController: NSWindowController {
             githubButton.topAnchor.constraint(equalTo: copyrightLabel.bottomAnchor, constant: 16),
             githubButton.centerXAnchor.constraint(equalTo: container.centerXAnchor),
 
-            checkUpdateButton.topAnchor.constraint(equalTo: githubButton.bottomAnchor, constant: 12),
+            checkUpdateButton.topAnchor.constraint(
+                equalTo: githubButton.bottomAnchor, constant: 12),
             checkUpdateButton.centerXAnchor.constraint(equalTo: container.centerXAnchor),
 
             buttonRow.topAnchor.constraint(equalTo: checkUpdateButton.bottomAnchor, constant: 12),
             buttonRow.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            buttonRow.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -20)
+            buttonRow.bottomAnchor.constraint(
+                lessThanOrEqualTo: container.bottomAnchor, constant: -20),
         ])
 
         return container
@@ -803,7 +852,9 @@ class SettingsWindowController: NSWindowController {
     }
 
     @objc private func updateFrequencyChanged(_ sender: NSPopUpButton) {
-        guard let frequency = sender.selectedItem?.representedObject as? UpdateManager.CheckFrequency else { return }
+        guard
+            let frequency = sender.selectedItem?.representedObject as? UpdateManager.CheckFrequency
+        else { return }
         UpdateManager.shared.checkFrequency = frequency
     }
 
@@ -824,33 +875,37 @@ class SettingsWindowController: NSWindowController {
         textView.backgroundColor = .textBackgroundColor
 
         let licenseText = """
-        GNU AFFERO GENERAL PUBLIC LICENSE
-        Version 3, 19 November 2007
+            GNU AFFERO GENERAL PUBLIC LICENSE
+            Version 3, 19 November 2007
 
-        Copyright (C) 2007 Free Software Foundation, Inc.
-        Copyright (C) 2026 Jia Liu
+            Copyright (C) 2007 Free Software Foundation, Inc.
+            Copyright (C) 2026 Jia Liu
 
-        This program is free software: you can redistribute it and/or modify
-        it under the terms of the GNU Affero General Public License as published
-        by the Free Software Foundation, either version 3 of the License, or
-        (at your option) any later version.
+            This program is free software: you can redistribute it and/or modify
+            it under the terms of the GNU Affero General Public License as published
+            by the Free Software Foundation, either version 3 of the License, or
+            (at your option) any later version.
 
-        This program is distributed in the hope that it will be useful,
-        but WITHOUT ANY WARRANTY; without even the implied warranty of
-        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-        GNU Affero General Public License for more details.
+            This program is distributed in the hope that it will be useful,
+            but WITHOUT ANY WARRANTY; without even the implied warranty of
+            MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+            GNU Affero General Public License for more details.
 
-        Full license text:
-        https://github.com/J-Liu/PathPane/blob/main/LICENSE
-        """
+            Full license text:
+            https://github.com/J-Liu/PathPane/blob/main/LICENSE
+            """
 
-        let attributedString = NSMutableAttributedString(string: licenseText, attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
-            .foregroundColor: NSColor.labelColor
-        ])
+        let attributedString = NSMutableAttributedString(
+            string: licenseText,
+            attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
+                .foregroundColor: NSColor.labelColor,
+            ])
 
-        let urlRange = (licenseText as NSString).range(of: "https://github.com/J-Liu/PathPane/blob/main/LICENSE")
-        attributedString.addAttribute(.link, value: "https://github.com/J-Liu/PathPane/blob/main/LICENSE", range: urlRange)
+        let urlRange = (licenseText as NSString).range(
+            of: "https://github.com/J-Liu/PathPane/blob/main/LICENSE")
+        attributedString.addAttribute(
+            .link, value: "https://github.com/J-Liu/PathPane/blob/main/LICENSE", range: urlRange)
         attributedString.addAttribute(.foregroundColor, value: NSColor.linkColor, range: urlRange)
 
         textView.textStorage?.setAttributedString(attributedString)
@@ -873,15 +928,15 @@ class SettingsWindowController: NSWindowController {
 
     @objc private func showNotice() {
         let notice = """
-        PathPane - A native macOS file manager
-        Copyright 2026 Jia Liu
+            PathPane - A native macOS file manager
+            Copyright 2026 Jia Liu
 
-        This product includes software developed by Jia Liu.
+            This product includes software developed by Jia Liu.
 
-        The original PathPane project and its contributors must be credited
-        in any redistribution or derivative work. This attribution notice must
-        be retained in all copies or substantial portions of the software.
-        """
+            The original PathPane project and its contributors must be credited
+            in any redistribution or derivative work. This attribution notice must
+            be retained in all copies or substantial portions of the software.
+            """
 
         let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 480, height: 200))
         textView.isEditable = false
@@ -910,12 +965,13 @@ class SettingsWindowController: NSWindowController {
     // MARK: - Key Handlers
 
     private func setupKeyHandlers() {
-        keyEventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        keyEventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
+            [weak self] event in
             guard let self = self else { return event }
-            
+
             // Check if settings window or its sheet is involved
             guard let settingsWindow = self.window else { return event }
-            
+
             // Handle Esc
             if event.keyCode == 53 {
                 // If sheet is active, close it
@@ -929,7 +985,7 @@ class SettingsWindowController: NSWindowController {
                     return nil
                 }
             }
-            
+
             // Handle Cmd+W
             if event.modifierFlags.contains(.command) && event.keyCode == 13 {
                 // If sheet is active, close it
@@ -943,7 +999,7 @@ class SettingsWindowController: NSWindowController {
                     return nil
                 }
             }
-            
+
             return event
         }
     }
@@ -963,11 +1019,13 @@ extension SettingsWindowController: NSTableViewDataSource {
     func numberOfRows(in tableView: NSTableView) -> Int {
         return ServerProfileManager.shared.profiles.count
     }
-    
-    func tableView(_ tableView: NSTableView, objectValueFor tableColumn: NSTableColumn?, row: Int) -> Any? {
+
+    func tableView(_ tableView: NSTableView, objectValueFor tableColumn: NSTableColumn?, row: Int)
+        -> Any?
+    {
         guard row < ServerProfileManager.shared.profiles.count else { return nil }
         let profile = ServerProfileManager.shared.profiles[row]
-        
+
         switch tableColumn?.identifier.rawValue {
         case "name":
             return profile.name
@@ -991,13 +1049,15 @@ extension SettingsWindowController: NSTableViewDelegate {
     func tableViewSelectionDidChange(_ notification: Notification) {
         updateButtonStates()
     }
-    
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int)
+        -> NSView?
+    {
         guard row < ServerProfileManager.shared.profiles.count else { return nil }
         let profile = ServerProfileManager.shared.profiles[row]
-        
+
         let identifier = tableColumn?.identifier.rawValue ?? ""
-        
+
         // Create a centered text field
         let textField = NSTextField()
         textField.isBezeled = false
@@ -1007,7 +1067,7 @@ extension SettingsWindowController: NSTableViewDelegate {
         textField.alignment = .left
         textField.lineBreakMode = .byTruncatingTail
         textField.translatesAutoresizingMaskIntoConstraints = false
-        
+
         switch identifier {
         case "name":
             textField.stringValue = profile.name
@@ -1022,18 +1082,18 @@ extension SettingsWindowController: NSTableViewDelegate {
         default:
             return nil
         }
-        
+
         // Create cell view with centered content
         let cellView = NSTableCellView()
         cellView.addSubview(textField)
-        
+
         // Center vertically
         NSLayoutConstraint.activate([
             textField.leadingAnchor.constraint(equalTo: cellView.leadingAnchor, constant: 4),
             textField.trailingAnchor.constraint(equalTo: cellView.trailingAnchor, constant: -4),
-            textField.centerYAnchor.constraint(equalTo: cellView.centerYAnchor)
+            textField.centerYAnchor.constraint(equalTo: cellView.centerYAnchor),
         ])
-        
+
         return cellView
     }
 }
@@ -1042,15 +1102,18 @@ extension SettingsWindowController: NSTableViewDelegate {
 
 extension SettingsWindowController: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
-        let hasSelection = serversTableView.selectedRow >= 0 && serversTableView.selectedRow < ServerProfileManager.shared.profiles.count
+        let hasSelection =
+            serversTableView.selectedRow >= 0
+            && serversTableView.selectedRow < ServerProfileManager.shared.profiles.count
         let hasProfiles = !ServerProfileManager.shared.profiles.isEmpty
-        
+
         // Update menu item states based on selection
         for item in menu.items {
             switch item.title {
             case L("settings.servers.new"):
                 item.isEnabled = true
-            case L("settings.servers.edit"), L("settings.servers.delete"), L("settings.servers.setdefault"):
+            case L("settings.servers.edit"), L("settings.servers.delete"),
+                L("settings.servers.setdefault"):
                 item.isEnabled = hasSelection
             case L("settings.servers.clearAll"):
                 item.isEnabled = hasProfiles

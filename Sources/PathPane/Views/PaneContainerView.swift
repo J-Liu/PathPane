@@ -45,6 +45,16 @@ class PaneContainerView: NSView {
             updateActiveState()
         }
     }
+    
+    /// Whether this pane is connected to a remote file system
+    var isRemote: Bool = false {
+        didSet {
+            updateRemoteBackground()
+        }
+    }
+    
+    /// Background color for remote panes
+    static let remoteBackgroundColor = NSColor(red: 1.0, green: 0.98, blue: 0.9, alpha: 1.0)  // Light yellow
 
     // MARK: - UI Elements
 
@@ -53,6 +63,9 @@ class PaneContainerView: NSView {
         view.translatesAutoresizingMaskIntoConstraints = false
         return view
     }()
+    
+    /// Background view for remote pane styling
+    private var remoteBackgroundView: NSView?
 
     private var tabBarHeightConstraint: NSLayoutConstraint?
 
@@ -81,6 +94,23 @@ class PaneContainerView: NSView {
     private func setupView() {
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
+        
+        // Create and add remote background view first (at bottom of view hierarchy)
+        let remoteBg = NSView()
+        remoteBg.translatesAutoresizingMaskIntoConstraints = false
+        remoteBg.wantsLayer = true
+        remoteBg.layer?.backgroundColor = Self.remoteBackgroundColor.cgColor
+        remoteBg.isHidden = true
+        addSubview(remoteBg)
+        
+        NSLayoutConstraint.activate([
+            remoteBg.topAnchor.constraint(equalTo: topAnchor),
+            remoteBg.leadingAnchor.constraint(equalTo: leadingAnchor),
+            remoteBg.trailingAnchor.constraint(equalTo: trailingAnchor),
+            remoteBg.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+        
+        self.remoteBackgroundView = remoteBg
         
         // Create tab bar (hidden by default, shows when multiple tabs)
         let tabBar = TabBarView()
@@ -198,6 +228,10 @@ class PaneContainerView: NSView {
         CATransaction.setDisableActions(true)
         activeBorderView?.isHidden = !isActive
         CATransaction.commit()
+    }
+    
+    private func updateRemoteBackground() {
+        remoteBackgroundView?.isHidden = !isRemote
     }
     
     // MARK: - Tab Management
@@ -355,5 +389,81 @@ extension PaneContainerView: TabBarViewDelegate {
     
     func tabBarView(_ view: TabBarView, didRequestCloseTabAt index: Int) {
         closeTab(at: index)
+    }
+}
+
+// MARK: - Remote Pane Container View
+
+/// A pane container for remote file system connections.
+/// Inherits from PaneContainerView and adds remote-specific styling and behavior.
+@MainActor
+class RemotePaneContainerView: PaneContainerView {
+    
+    // MARK: - Properties
+    
+    /// The file system provider for this remote pane
+    private(set) var fileSystemProvider: FileSystemProvider?
+    
+    /// Connection configuration
+    private var connectionConfig: FileSystemConnectionConfig?
+    
+    // MARK: - Initialization
+    
+    /// Initialize with a remote file system provider
+    init(provider: FileSystemProvider) {
+        self.fileSystemProvider = provider
+        let rootURL = provider.rootURL
+        super.init(initialURL: rootURL)
+        
+        // Mark as remote
+        isRemote = true
+    }
+    
+    /// Initialize with connection configuration (not yet connected)
+    init(config: FileSystemConnectionConfig) {
+        self.connectionConfig = config
+        // Use home directory as placeholder until connected
+        super.init(initialURL: FileManager.default.homeDirectoryForCurrentUser)
+        
+        // Mark as remote
+        isRemote = true
+    }
+    
+    /// Initialize empty (placeholder for future connection)
+    init() {
+        super.init(initialURL: FileManager.default.homeDirectoryForCurrentUser)
+        isRemote = true
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    // MARK: - Connection
+    
+    /// Connect to the remote file system
+    func connect() async throws {
+        guard let provider = fileSystemProvider else {
+            throw FileSystemProviderError.notConnected
+        }
+        
+        try await provider.connect()
+        
+        // Load root directory after connection
+        if let dirState = directoryState {
+            dirState.load(url: provider.rootURL)
+        }
+    }
+    
+    /// Disconnect from the remote file system
+    func disconnect() async {
+        await fileSystemProvider?.disconnect()
+    }
+    
+    /// Set the file system provider after initialization
+    func setProvider(_ provider: FileSystemProvider) {
+        self.fileSystemProvider = provider
+        // Create new directory state with the provider
+        // This would require a method to replace the provider in DirectoryState
     }
 }

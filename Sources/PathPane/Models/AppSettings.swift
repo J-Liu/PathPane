@@ -200,7 +200,11 @@ class SettingsManager {
 
     var dualPaneMode: Bool {
         get {
-            defaults.bool(forKey: SettingsKey.dualPaneMode)
+            // Default to true if not set
+            if defaults.object(forKey: SettingsKey.dualPaneMode) == nil {
+                return true
+            }
+            return defaults.bool(forKey: SettingsKey.dualPaneMode)
         }
         set {
             defaults.set(newValue, forKey: SettingsKey.dualPaneMode)

@@ -970,12 +970,16 @@ class MainWindowController: NSWindowController {
 
         if needsNewController {
             if isDualPaneMode {
-                // Dual-pane mode: each pane has its own tab manager
+                // Dual-pane mode: left pane is local, right pane is remote (placeholder)
                 let leftPane = PaneContainerView(initialURL: activeTab.directoryState.currentURL)
+                leftPane.isRemote = false
                 leftPane.isActive = true
                 dualPane.setLeftPane(leftPane)
 
-                let rightPane = PaneContainerView(initialURL: activeTab.directoryState.currentURL)
+                // Right pane: use RemotePaneContainerView as placeholder
+                // Will be configured when a connection is established
+                let rightPane = RemotePaneContainerView()
+                rightPane.isRemote = true
                 dualPane.setRightPane(rightPane)
 
                 // No window-level content view controllers in dual-pane mode

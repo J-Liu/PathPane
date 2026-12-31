@@ -53,7 +53,7 @@ class EmptyStateView: NSView {
             label.centerXAnchor.constraint(equalTo: centerXAnchor, constant: 18),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             label.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 40),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -40)
+            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -40),
         ])
 
         updateColors()
@@ -87,7 +87,8 @@ class EmptyStateView: NSView {
         switch mode {
         case .tag(let tagName):
             label.stringValue = L("empty.tag", tagName)
-            let tagColor = TagManager.labelColors.first(where: { $0.name == tagName })?.color ?? .gray
+            let tagColor =
+                TagManager.labelColors.first(where: { $0.name == tagName })?.color ?? .gray
             colorDotView.layer?.backgroundColor = tagColor.cgColor
             colorDotView.isHidden = false
         case .recents:
@@ -116,20 +117,20 @@ class NonInterceptingScrollView: NSScrollView {
         }
         return super.hitTest(point)
     }
-    
+
     // Pass all drag events to parent DropTargetView
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         return superview?.draggingEntered(sender) ?? []
     }
-    
+
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         return superview?.draggingUpdated(sender) ?? []
     }
-    
+
     override func draggingExited(_ sender: NSDraggingInfo?) {
         superview?.draggingExited(sender)
     }
-    
+
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         return superview?.performDragOperation(sender) ?? false
     }
@@ -156,7 +157,7 @@ class KeyHandlingCollectionView: NSCollectionView {
     var onRubberBandUpdate: ((NSRect, Bool) -> Void)?
 
     override var acceptsFirstResponder: Bool { true }
-    
+
     // During drag operations, return nil to let parent handle drag events
     override func hitTest(_ point: NSPoint) -> NSView? {
         if NSApp.currentEvent?.type == .leftMouseDragged {
@@ -164,20 +165,20 @@ class KeyHandlingCollectionView: NSCollectionView {
         }
         return super.hitTest(point)
     }
-    
+
     // Pass drag events to parent DropTargetView
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         return superview?.superview?.draggingEntered(sender) ?? []
     }
-    
+
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         return superview?.superview?.draggingUpdated(sender) ?? []
     }
-    
+
     override func draggingExited(_ sender: NSDraggingInfo?) {
         superview?.superview?.draggingExited(sender)
     }
-    
+
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         return superview?.superview?.performDragOperation(sender) ?? false
     }
@@ -210,7 +211,7 @@ class KeyHandlingCollectionView: NSCollectionView {
             }
         }
 
-        if keyCode == 36 { // Return key
+        if keyCode == 36 {  // Return key
             onReturnKey?()
         } else {
             super.keyDown(with: event)
@@ -222,7 +223,8 @@ class KeyHandlingCollectionView: NSCollectionView {
         let currentPoint = convert(event.locationInWindow, from: nil)
 
         // Check if this is a double-click
-        let isDouble = (currentTime - lastClickTime) < doubleClickInterval
+        let isDouble =
+            (currentTime - lastClickTime) < doubleClickInterval
             && hypot(currentPoint.x - lastClickPoint.x, currentPoint.y - lastClickPoint.y) < 10
 
         lastClickTime = currentTime
@@ -289,10 +291,12 @@ class KeyHandlingCollectionView: NSCollectionView {
         }
 
         let currentPoint = convert(event.locationInWindow, from: nil)
-        let rubberRect = normalizeRect(NSRect(x: min(startPoint.x, currentPoint.x),
-                                              y: min(startPoint.y, currentPoint.y),
-                                              width: abs(currentPoint.x - startPoint.x),
-                                              height: abs(currentPoint.y - startPoint.y)))
+        let rubberRect = normalizeRect(
+            NSRect(
+                x: min(startPoint.x, currentPoint.x),
+                y: min(startPoint.y, currentPoint.y),
+                width: abs(currentPoint.x - startPoint.x),
+                height: abs(currentPoint.y - startPoint.y)))
 
         // Update or create rubber band view
         if rubberBandView == nil {
@@ -346,7 +350,8 @@ class KeyHandlingCollectionView: NSCollectionView {
                 // For non-visible items, use layout frame with 10% inset
                 var selectionFrame: NSRect
                 if let gridItem = self.item(at: indexPath) as? IconGridItem,
-                   let iconSelectionView = gridItem.iconSelectionView {
+                    let iconSelectionView = gridItem.iconSelectionView
+                {
                     // Use actual selection frame from visible item
                     selectionFrame = convert(iconSelectionView.frame, from: gridItem.view)
                 } else if let gridItem = self.item(at: indexPath) as? IconGridItem {
@@ -418,7 +423,7 @@ class IconGridViewController: NSViewController {
     private var lastDirectoryURL: URL?
 
     // MARK: - UI Elements
-    
+
     private lazy var scrollView: NonInterceptingScrollView = {
         let scrollView = NonInterceptingScrollView()
         scrollView.hasVerticalScroller = true
@@ -427,7 +432,7 @@ class IconGridViewController: NSViewController {
         scrollView.drawsBackground = false
         return scrollView
     }()
-    
+
     private lazy var collectionView: KeyHandlingCollectionView = {
         let layout = NSCollectionViewFlowLayout()
         layout.scrollDirection = .vertical
@@ -452,22 +457,22 @@ class IconGridViewController: NSViewController {
     }()
 
     // MARK: - Initialization
-    
+
     init(directoryState: DirectoryState) {
         self.directoryState = directoryState
         super.init(nibName: nil, bundle: nil)
     }
-    
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
+
     // MARK: - Lifecycle
 
     override func loadView() {
         let dropTargetView = ContextMenuDropTargetView()
         dropTargetView.delegate = self
-        dropTargetView.showHighlight = false // We handle highlighting ourselves
+        dropTargetView.showHighlight = false  // We handle highlighting ourselves
         dropTargetView.onRightClick = { [weak self] point in
             self?.handleRightClick(at: point)
         }
@@ -512,20 +517,21 @@ class IconGridViewController: NSViewController {
         view.window?.makeFirstResponder(collectionView)
         // System drag handles cross-app drag automatically
     }
-    
+
     override func viewWillDisappear() {
         super.viewWillDisappear()
     }
-    
+
     deinit {
     }
-    
+
     // MARK: - Setup
-    
+
     private func setupSubviews() {
         collectionView.dataSource = self
         collectionView.delegate = self
-        collectionView.register(IconGridItem.self, forItemWithIdentifier: NSUserInterfaceItemIdentifier("IconGridItem"))
+        collectionView.register(
+            IconGridItem.self, forItemWithIdentifier: NSUserInterfaceItemIdentifier("IconGridItem"))
 
         // Setup keyboard search
         collectionView.keyboardSearchHandler = keyboardSearchHandler
@@ -564,26 +570,34 @@ class IconGridViewController: NSViewController {
                 // Nothing selected - always start from first item
                 // Select first item and return
                 self.collectionView.deselectAll(nil)
-                self.collectionView.selectItems(at: [IndexPath(item: 0, section: 0)], scrollPosition: .centeredVertically)
+                self.collectionView.selectItems(
+                    at: [IndexPath(item: 0, section: 0)], scrollPosition: .centeredVertically)
                 return
             }
 
             // Get target index based on arrow key
-            guard let targetIndex = self.navigationIndex(forKeyCode: keyCode, currentIndex: currentIndex, totalItems: items.count) else {
+            guard
+                let targetIndex = self.navigationIndex(
+                    forKeyCode: keyCode, currentIndex: currentIndex, totalItems: items.count)
+            else {
                 return
             }
 
             // Clear selection and select new item (move selection, not extend)
             self.collectionView.deselectAll(nil)
-            self.collectionView.selectItems(at: [IndexPath(item: targetIndex, section: 0)], scrollPosition: .centeredVertically)
+            self.collectionView.selectItems(
+                at: [IndexPath(item: targetIndex, section: 0)], scrollPosition: .centeredVertically)
         }
 
         // Handle double-click to open items
         collectionView.onDoubleClick = { [weak self] in
             guard let self = self else { return }
-            let point = self.collectionView.convert(self.view.window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
+            let point = self.collectionView.convert(
+                self.view.window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
             // Use selection box for hit testing, not layout frame
-            guard let indexPath = self.collectionView.indexPathForSelectionBox(at: point) else { return }
+            guard let indexPath = self.collectionView.indexPathForSelectionBox(at: point) else {
+                return
+            }
             NotificationCenter.default.post(name: .paneDidBecomeActive, object: self.directoryState)
             self.openSelectedItem(at: indexPath.item)
         }
@@ -611,14 +625,14 @@ class IconGridViewController: NSViewController {
             emptyStateView.topAnchor.constraint(equalTo: view.topAnchor),
             emptyStateView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             emptyStateView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            emptyStateView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            emptyStateView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
     }
-    
+
     private func loadInitialData() {
         collectionView.reloadData()
     }
-    
+
     // MARK: - Public Methods
 
     func reloadData() {
@@ -627,12 +641,16 @@ class IconGridViewController: NSViewController {
         lastDirectoryURL = currentURL
 
         // For file system refresh (not navigation), preserve current selection by URL
-        let savedSelectionURL: URL? = isNavigation ? nil : collectionView.selectionIndexPaths.first.flatMap { indexPath in
-            return (collectionView.item(at: indexPath) as? IconGridItem)?.currentURL
-        }
+        let savedSelectionURL: URL? =
+            isNavigation
+            ? nil
+            : collectionView.selectionIndexPaths.first.flatMap { indexPath in
+                return (collectionView.item(at: indexPath) as? IconGridItem)?.currentURL
+            }
 
         // For navigation, check if there's a saved selection to restore (e.g., goBack/goUp)
-        let hasPendingRestore = isNavigation && (directoryState.getSavedSelection(for: currentURL) != nil)
+        let hasPendingRestore =
+            isNavigation && (directoryState.getSavedSelection(for: currentURL) != nil)
 
         // Reset scroll position to top BEFORE reloadData when navigating to a new directory
         // This prevents the "scroll to bottom then jump to top" visual glitch
@@ -666,7 +684,8 @@ class IconGridViewController: NSViewController {
             // This only happens for file system refresh, not navigation
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
-                if let index = self.directoryState.filteredItems.firstIndex(where: { $0.url == url }) {
+                if let index = self.directoryState.filteredItems.firstIndex(where: { $0.url == url }
+                ) {
                     let indexPath = IndexPath(item: index, section: 0)
                     self.collectionView.selectItems(at: [indexPath], scrollPosition: [])
                 }
@@ -697,8 +716,9 @@ class IconGridViewController: NSViewController {
         let visibleItems = collectionView.visibleItems()
         for item in visibleItems {
             guard let iconItem = item as? IconGridItem,
-                  let itemURL = iconItem.currentURL,
-                  urls.contains(itemURL) else { continue }
+                let itemURL = iconItem.currentURL,
+                urls.contains(itemURL)
+            else { continue }
 
             // Update tag indicator
             if let color = color {
@@ -709,7 +729,7 @@ class IconGridViewController: NSViewController {
             }
         }
     }
-    
+
     func updateLayout() {
         if let layout = collectionView.collectionViewLayout as? NSCollectionViewFlowLayout {
             // Width: icon size + padding
@@ -744,7 +764,7 @@ class IconGridViewController: NSViewController {
             item.startEditing()
         }
     }
-    
+
     func clearSelection() {
         collectionView.deselectAll(nil)
     }
@@ -766,7 +786,7 @@ class IconGridViewController: NSViewController {
         let indexPath = Set([IndexPath(item: index, section: 0)])
         collectionView.selectItems(at: indexPath, scrollPosition: .centeredVertically)
     }
-    
+
     /// Get the number of items per row in the grid
     func itemsPerRow() -> Int {
         let layout = collectionView.collectionViewLayout as? NSCollectionViewFlowLayout
@@ -777,7 +797,7 @@ class IconGridViewController: NSViewController {
         let availableWidth = collectionView.bounds.width - insetLeft - insetRight
         return max(1, Int(availableWidth / (itemSize + spacing)))
     }
-    
+
     /// Get target index for arrow key navigation
     func navigationIndex(forKeyCode keyCode: UInt16, currentIndex: Int, totalItems: Int) -> Int? {
         guard totalItems > 0 else { return nil }
@@ -789,27 +809,27 @@ class IconGridViewController: NSViewController {
         var result: Int? = nil
 
         switch keyCode {
-        case 123: // Left - stay in same row
+        case 123:  // Left - stay in same row
             if currentCol == 0 {
-                result = nil // Already at start of row
+                result = nil  // Already at start of row
             } else {
                 result = currentIndex - 1
             }
 
-        case 124: // Right - stay in same row
+        case 124:  // Right - stay in same row
             let nextIndex = currentIndex + 1
             // Check if next index would be in next row (or beyond total)
             if nextIndex >= totalItems || nextIndex / columns > currentRow {
-                result = nil // Already at end of row
+                result = nil  // Already at end of row
             } else {
                 result = nextIndex
             }
 
-        case 126: // Up - stay in same column
+        case 126:  // Up - stay in same column
             let newIndex = currentIndex - columns
             result = newIndex >= 0 ? newIndex : nil
 
-        case 125: // Down - stay in same column
+        case 125:  // Down - stay in same column
             let newIndex = currentIndex + columns
             result = newIndex < totalItems ? newIndex : nil
 
@@ -835,9 +855,9 @@ class IconGridViewController: NSViewController {
             }
         }
     }
-    
+
     // MARK: - Clipboard
-    
+
     @objc private func clipboardDidChange() {
         // Update cut appearance for visible items
         for item in collectionView.visibleItems() {
@@ -849,10 +869,12 @@ class IconGridViewController: NSViewController {
 
     @objc private func openInNewTab() {
         guard let selectedIndexPaths = collectionView.selectionIndexPaths.first,
-              selectedIndexPaths.item < directoryState.filteredItems.count else { return }
+            selectedIndexPaths.item < directoryState.filteredItems.count
+        else { return }
         let item = directoryState.filteredItems[selectedIndexPaths.item]
         if item.isDirectory {
-            NotificationCenter.default.post(name: .openInNewTab, object: directoryState, userInfo: ["url": item.url])
+            NotificationCenter.default.post(
+                name: .openInNewTab, object: directoryState, userInfo: ["url": item.url])
         }
     }
 
@@ -867,7 +889,7 @@ class IconGridViewController: NSViewController {
             }
         }
     }
-    
+
     private func updatePreviewURLs() {
         let selectedIndexPaths = collectionView.selectionIndexPaths
         previewURLs = selectedIndexPaths.compactMap { indexPath in
@@ -875,7 +897,7 @@ class IconGridViewController: NSViewController {
             return directoryState.filteredItems[indexPath.item].url
         }
     }
-    
+
     private var previewURLs: [URL] = []
 
     @objc private func openEnclosingFolder() {
@@ -890,34 +912,36 @@ class IconGridViewController: NSViewController {
     @objc private func compressSelectedItems() {
         let selectedIndexPaths = collectionView.selectionIndexPaths
         guard !selectedIndexPaths.isEmpty else { return }
-        
+
         var urls: [URL] = []
         for indexPath in selectedIndexPaths {
             guard indexPath.item < directoryState.filteredItems.count else { continue }
             urls.append(directoryState.filteredItems[indexPath.item].url)
         }
-        
+
         // Create zip file
         let currentURL = directoryState.currentURL
-        let zipName = urls.count == 1
+        let zipName =
+            urls.count == 1
             ? urls[0].lastPathComponent
             : "Archive"
         var zipURL = currentURL.appendingPathComponent(zipName + ".zip")
-        
+
         // Handle name conflicts
         var counter = 1
         while FileManager.default.fileExists(atPath: zipURL.path) {
             zipURL = currentURL.appendingPathComponent("\(zipName) \(counter).zip")
             counter += 1
         }
-        
+
         // Use ditto to create zip
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent"]
+        process.arguments =
+            ["-c", "-k", "--sequesterRsrc", "--keepParent"]
             + urls.map { $0.path }
             + [zipURL.path]
-        
+
         do {
             try process.run()
             process.waitUntilExit()
@@ -933,16 +957,16 @@ class IconGridViewController: NSViewController {
             guard indexPath.item < directoryState.filteredItems.count else { continue }
             let item = directoryState.filteredItems[indexPath.item]
             guard item.fileExtension.lowercased() == "zip" else { continue }
-            
+
             // Extract directly to current directory (like Finder does)
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
             process.arguments = ["-x", "-k", item.url.path, directoryState.currentURL.path]
-            
+
             do {
                 try process.run()
                 process.waitUntilExit()
-                
+
                 directoryState.reload()
             } catch {
                 print("Error extracting zip: \(error)")
@@ -969,7 +993,8 @@ class IconGridViewController: NSViewController {
     @objc private func copyPath() {
         let selectedIndexPaths = collectionView.selectionIndexPaths
         guard let indexPath = selectedIndexPaths.first,
-              indexPath.item < directoryState.filteredItems.count else { return }
+            indexPath.item < directoryState.filteredItems.count
+        else { return }
         let item = directoryState.filteredItems[indexPath.item]
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
@@ -979,18 +1004,18 @@ class IconGridViewController: NSViewController {
     @objc private func tagSelectedItems(_ sender: NSMenuItem) {
         let tagName = sender.title
         let selectedIndexPaths = collectionView.selectionIndexPaths
-        
+
         for indexPath in selectedIndexPaths {
             guard indexPath.item < directoryState.filteredItems.count else { continue }
             let item = directoryState.filteredItems[indexPath.item]
-            
+
             // Use xattr to set Finder tags
             setFinderTag(url: item.url, tagName: tagName)
         }
-        
+
         directoryState.reload()
     }
-    
+
     private func setFinderTag(url: URL, tagName: String) {
         // Use TagManager to apply the tag
         _ = TagManager.shared.applyTag(tagName, to: url)
@@ -998,10 +1023,12 @@ class IconGridViewController: NSViewController {
 
     @objc private func createNewFolder() {
         let currentURL = directoryState.currentURL
-        guard let newFolderURL = FileCreationUtils.createFolder(
-            in: currentURL,
-            pauseWatcherHandler: { [weak self] in self?.directoryState.pauseWatcher() }
-        ) else { return }
+        guard
+            let newFolderURL = FileCreationUtils.createFolder(
+                in: currentURL,
+                pauseWatcherHandler: { [weak self] in self?.directoryState.pauseWatcher() }
+            )
+        else { return }
 
         pendingSelectAndEditURL = newFolderURL
         // Optimistically add the new folder to the list
@@ -1087,7 +1114,7 @@ class IconGridViewController: NSViewController {
     @objc private func pasteItems() {
         let clipboard = FileClipboard.shared
         guard !clipboard.urls.isEmpty else { return }
-        
+
         let destinationDir = directoryState.currentURL
         clipboard.transfer(clipboard.urls, to: destinationDir, move: clipboard.isCut) { _ in
             clipboard.finish(true, changeCount: clipboard.pasteboard.changeCount)
@@ -1106,7 +1133,8 @@ class IconGridViewController: NSViewController {
 
         while FileManager.default.fileExists(atPath: newURL.path) {
             let newFileName = counter == 1 ? "\(fileName)_copy" : "\(fileName)_copy\(counter)"
-            newURL = directory.appendingPathComponent(newFileName).appendingPathExtension(fileExtension)
+            newURL = directory.appendingPathComponent(newFileName).appendingPathExtension(
+                fileExtension)
             counter += 1
         }
 
@@ -1115,7 +1143,9 @@ class IconGridViewController: NSViewController {
 
     @objc private func renameSelectedItem() {
         let selectedIndexPaths = collectionView.selectionIndexPaths
-        guard let indexPath = selectedIndexPaths.first, indexPath.item < directoryState.filteredItems.count else { return }
+        guard let indexPath = selectedIndexPaths.first,
+            indexPath.item < directoryState.filteredItems.count
+        else { return }
 
         let item = directoryState.filteredItems[indexPath.item]
 
@@ -1196,7 +1226,9 @@ class IconGridViewController: NSViewController {
 
     @objc private func getInfoForSelectedItem() {
         let selectedIndexPaths = collectionView.selectionIndexPaths
-        guard let indexPath = selectedIndexPaths.first, indexPath.item < directoryState.filteredItems.count else { return }
+        guard let indexPath = selectedIndexPaths.first,
+            indexPath.item < directoryState.filteredItems.count
+        else { return }
 
         let item = directoryState.filteredItems[indexPath.item]
         let infoWindow = InfoWindowController(fileItem: item)
@@ -1208,12 +1240,20 @@ class IconGridViewController: NSViewController {
 
 extension IconGridViewController: NSCollectionViewDataSource {
 
-    func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int {
+    func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int)
+        -> Int
+    {
         directoryState.filteredItems.count
     }
 
-    func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
-        guard let item = collectionView.makeItem(withIdentifier: NSUserInterfaceItemIdentifier("IconGridItem"), for: indexPath) as? IconGridItem else {
+    func collectionView(
+        _ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath
+    ) -> NSCollectionViewItem {
+        guard
+            let item = collectionView.makeItem(
+                withIdentifier: NSUserInterfaceItemIdentifier("IconGridItem"), for: indexPath)
+                as? IconGridItem
+        else {
             return NSCollectionViewItem()
         }
 
@@ -1227,10 +1267,12 @@ extension IconGridViewController: NSCollectionViewDataSource {
 
         return item
     }
-    
+
     // MARK: - Drag Support (disabled - using custom event monitoring)
-    
-    func collectionView(_ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath) -> NSPasteboardWriting? {
+
+    func collectionView(
+        _ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath
+    ) -> NSPasteboardWriting? {
         // Return nil to disable system drag - we use custom event monitoring
         return nil
     }
@@ -1240,12 +1282,20 @@ extension IconGridViewController: NSCollectionViewDataSource {
 
 extension IconGridViewController: NSCollectionViewDelegate {
 
-    func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
+    func collectionView(
+        _ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>
+    ) {
         // Selection is automatic
-        NotificationCenter.default.post(name: .selectionDidChange, object: self, userInfo: ["count": collectionView.selectionIndexPaths.count])
+        NotificationCenter.default.post(
+            name: .selectionDidChange, object: self,
+            userInfo: ["count": collectionView.selectionIndexPaths.count])
     }
-    func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
-        NotificationCenter.default.post(name: .selectionDidChange, object: self, userInfo: ["count": collectionView.selectionIndexPaths.count])
+    func collectionView(
+        _ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>
+    ) {
+        NotificationCenter.default.post(
+            name: .selectionDidChange, object: self,
+            userInfo: ["count": collectionView.selectionIndexPaths.count])
     }
 }
 
@@ -1304,7 +1354,7 @@ class IconGridItem: NSCollectionViewItem {
     private var isDirectory = false
     private weak var directoryState: DirectoryState?
     private var pendingSelection = false
-    
+
     // Drop target support
     var isDropTarget: Bool = false {
         didSet {
@@ -1321,7 +1371,8 @@ class IconGridItem: NSCollectionViewItem {
         // Selection background (behind icon and name)
         selectionBackgroundView = NSView()
         selectionBackgroundView!.wantsLayer = true
-        selectionBackgroundView!.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+        selectionBackgroundView!.layer?.backgroundColor =
+            NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
         selectionBackgroundView!.layer?.cornerRadius = 6
         selectionBackgroundView!.translatesAutoresizingMaskIntoConstraints = false
         selectionBackgroundView!.isHidden = true
@@ -1337,16 +1388,20 @@ class IconGridItem: NSCollectionViewItem {
         iconHeightConstraint = iconView.heightAnchor.constraint(lessThanOrEqualToConstant: 64)
 
         // Selection constraints - top and bottom are dynamic
-        selectionTopConstraint = selectionBackgroundView!.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 0)
-        selectionBottomConstraint = selectionBackgroundView!.bottomAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 6)
+        selectionTopConstraint = selectionBackgroundView!.topAnchor.constraint(
+            equalTo: containerView.topAnchor, constant: 0)
+        selectionBottomConstraint = selectionBackgroundView!.bottomAnchor.constraint(
+            equalTo: nameLabel.bottomAnchor, constant: 6)
 
         NSLayoutConstraint.activate([
             // Selection background - surrounds icon and name with padding (top/bottom are dynamic)
             selectionTopConstraint!,
-            selectionBackgroundView!.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 0),
-            selectionBackgroundView!.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: 0),
+            selectionBackgroundView!.leadingAnchor.constraint(
+                equalTo: containerView.leadingAnchor, constant: 0),
+            selectionBackgroundView!.trailingAnchor.constraint(
+                equalTo: containerView.trailingAnchor, constant: 0),
             selectionBottomConstraint!,
-            
+
             // Icon centered at top
             iconView.topAnchor.constraint(equalTo: containerView.topAnchor, constant: 6),
             iconView.centerXAnchor.constraint(equalTo: containerView.centerXAnchor),
@@ -1361,15 +1416,19 @@ class IconGridItem: NSCollectionViewItem {
 
             nameLabel.topAnchor.constraint(equalTo: iconView.bottomAnchor, constant: 4),
             nameLabel.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 6),
-            nameLabel.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -6),
-            nameLabel.bottomAnchor.constraint(lessThanOrEqualTo: containerView.bottomAnchor, constant: -6),
+            nameLabel.trailingAnchor.constraint(
+                equalTo: containerView.trailingAnchor, constant: -6),
+            nameLabel.bottomAnchor.constraint(
+                lessThanOrEqualTo: containerView.bottomAnchor, constant: -6),
             nameLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 28),
 
             editField.topAnchor.constraint(equalTo: nameLabel.topAnchor, constant: -2),
             editField.leadingAnchor.constraint(equalTo: containerView.leadingAnchor, constant: 2),
-            editField.trailingAnchor.constraint(equalTo: containerView.trailingAnchor, constant: -2),
-            editField.bottomAnchor.constraint(lessThanOrEqualTo: containerView.bottomAnchor, constant: -4),
-            editField.heightAnchor.constraint(greaterThanOrEqualToConstant: 24)
+            editField.trailingAnchor.constraint(
+                equalTo: containerView.trailingAnchor, constant: -2),
+            editField.bottomAnchor.constraint(
+                lessThanOrEqualTo: containerView.bottomAnchor, constant: -4),
+            editField.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
         ])
 
         view = containerView
@@ -1378,7 +1437,7 @@ class IconGridItem: NSCollectionViewItem {
             updateSelectionAppearance()
         }
     }
-    
+
     private var iconWidthConstraint: NSLayoutConstraint?
     private var iconHeightConstraint: NSLayoutConstraint?
     private var selectionTopConstraint: NSLayoutConstraint?
@@ -1404,39 +1463,40 @@ class IconGridItem: NSCollectionViewItem {
 
         updateCutAppearance()
     }
-    
+
     // MARK: - Cut Appearance
-    
+
     func updateCutAppearance() {
         guard let url = currentURL else { return }
         let opacity = FileClipboard.shared.opacity(for: url.path)
         view.layer?.opacity = Float(opacity)
     }
-    
+
     // MARK: - Drop Highlight
-    
+
     private func updateDropHighlight() {
         dropHighlightView?.removeFromSuperview()
         dropHighlightView = nil
-        
+
         if isDropTarget && isDirectory {
             let highlight = NSView()
             highlight.wantsLayer = true
-            highlight.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+            highlight.layer?.backgroundColor =
+                NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
             highlight.layer?.borderWidth = 2
             highlight.layer?.borderColor = NSColor.controlAccentColor.cgColor
             highlight.layer?.cornerRadius = 5
             highlight.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(highlight, positioned: .below, relativeTo: nil)
-            
+
             // Only highlight the icon area, not the entire item frame
             NSLayoutConstraint.activate([
                 highlight.topAnchor.constraint(equalTo: iconView.topAnchor, constant: -4),
                 highlight.leadingAnchor.constraint(equalTo: iconView.leadingAnchor, constant: -4),
                 highlight.trailingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 4),
-                highlight.bottomAnchor.constraint(equalTo: iconView.bottomAnchor, constant: 4)
+                highlight.bottomAnchor.constraint(equalTo: iconView.bottomAnchor, constant: 4),
             ])
-            
+
             dropHighlightView = highlight
         }
     }
@@ -1448,7 +1508,7 @@ class IconGridItem: NSCollectionViewItem {
         editField.isHidden = true
         editField.stringValue = ""
         nameLabel.isHidden = false
-        
+
         nameLabel.stringValue = FileNameFormatter.format(item.name, maxLength: 20)
         currentURL = item.url
         isDirectory = item.isDirectory
@@ -1462,7 +1522,9 @@ class IconGridItem: NSCollectionViewItem {
                 // Only update if URL hasn't changed
                 if self.currentURL == itemURL {
                     if let tagName = tagName,
-                       let color = TagManager.labelColors.first(where: { $0.name == tagName })?.color {
+                        let color = TagManager.labelColors.first(where: { $0.name == tagName })?
+                            .color
+                    {
                         self.tagIndicator.isHidden = false
                         self.tagIndicator.layer?.backgroundColor = color.cgColor
                     } else {
@@ -1485,7 +1547,7 @@ class IconGridItem: NSCollectionViewItem {
             return
         }
 
-        let pixels = size * 2 // 2x for retina
+        let pixels = size * 2  // 2x for retina
 
         // For directories, use system icon rendered as bitmap
         if item.isDirectory {
@@ -1506,16 +1568,20 @@ class IconGridItem: NSCollectionViewItem {
         let textExtensions = ["txt", "md", "json", "xml", "swift", "py", "js", "ts", "css", "html"]
         if textExtensions.contains(ext) {
             if let data = try? Data(contentsOf: item.url, options: .mappedIfSafe),
-               data.isEmpty || String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
+                data.isEmpty
+                    || String(data: data, encoding: .utf8)?.trimmingCharacters(
+                        in: .whitespacesAndNewlines
+                    ).isEmpty == true
+            {
                 updateCutAppearance()
-                return // Keep the placeholder icon
+                return  // Keep the placeholder icon
             }
         }
 
         // Generate thumbnail asynchronously
         let currentItemURL = item.url
         thumbnailTask = Task { @MainActor in
-            let pixels = size * 2 // 2x for retina
+            let pixels = size * 2  // 2x for retina
             let request = QLThumbnailGenerator.Request(
                 fileAt: currentItemURL,
                 size: CGSize(width: pixels, height: pixels),
@@ -1523,17 +1589,21 @@ class IconGridItem: NSCollectionViewItem {
                 representationTypes: [.thumbnail, .lowQualityThumbnail]
             )
 
-            let thumbnail = await withCheckedContinuation { (continuation: CheckedContinuation<NSImage?, Never>) in
-                QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, error in
+            let thumbnail = await withCheckedContinuation {
+                (continuation: CheckedContinuation<NSImage?, Never>) in
+                QLThumbnailGenerator.shared.generateBestRepresentation(for: request) {
+                    representation, error in
                     if let representation = representation {
                         // Keep aspect ratio
                         let cgImage = representation.cgImage
                         let aspectRatio = CGFloat(cgImage.width) / CGFloat(cgImage.height)
                         let imageSize: NSSize
                         if aspectRatio >= 1 {
-                            imageSize = NSSize(width: CGFloat(size), height: CGFloat(size) / aspectRatio)
+                            imageSize = NSSize(
+                                width: CGFloat(size), height: CGFloat(size) / aspectRatio)
                         } else {
-                            imageSize = NSSize(width: CGFloat(size) * aspectRatio, height: CGFloat(size))
+                            imageSize = NSSize(
+                                width: CGFloat(size) * aspectRatio, height: CGFloat(size))
                         }
                         let image = NSImage(cgImage: cgImage, size: imageSize)
                         continuation.resume(returning: image)
@@ -1545,8 +1615,9 @@ class IconGridItem: NSCollectionViewItem {
 
             // Only update if cell still represents the same item
             guard !Task.isCancelled,
-                  let thumbnail = thumbnail,
-                  self.currentURL == currentItemURL else { return }
+                let thumbnail = thumbnail,
+                self.currentURL == currentItemURL
+            else { return }
             ThumbnailCache.shared.store(thumbnail, for: currentItemURL, size: size)
             iconView.image = thumbnail
         }
@@ -1574,7 +1645,7 @@ class IconGridItem: NSCollectionViewItem {
     }
 
     private var thumbnailTask: Task<Void, Never>?
-    
+
     func updateIconSize(_ size: Double) {
         iconWidthConstraint?.constant = size
         iconHeightConstraint?.constant = size
@@ -1625,28 +1696,32 @@ class IconGridItem: NSCollectionViewItem {
 
         // Restore selection top constraint to containerView
         selectionTopConstraint?.isActive = false
-        selectionTopConstraint = selectionBackgroundView?.topAnchor.constraint(equalTo: view.topAnchor, constant: 0)
+        selectionTopConstraint = selectionBackgroundView?.topAnchor.constraint(
+            equalTo: view.topAnchor, constant: 0)
         selectionTopConstraint?.isActive = true
 
         // Restore selection bottom constraint to nameLabel
         selectionBottomConstraint?.isActive = false
-        selectionBottomConstraint = selectionBackgroundView?.bottomAnchor.constraint(equalTo: nameLabel.bottomAnchor, constant: 6)
+        selectionBottomConstraint = selectionBackgroundView?.bottomAnchor.constraint(
+            equalTo: nameLabel.bottomAnchor, constant: 6)
         selectionBottomConstraint?.isActive = true
 
         updateSelectionAppearance()
     }
-    
+
     private func updateSelectionAppearanceForEditing() {
         guard isViewLoaded else { return }
 
         // Update selection top constraint to follow editField
         selectionTopConstraint?.isActive = false
-        selectionTopConstraint = selectionBackgroundView?.topAnchor.constraint(equalTo: editField.topAnchor, constant: -2)
+        selectionTopConstraint = selectionBackgroundView?.topAnchor.constraint(
+            equalTo: editField.topAnchor, constant: -2)
         selectionTopConstraint?.isActive = true
 
         // Update selection bottom constraint to follow editField
         selectionBottomConstraint?.isActive = false
-        selectionBottomConstraint = selectionBackgroundView?.bottomAnchor.constraint(equalTo: editField.bottomAnchor, constant: 2)
+        selectionBottomConstraint = selectionBackgroundView?.bottomAnchor.constraint(
+            equalTo: editField.bottomAnchor, constant: 2)
         selectionBottomConstraint?.isActive = true
 
         selectionBackgroundView?.isHidden = !isSelected
@@ -1654,14 +1729,6 @@ class IconGridItem: NSCollectionViewItem {
         // Force layout to update editField height based on intrinsicContentSize
         editField.needsLayout = true
         view.layoutSubtreeIfNeeded()
-
-        PPLog("=== updateSelectionAppearanceForEditing ===")
-        PPLog("editField.stringValue.count: \(editField.stringValue.count)")
-        PPLog("editField.intrinsicContentSize.height: \(editField.intrinsicContentSize.height)")
-        PPLog("editField.frame: \(editField.frame)")
-        PPLog("selectionBackgroundView.frame: \(String(describing: selectionBackgroundView?.frame))")
-        PPLog("view.bounds: \(view.bounds)")
-        PPLog("view.clipsToBounds: \(view.clipsToBounds)")
     }
 }
 
@@ -1720,43 +1787,50 @@ extension IconGridViewController: NSMenuDelegate {
 extension IconGridViewController: DropTargetViewDelegate {
 
     // Drag handling moved to IconDragManager, these are minimal implementations
-    
-    func dropTargetView(_ view: DropTargetView, draggingEntered sender: NSDraggingInfo) -> NSDragOperation {
+
+    func dropTargetView(_ view: DropTargetView, draggingEntered sender: NSDraggingInfo)
+        -> NSDragOperation
+    {
         return FileDragOperations.dragOperation(for: sender)
     }
 
-    func dropTargetView(_ view: DropTargetView, draggingUpdated sender: NSDraggingInfo) -> NSDragOperation {
+    func dropTargetView(_ view: DropTargetView, draggingUpdated sender: NSDraggingInfo)
+        -> NSDragOperation
+    {
         return FileDragOperations.dragOperation(for: sender)
     }
-    
+
     func dropTargetView(_ view: DropTargetView, draggingExited sender: NSDraggingInfo?) {
         // No-op, handled by IconDragManager
     }
-    
-    func dropTargetView(_ view: DropTargetView, performDragOperation sender: NSDraggingInfo) -> Bool {
+
+    func dropTargetView(_ view: DropTargetView, performDragOperation sender: NSDraggingInfo) -> Bool
+    {
         // Handle external drops (from Finder, etc.)
         let pasteboard = sender.draggingPasteboard
-        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
+        guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL]
+        else {
             return false
         }
-        
+
         let isCopy = NSEvent.modifierFlags.contains(.option)
         let destinationDir = directoryState.currentURL
-        
+
         let urlsToMove = urls.filter { sourceURL in
             let sourceDir = sourceURL.deletingLastPathComponent()
             return sourceDir != destinationDir
         }
-        
+
         guard !urlsToMove.isEmpty else { return true }
-        
-        FileClipboard.shared.transfer(urlsToMove, to: destinationDir, move: !isCopy) { [weak self] _ in
+
+        FileClipboard.shared.transfer(urlsToMove, to: destinationDir, move: !isCopy) {
+            [weak self] _ in
             guard let self else { return }
             self.collectionView.deselectAll(nil)
             self.directoryState.reload()
             self.collectionView.reloadData()
         }
-        
+
         return true
     }
 
@@ -1796,16 +1870,16 @@ extension IconGridViewController: DropTargetViewDelegate {
         }
         return buildBackgroundContextMenu()
     }
-    
+
     // MARK: - Item Context Menu
-    
+
     private func buildItemContextMenu(for item: FileItem) -> NSMenu {
         // Use current selection, but ensure clicked item is included
         var items = selectedItems ?? []
         if !items.contains(where: { $0.url == item.url }) {
             items = [item]
         }
-        
+
         return ContextMenuBuilder.buildItemContextMenu(
             selectedItems: items,
             openAction: { [weak self] items in
@@ -1817,7 +1891,8 @@ extension IconGridViewController: DropTargetViewDelegate {
             openInNewTabAction: { [weak self] url in
                 // Open directory in new tab in current pane
                 if let dirState = self?.directoryState {
-                    NotificationCenter.default.post(name: .openInNewTab, object: dirState, userInfo: ["url": url])
+                    NotificationCenter.default.post(
+                        name: .openInNewTab, object: dirState, userInfo: ["url": url])
                 }
             },
             quickLookAction: { [weak self] urls in
@@ -1858,14 +1933,14 @@ extension IconGridViewController: DropTargetViewDelegate {
             }
         )
     }
-    
+
     // MARK: - Background Context Menu
-    
+
     private func buildBackgroundContextMenu() -> NSMenu {
         let clipboard = FileClipboard.shared
         let canPaste = clipboard.hasContent()
         let canMoveHere = clipboard.hasContent() && clipboard.isCut
-        
+
         return ContextMenuBuilder.buildBackgroundContextMenu(
             directoryState: directoryState,
             newFolderAction: { [weak self] in
@@ -1883,7 +1958,8 @@ extension IconGridViewController: DropTargetViewDelegate {
             openInNewTabAction: { [weak self] in
                 guard let self = self else { return }
                 let url = self.directoryState.currentURL
-                NotificationCenter.default.post(name: .openInNewTab, object: self.directoryState, userInfo: ["url": url])
+                NotificationCenter.default.post(
+                    name: .openInNewTab, object: self.directoryState, userInfo: ["url": url])
             },
             addToSidebarAction: { [weak self] in
                 self?.addCurrentFolderToSidebar()
@@ -1997,9 +2073,11 @@ extension IconGridViewController: DropTargetViewDelegate {
         var destURL = homeURL.appendingPathComponent(item.name)
         var counter = 1
         while FileManager.default.fileExists(atPath: destURL.path) {
-            let nameWithoutExt = item.name.replacingOccurrences(of: ".\(item.fileExtension)", with: "")
+            let nameWithoutExt = item.name.replacingOccurrences(
+                of: ".\(item.fileExtension)", with: "")
             let ext = item.fileExtension
-            let newName = ext.isEmpty ? "\(nameWithoutExt) \(counter)" : "\(nameWithoutExt) \(counter).\(ext)"
+            let newName =
+                ext.isEmpty ? "\(nameWithoutExt) \(counter)" : "\(nameWithoutExt) \(counter).\(ext)"
             destURL = homeURL.appendingPathComponent(newName)
             counter += 1
         }
@@ -2009,7 +2087,8 @@ extension IconGridViewController: DropTargetViewDelegate {
     private func deleteItemsImmediately(_ items: [FileItem]) {
         let alert = NSAlert()
         alert.messageText = "Delete Immediately"
-        alert.informativeText = "Are you sure you want to permanently delete \(items.count == 1 ? "'\(items[0].name)'" : "\(items.count) items")? This cannot be undone."
+        alert.informativeText =
+            "Are you sure you want to permanently delete \(items.count == 1 ? "'\(items[0].name)'" : "\(items.count) items")? This cannot be undone."
         alert.addButton(withTitle: "Delete")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = .critical
@@ -2031,7 +2110,8 @@ extension IconGridViewController: DropTargetViewDelegate {
     private func emptyTrash() {
         let alert = NSAlert()
         alert.messageText = "Empty Trash"
-        alert.informativeText = "Are you sure you want to permanently delete all items in the Trash?"
+        alert.informativeText =
+            "Are you sure you want to permanently delete all items in the Trash?"
         alert.addButton(withTitle: "Empty Trash")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = .critical
@@ -2044,12 +2124,16 @@ extension IconGridViewController: DropTargetViewDelegate {
     }
 
     private func performEmptyTrash() {
-        guard let trashURL = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else {
+        guard
+            let trashURL = try? FileManager.default.url(
+                for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+        else {
             return
         }
 
         do {
-            let items = try FileManager.default.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: nil)
+            let items = try FileManager.default.contentsOfDirectory(
+                at: trashURL, includingPropertiesForKeys: nil)
             for item in items {
                 try FileManager.default.removeItem(at: item)
             }
@@ -2060,7 +2144,10 @@ extension IconGridViewController: DropTargetViewDelegate {
     }
 
     private func showTrashInfo() {
-        guard let trashURL = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false) else {
+        guard
+            let trashURL = try? FileManager.default.url(
+                for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+        else {
             return
         }
 
@@ -2080,9 +2167,9 @@ extension IconGridViewController: DropTargetViewDelegate {
         let infoController = InfoWindowController(fileItem: trashItem)
         infoController.showInfoWindow()
     }
-    
+
     // MARK: - Context Menu Actions
-    
+
     private func openItems(_ items: [FileItem]) {
         for item in items {
             if item.isDirectory {
@@ -2096,11 +2183,12 @@ extension IconGridViewController: DropTargetViewDelegate {
             }
         }
     }
-    
+
     private func openWithApplication(item: FileItem, appURL: URL) {
-        NSWorkspace.shared.open([item.url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
+        NSWorkspace.shared.open(
+            [item.url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
     }
-    
+
     private func showQuickLook(urls: [URL]) {
         if view.window != nil {
             previewURLs = urls
@@ -2111,29 +2199,30 @@ extension IconGridViewController: DropTargetViewDelegate {
             }
         }
     }
-    
+
     private func showInfo(for item: FileItem) {
         let infoController = InfoWindowController(fileItem: item)
         infoController.showInfoWindow()
     }
-    
+
     private func compressItems(_ items: [FileItem]) {
         let currentURL = directoryState.currentURL
         let zipName = items.count == 1 ? items[0].name : "Archive"
         var zipURL = currentURL.appendingPathComponent(zipName + ".zip")
-        
+
         var counter = 1
         while FileManager.default.fileExists(atPath: zipURL.path) {
             zipURL = currentURL.appendingPathComponent("\(zipName) \(counter).zip")
             counter += 1
         }
-        
+
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent"]
+        process.arguments =
+            ["-c", "-k", "--sequesterRsrc", "--keepParent"]
             + items.map { $0.url.path }
             + [zipURL.path]
-        
+
         do {
             try process.run()
             process.waitUntilExit()
@@ -2142,12 +2231,12 @@ extension IconGridViewController: DropTargetViewDelegate {
             print("Error creating zip: \(error)")
         }
     }
-    
+
     private func extractZipItem(_ item: FileItem) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         process.arguments = ["-x", "-k", item.url.path, directoryState.currentURL.path]
-        
+
         do {
             try process.run()
             process.waitUntilExit()
@@ -2156,7 +2245,7 @@ extension IconGridViewController: DropTargetViewDelegate {
             print("Error extracting zip: \(error)")
         }
     }
-    
+
     private func duplicateItems(_ items: [FileItem]) {
         for item in items {
             let destinationURL = uniqueURL(for: item.url)
@@ -2169,7 +2258,7 @@ extension IconGridViewController: DropTargetViewDelegate {
         directoryState.reload()
         collectionView.reloadData()
     }
-    
+
     private func copyItems(_ items: [FileItem]) {
         let urls = items.map { $0.url }
         FileClipboard.shared.write(urls, cut: false)
@@ -2186,7 +2275,7 @@ extension IconGridViewController: DropTargetViewDelegate {
         pasteboard.clearContents()
         pasteboard.setString(item.url.path, forType: .string)
     }
-    
+
     private func applyTag(_ tag: String) {
         let items = selectedItems ?? []
         for item in items {
@@ -2194,7 +2283,7 @@ extension IconGridViewController: DropTargetViewDelegate {
         }
         directoryState.reload()
     }
-    
+
     private func clearTags() {
         let items = selectedItems ?? []
         for item in items {
@@ -2202,19 +2291,21 @@ extension IconGridViewController: DropTargetViewDelegate {
         }
         directoryState.reload()
     }
-    
+
     func trashSelected() {
         guard let items = selectedItems, !items.isEmpty else { return }
         FileDeletionUtils.trashItems(items)
         directoryState.reload()
     }
-    
+
     private func createNewTextFile() {
         let baseURL = directoryState.currentURL
-        guard let fileURL = FileCreationUtils.createTextFile(
-            in: baseURL,
-            pauseWatcherHandler: { [weak self] in self?.directoryState.pauseWatcher() }
-        ) else { return }
+        guard
+            let fileURL = FileCreationUtils.createTextFile(
+                in: baseURL,
+                pauseWatcherHandler: { [weak self] in self?.directoryState.pauseWatcher() }
+            )
+        else { return }
 
         pendingSelectAndEditURL = fileURL
         // Optimistically add the new file to the list
@@ -2225,11 +2316,11 @@ extension IconGridViewController: DropTargetViewDelegate {
             directoryState.reload()
         }
     }
-    
+
     private func moveItemsHere() {
         let clipboard = FileClipboard.shared
         guard !clipboard.urls.isEmpty, clipboard.isCut else { return }
-        
+
         let destinationDir = directoryState.currentURL
         clipboard.transfer(clipboard.urls, to: destinationDir, move: true) { [weak self] _ in
             clipboard.finish(true, changeCount: clipboard.pasteboard.changeCount)
@@ -2237,7 +2328,7 @@ extension IconGridViewController: DropTargetViewDelegate {
             self?.collectionView.reloadData()
         }
     }
-    
+
     private func addCurrentFolderToSidebar() {
         // Add current directory to favorites in sidebar
         var favorites = UserDefaults.standard.stringArray(forKey: "sidebarFavorites") ?? []
@@ -2245,19 +2336,21 @@ extension IconGridViewController: DropTargetViewDelegate {
         if !favorites.contains(path) {
             favorites.append(path)
             UserDefaults.standard.set(favorites, forKey: "sidebarFavorites")
-            NotificationCenter.default.post(name: Notification.Name("PathPane.sidebarFavoritesChanged"), object: nil)
+            NotificationCenter.default.post(
+                name: Notification.Name("PathPane.sidebarFavoritesChanged"), object: nil)
         }
     }
-    
+
     private func switchToViewMode(_ mode: ViewMode) {
         // Post notification to switch view mode
-        NotificationCenter.default.post(name: .globalViewModeDidChange, object: nil, userInfo: ["viewMode": mode])
+        NotificationCenter.default.post(
+            name: .globalViewModeDidChange, object: nil, userInfo: ["viewMode": mode])
     }
-    
+
     private func toggleHiddenFiles() {
         directoryState.showHiddenFiles.toggle()
     }
-    
+
     private func clearDropHighlight() {
         for item in collectionView.visibleItems() {
             if let iconItem = item as? IconGridItem {
@@ -2273,20 +2366,20 @@ extension IconGridViewController: DropTargetViewDelegate {
 class ThumbnailCache {
     static let shared = ThumbnailCache()
     private let cache = NSCache<NSString, NSImage>()
-    
+
     private init() {
         cache.countLimit = 512
-        cache.totalCostLimit = 64 * 1024 * 1024 // 64MB
+        cache.totalCostLimit = 64 * 1024 * 1024  // 64MB
     }
-    
+
     func key(for url: URL, size: Int) -> String {
         return "\(url.path):\(size)"
     }
-    
+
     func image(for url: URL, size: Int) -> NSImage? {
         return cache.object(forKey: key(for: url, size: size) as NSString)
     }
-    
+
     func store(_ image: NSImage, for url: URL, size: Int) {
         let cost = Int(image.size.width * image.size.height * 4)
         cache.setObject(image, forKey: key(for: url, size: size) as NSString, cost: cost)
@@ -2297,7 +2390,7 @@ class ThumbnailCache {
 
 class ContextMenuDropTargetView: DropTargetView {
     var onRightClick: ((NSPoint) -> NSMenu?)?
-    
+
     override func menu(for event: NSEvent) -> NSMenu? {
         let point = convert(event.locationInWindow, from: nil)
         return onRightClick?(point)
