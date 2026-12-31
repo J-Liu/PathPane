@@ -4,6 +4,22 @@
 import Foundation
 import SMBClient
 
+// MARK: - SMB Error
+
+enum SMBError: LocalizedError {
+    case timeout
+    case noDiskShares
+    
+    var errorDescription: String? {
+        switch self {
+        case .timeout:
+            return "Connection timed out. Please check if the server is reachable."
+        case .noDiskShares:
+            return "No shared folders found on this server."
+        }
+    }
+}
+
 // MARK: - SMB File System Provider
 
 /// File system provider for SMB/CIFS shares using SMBClient library
@@ -147,9 +163,19 @@ final class SMBFileSystemProvider: FileSystemProvider, @unchecked Sendable {
             try await client.connectShare(shareName)
             self.connectedShare = shareName
         } else {
-            // No share specified - need user to specify one
-            PPLog("SMB: No share specified, please specify a share name in Path field")
-            throw FileSystemProviderError.itemNotFound
+            // List shares and connect to the first disk share
+            PPLog("SMB: Listing available shares...")
+            let shares = try await client.listShares()
+            PPLog("SMB: Found \(shares.count) shares: \(shares.map { $0.name })")
+            
+            if let firstShare = shares.first(where: { $0.type == .diskTree || $0.type.isEmpty }) {
+                PPLog("SMB: Auto-connecting to share: \(firstShare.name)")
+                try await client.connectShare(firstShare.name)
+                self.connectedShare = firstShare.name
+            } else {
+                PPLog("SMB: No disk shares found")
+                throw SMBError.noDiskShares
+            }
         }
         
         self.client = client

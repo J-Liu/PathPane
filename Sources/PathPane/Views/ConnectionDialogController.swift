@@ -194,9 +194,9 @@ final class ConnectionDialogController: NSWindowController {
         
         // Set placeholder based on server type
         switch profile.serverType {
-        case .sftp: pathField.placeholderString = "Home directory"
-        case .smb: pathField.placeholderString = "Share name (required)"
-        case .ftp: pathField.placeholderString = "Initial directory"
+        case .sftp: pathField.placeholderString = "Optional, leave empty for home"
+        case .smb: pathField.placeholderString = "Optional, auto-select if empty"
+        case .ftp: pathField.placeholderString = "Optional, leave empty for root"
         }
         
         // Set type
@@ -400,7 +400,7 @@ final class ConnectionDialogController: NSWindowController {
         // Path
         pathLabel.alignment = .right
         contentView.addSubview(pathLabel)
-        pathField.placeholderString = "Home directory"  // SFTP placeholder
+        pathField.placeholderString = "Optional, leave empty for home"
         pathField.stringValue = "~"  // Default for SFTP
         pathField.bezelStyle = .roundedBezel
         pathField.isBezeled = true
@@ -580,15 +580,15 @@ final class ConnectionDialogController: NSWindowController {
         if sender == sftpButton {
             portField.stringValue = "22"
             pathField.stringValue = "~"
-            pathField.placeholderString = "Home directory"
+            pathField.placeholderString = "Optional, leave empty for home"
         } else if sender == smbButton {
             portField.stringValue = "445"
             pathField.stringValue = ""
-            pathField.placeholderString = "Share name (required)"
+            pathField.placeholderString = "Optional, auto-select if empty"
         } else if sender == ftpButton {
             portField.stringValue = "21"
             pathField.stringValue = ""
-            pathField.placeholderString = "Initial directory"
+            pathField.placeholderString = "Optional, leave empty for root"
         }
         updateKeyTypeAvailability()
     }
