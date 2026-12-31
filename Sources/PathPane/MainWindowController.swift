@@ -1111,9 +1111,21 @@ class MainWindowController: NSWindowController {
     }
 
     @objc func createNewTab() {
-        let currentURL = tabManager.activeTab?.directoryState.currentURL
-        let newTabURL = SettingsManager.shared.newTabURL(currentURL: currentURL)
-        tabManager.createNewTab(url: newTabURL)
+        guard let currentDirState = tabManager.activeTab?.directoryState else {
+            let newTabURL = SettingsManager.shared.newTabURL(currentURL: nil)
+            tabManager.createNewTab(url: newTabURL)
+            updateActiveTab()
+            return
+        }
+
+        // For remote connections, reuse the provider and open at current directory
+        if currentDirState.isNetworkProvider {
+            tabManager.createNewTab(url: currentDirState.currentURL, provider: currentDirState.fileSystemProvider)
+        } else {
+            // For local filesystem, use default behavior
+            let newTabURL = SettingsManager.shared.newTabURL(currentURL: currentDirState.currentURL)
+            tabManager.createNewTab(url: newTabURL)
+        }
         updateActiveTab()
     }
 
