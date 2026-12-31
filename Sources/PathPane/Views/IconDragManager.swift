@@ -3,220 +3,158 @@
 
 import AppKit
 
-/// Manages custom drag-and-drop for icon grid view
-/// Uses NSEvent monitoring instead of system drag API for full control
+/// Manages drag-and-drop for icon grid view
+/// Uses NSDraggingSource protocol to customize system drag behavior
 @MainActor
 final class IconDragManager: NSObject {
     static let shared = IconDragManager()
     
     private override init() {}
     
-    private var monitor: Any?
-    private var dragging = false
-    private var startPoint: CGPoint?
+    // MARK: - Drag State
+    
+    private var draggedIndexPaths: Set<IndexPath> = []
     private var draggedURLs: [URL] = []
-    private var dragPreview: NSView?
-    private var dragOffset: NSPoint = .zero
-    private var sourceWindow: NSWindow?
-    
-    // Store the first dragged icon image for preview
-    private var draggedIconImage: NSImage?
-    
-    // Floating window for cross-window drag preview
-    private var dragPreviewWindow: NSPanel?
-    private var dragPreviewView: NSView?
-    
-    // Badge view for copy indicator
-    private var copyBadge: NSView?
-    
-    // Target tracking
-    private var currentTargetView: IconGridItem?
-    private var currentTargetURL: URL?
-    private var currentTargetWindow: NSWindow?
-    
-    // Sidebar target tracking
-    private var currentSidebarView: SidebarView?
-    private var currentSidebarAction: SidebarDropAction?
-    
-    // Weak reference to source collection view
     private weak var sourceCollectionView: NSCollectionView?
     private weak var sourceDirectoryState: DirectoryState?
-
-    // MARK: - Registration
     
-    func startMonitoring() {
-        guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .keyDown]
-        ) { [weak self] event in
-            guard let self = self else { return event }
-            return self.handle(event) ? nil : event
-        }
-    }
+    // Custom preview window
+    private var dragPreviewWindow: NSPanel?
+    private var dragPreviewView: NSView?
+    private var copyBadge: NSView?
     
-    func stopMonitoring() {
-        if let monitor = monitor {
-            NSEvent.removeMonitor(monitor)
-            self.monitor = nil
-        }
-        reset()
-    }
+    // Current target
+    private var currentTargetURL: URL?
+    private var currentSidebarView: SidebarView?
+    private var currentSidebarAction: SidebarDropAction?
+    private var currentTargetItem: IconGridItem?
     
-    // MARK: - Event Handling
+    // MARK: - Called by IconGridViewController
     
-    @discardableResult
-    private func handle(_ event: NSEvent) -> Bool {
-        switch event.type {
-        case .leftMouseDown:
-            return handleMouseDown(event)
-        case .leftMouseDragged:
-            return handleMouseDragged(event)
-        case .leftMouseUp:
-            return handleMouseUp(event)
-        case .keyDown:
-            if event.keyCode == 53, dragging { // Escape key
-                cancelDrag()
-                return true
-            }
-            return false
-        default:
-            return false
-        }
-    }
-    
-    private func handleMouseDown(_ event: NSEvent) -> Bool {
-        reset()
-        
-        guard let window = event.window,
-              window.attachedSheet == nil,
-              NSApp.modalWindow == nil,
-              event.modifierFlags.intersection([.control, .option, .shift]).isEmpty
-        else { return false }
-        
-        // Note: We allow .command for copy operation
-        
-        // Find if we clicked on an icon in a collection view
-        let location = event.locationInWindow
-        guard let collectionView = findCollectionView(in: window, at: location),
-              let indexPath = collectionView.indexPathForItem(at: collectionView.convert(location, from: nil)),
-              let item = collectionView.item(at: indexPath) as? IconGridItem
-        else { return false }
-        
-        // Store source info
-        sourceWindow = window
+    func prepareForDrag(with indexPaths: Set<IndexPath>, urls: [URL], collectionView: NSCollectionView, directoryState: DirectoryState) {
+        draggedIndexPaths = indexPaths
+        draggedURLs = urls
         sourceCollectionView = collectionView
-        
-        // Get directory state from the collection view's parent
-        guard let viewController = collectionView.delegate as? IconGridViewController else { return false }
-        sourceDirectoryState = viewController.directoryState
-        
-        // Check if the item is selected
-        let isSelected = collectionView.selectionIndexPaths.contains(indexPath)
-        
-        if isSelected {
-            // Drag all selected items
-            draggedURLs = collectionView.selectionIndexPaths.compactMap { ip in
-                guard ip.item < viewController.directoryState.filteredItems.count else { return nil }
-                return viewController.directoryState.filteredItems[ip.item].url
-            }
-        } else {
-            // Drag only this item (select it first)
-            collectionView.selectItems(at: Set([indexPath]), scrollPosition: [])
-            draggedURLs = [viewController.directoryState.filteredItems[indexPath.item].url]
-        }
-        
-        // Store the first dragged icon image for preview
-        draggedIconImage = item.iconView.image
-        
-        // Calculate offset from mouse to icon center
-        let iconFrame = item.view.convert(item.iconView.frame, to: nil)
-        let iconCenter = CGPoint(x: iconFrame.midX, y: iconFrame.midY)
-        dragOffset = CGPoint(x: iconCenter.x - location.x, y: iconCenter.y - location.y)
-        
-        startPoint = location
-        return false // Don't consume the event, let selection work
+        sourceDirectoryState = directoryState
     }
     
-    private func handleMouseDragged(_ event: NSEvent) -> Bool {
-        guard let start = startPoint, !draggedURLs.isEmpty else { return false }
-        
-        let location = event.locationInWindow
-        
-        // Check if we've moved enough to start dragging
-        if !dragging {
-            let distance = hypot(location.x - start.x, location.y - start.y)
-            if distance >= 6 {
-                startDrag(in: event.window)
+    // MARK: - NSDraggingSession Callbacks
+    
+    func draggingSessionWillBegin(at screenPoint: NSPoint) {
+        // Hide dragged items
+        for indexPath in draggedIndexPaths {
+            if let item = sourceCollectionView?.item(at: indexPath) {
+                item.view.isHidden = true
             }
         }
         
-        if dragging {
-            updateDragPreview(at: location, in: event.window)
-            updateTarget(at: location, in: event.window)
-            updateCopyBadge(isCopy: event.modifierFlags.contains(.command))
-            
-            // Check if we found a valid target within the app
-            let hasTarget = currentTargetURL != nil || currentSidebarAction != nil
-            
-            // If no target and mouse is outside all app windows, start system drag
-            if !hasTarget {
-                let screenPoint = NSEvent.mouseLocation
-                let inAppWindow = NSApp.windows.contains { window in
-                    let windowRect = window.frame
-                    return windowRect.contains(screenPoint)
-                }
-                
-                if !inAppWindow {
-                    startSystemDrag()
-                }
-            }
-            return true
-        }
-        
-        return false
+        // Create floating preview window
+        createDragPreviewWindow(at: screenPoint)
     }
     
-    private func startSystemDrag() {
-        guard !draggedURLs.isEmpty, let collectionView = sourceCollectionView else { return }
+    func draggingSessionMoved(to screenPoint: NSPoint) {
+        // Update preview window position
+        updateDragPreviewPosition(at: screenPoint)
         
-        // Clean up custom drag UI first
-        dragPreviewWindow?.orderOut(nil)
-        dragPreviewWindow = nil
-        NSCursor.pop()
+        // Update copy badge based on Cmd key
+        let isCopy = NSEvent.modifierFlags.contains(.command)
+        updateCopyBadge(isCopy: isCopy)
         
-        // Show items again (system drag will handle visibility)
-        sourceCollectionView?.visibleItems().forEach { item in
-            item.view.isHidden = false
+        // Find target within app
+        updateTarget(at: screenPoint)
+    }
+    
+    func draggingSessionEnded(at screenPoint: NSPoint, operation: NSDragOperation) {
+        // Handle internal drop
+        if let sidebar = currentSidebarView, let action = currentSidebarAction, !draggedURLs.isEmpty {
+            let isCopy = NSEvent.modifierFlags.contains(.command)
+            sidebar.performDropAction(action, urls: draggedURLs, isCopy: isCopy)
+            sourceDirectoryState?.reload()
+            sourceCollectionView?.reloadData()
+            sourceCollectionView?.deselectAll(nil)
+        } else if let targetURL = currentTargetURL, !draggedURLs.isEmpty {
+            performTransfer(to: targetURL)
         }
         
-        // Create dragging items from URLs
-        var draggingItems: [NSDraggingItem] = []
-        for (index, url) in draggedURLs.enumerated() {
-            let pasteboardItem = NSPasteboardItem()
-            pasteboardItem.setData(url.dataRepresentation, forType: .fileURL)
+        // Clean up
+        cleanup()
+    }
+    
+    // MARK: - Preview Window
+    
+    private func createDragPreviewWindow(at screenPoint: NSPoint) {
+        let panel = NSPanel(
+            contentRect: NSRect(x: screenPoint.x - 40, y: screenPoint.y - 40, width: 80, height: 80),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.floatingWindow)))
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = true
+        panel.ignoresMouseEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        
+        // Create preview content
+        let preview = NSView()
+        preview.wantsLayer = true
+        preview.layer?.shadowColor = NSColor.black.cgColor
+        preview.layer?.shadowOpacity = 0.3
+        preview.layer?.shadowRadius = 8
+        preview.layer?.shadowOffset = CGSize(width: 0, height: -3)
+        
+        if let iconImage = getFirstIconImage() {
+            let imageView = NSImageView()
+            imageView.image = iconImage
+            imageView.imageScaling = .scaleProportionallyUpOrDown
+            imageView.translatesAutoresizingMaskIntoConstraints = false
+            preview.addSubview(imageView)
             
-            let draggingItem = NSDraggingItem(pasteboardWriter: pasteboardItem)
-            if index == 0, let iconImage = draggedIconImage {
-                let size = NSSize(width: 64, height: 64)
-                let rect = NSRect(origin: .zero, size: size)
-                draggingItem.setDraggingFrame(rect, contents: iconImage)
-            }
-            draggingItems.append(draggingItem)
+            NSLayoutConstraint.activate([
+                imageView.centerXAnchor.constraint(equalTo: preview.centerXAnchor),
+                imageView.centerYAnchor.constraint(equalTo: preview.centerYAnchor),
+                imageView.widthAnchor.constraint(lessThanOrEqualToConstant: 64),
+                imageView.heightAnchor.constraint(lessThanOrEqualToConstant: 64)
+            ])
         }
         
-        // Begin dragging session
-        collectionView.beginDraggingSession(with: draggingItems, event: .init(), source: self)
+        // Show count badge if multiple items
+        if draggedURLs.count > 1 {
+            let countLabel = NSTextField(labelWithString: "\(draggedURLs.count)")
+            countLabel.font = .systemFont(ofSize: 11, weight: .medium)
+            countLabel.textColor = .white
+            countLabel.alignment = .center
+            countLabel.wantsLayer = true
+            countLabel.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
+            countLabel.layer?.cornerRadius = 8
+            countLabel.translatesAutoresizingMaskIntoConstraints = false
+            preview.addSubview(countLabel)
+            
+            NSLayoutConstraint.activate([
+                countLabel.trailingAnchor.constraint(equalTo: preview.trailingAnchor),
+                countLabel.bottomAnchor.constraint(equalTo: preview.bottomAnchor),
+                countLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 20),
+                countLabel.heightAnchor.constraint(equalToConstant: 16)
+            ])
+        }
         
-        // Reset custom drag state
-        dragging = false
-        startPoint = nil
+        panel.contentView = preview
+        dragPreviewWindow = panel
+        dragPreviewView = preview
+        panel.makeKeyAndOrderFront(nil)
+    }
+    
+    private func updateDragPreviewPosition(at screenPoint: NSPoint) {
+        guard let panel = dragPreviewWindow else { return }
+        let origin = NSPoint(x: screenPoint.x - 40, y: screenPoint.y - 40)
+        panel.setFrameOrigin(origin)
     }
     
     private func updateCopyBadge(isCopy: Bool) {
         guard let preview = dragPreviewView else { return }
         
         if isCopy {
-            // Show copy badge if not already shown
             if copyBadge == nil {
                 let badge = NSView()
                 badge.wantsLayer = true
@@ -245,268 +183,67 @@ final class IconDragManager: NSObject {
                 copyBadge = badge
             }
         } else {
-            // Remove copy badge
             copyBadge?.removeFromSuperview()
             copyBadge = nil
         }
     }
     
-    private func handleMouseUp(_ event: NSEvent) -> Bool {
-        let wasDragging = dragging
-        let targetURL = currentTargetURL
-        let targetWindow = currentTargetWindow
-        let urlsToTransfer = draggedURLs
-        let sourceDir = sourceDirectoryState
-        let sourceCV = sourceCollectionView
-        let sidebarView = currentSidebarView
-        let sidebarAction = currentSidebarAction
-        let isCopy = NSEvent.modifierFlags.contains(.command)
-        
-        // Reset first to clear UI state, but keep transfer info
-        reset()
-        
-        if wasDragging {
-            if let action = sidebarAction, let sidebar = sidebarView {
-                sidebar.performDropAction(action, urls: urlsToTransfer, isCopy: isCopy)
-                // Reload source
-                sourceDir?.reload()
-                sourceCV?.reloadData()
-                sourceCV?.deselectAll(nil)
-                return true
-            } else if let targetURL = targetURL {
-                performTransfer(urls: urlsToTransfer, to: targetURL, sourceDir: sourceDir, sourceCV: sourceCV, targetWindow: targetWindow)
-                return true
-            }
-        }
-        
-        return false
+    private func getFirstIconImage() -> NSImage? {
+        guard let indexPath = draggedIndexPaths.first,
+              let item = sourceCollectionView?.item(at: indexPath) as? IconGridItem else { return nil }
+        return item.iconView.image
     }
     
-    // MARK: - Drag Operations
+    // MARK: - Target Detection
     
-    private func startDrag(in window: NSWindow?) {
-        dragging = true
-        NSCursor.closedHand.push()
-
-        // Hide dragged items in source collection view
-        sourceCollectionView?.visibleItems().forEach { item in
-            if let indexPath = sourceCollectionView?.indexPath(for: item),
-               sourceCollectionView?.selectionIndexPaths.contains(indexPath) == true {
-                item.view.isHidden = true
-            }
-        }
-
-        // Create drag preview
-        createDragPreview(in: window)
-    }
-
-    private func createDragPreview(in window: NSWindow?) {
-        guard !draggedURLs.isEmpty else { return }
-        
-        // Create preview with original icon
-        let preview = NSView()
-        preview.wantsLayer = true
-        preview.layer?.shadowColor = NSColor.black.cgColor
-        preview.layer?.shadowOpacity = 0.3
-        preview.layer?.shadowRadius = 8
-        preview.layer?.shadowOffset = CGSize(width: 0, height: -3)
-        
-        let iconSize: CGFloat = 64
-        let previewSize: CGFloat = draggedURLs.count > 1 ? 80 : iconSize
-        
-        if let iconImage = draggedIconImage {
-            // Use original icon
-            let imageView = NSImageView()
-            imageView.image = iconImage
-            imageView.imageScaling = .scaleProportionallyUpOrDown
-            imageView.translatesAutoresizingMaskIntoConstraints = false
-            preview.addSubview(imageView)
-            
-            NSLayoutConstraint.activate([
-                imageView.centerXAnchor.constraint(equalTo: preview.centerXAnchor),
-                imageView.centerYAnchor.constraint(equalTo: preview.centerYAnchor),
-                imageView.widthAnchor.constraint(lessThanOrEqualToConstant: iconSize),
-                imageView.heightAnchor.constraint(lessThanOrEqualToConstant: iconSize)
-            ])
-            
-            // If multiple items, add count badge
-            if draggedURLs.count > 1 {
-                let badge = NSView()
-                badge.wantsLayer = true
-                badge.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
-                badge.layer?.cornerRadius = 10
-                badge.translatesAutoresizingMaskIntoConstraints = false
-                preview.addSubview(badge)
-                
-                let countLabel = NSTextField(labelWithString: "\(draggedURLs.count)")
-                countLabel.font = .systemFont(ofSize: 11, weight: .medium)
-                countLabel.textColor = .white
-                countLabel.alignment = .center
-                countLabel.translatesAutoresizingMaskIntoConstraints = false
-                badge.addSubview(countLabel)
-                
-                NSLayoutConstraint.activate([
-                    badge.trailingAnchor.constraint(equalTo: preview.trailingAnchor, constant: -2),
-                    badge.bottomAnchor.constraint(equalTo: preview.bottomAnchor, constant: -2),
-                    badge.widthAnchor.constraint(greaterThanOrEqualToConstant: 20),
-                    badge.heightAnchor.constraint(equalToConstant: 20),
-                    
-                    countLabel.centerXAnchor.constraint(equalTo: badge.centerXAnchor),
-                    countLabel.centerYAnchor.constraint(equalTo: badge.centerYAnchor),
-                    countLabel.leadingAnchor.constraint(equalTo: badge.leadingAnchor, constant: 4),
-                    countLabel.trailingAnchor.constraint(equalTo: badge.trailingAnchor, constant: -4)
-                ])
-            }
-        } else {
-            // Fallback: show count if no icon available
-            preview.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.9).cgColor
-            preview.layer?.cornerRadius = 8
-            
-            let countLabel = NSTextField(labelWithString: "\(draggedURLs.count)")
-            countLabel.font = .systemFont(ofSize: 14, weight: .medium)
-            countLabel.textColor = .white
-            countLabel.alignment = .center
-            countLabel.translatesAutoresizingMaskIntoConstraints = false
-            preview.addSubview(countLabel)
-            
-            NSLayoutConstraint.activate([
-                countLabel.centerXAnchor.constraint(equalTo: preview.centerXAnchor),
-                countLabel.centerYAnchor.constraint(equalTo: preview.centerYAnchor)
-            ])
-        }
-        
-        // Set fixed size
-        NSLayoutConstraint.activate([
-            preview.widthAnchor.constraint(equalToConstant: previewSize),
-            preview.heightAnchor.constraint(equalToConstant: previewSize)
-        ])
-        
-        // Create a floating panel for cross-window drag preview
-        let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: previewSize, height: previewSize),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
-        panel.isFloatingPanel = true
-        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.floatingWindow)))
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.contentView = preview
-
-        dragPreviewWindow = panel
-        dragPreviewView = preview
-    }
-
-    private func updateDragPreview(at location: CGPoint, in window: NSWindow?) {
-        guard let previewWindow = dragPreviewWindow, let sourceWindow = sourceWindow else { return }
-        
-        // Calculate preview center in source window coordinates
-        let previewCenterInSource = CGPoint(
-            x: location.x + dragOffset.x,
-            y: location.y + dragOffset.y
-        )
-        
-        // Convert to screen coordinates
-        let screenPoint = sourceWindow.convertPoint(toScreen: previewCenterInSource)
-        
-        // Position the floating window at screen location
-        let frame = previewWindow.frame
-        let newOrigin = CGPoint(
-            x: screenPoint.x - frame.width / 2,
-            y: screenPoint.y - frame.height / 2
-        )
-        
-        previewWindow.setFrameOrigin(newOrigin)
-        
-        // Make sure the window is visible
-        if !previewWindow.isVisible {
-            previewWindow.makeKeyAndOrderFront(nil)
-        }
-    }
-    
-    private func updateTarget(at location: CGPoint, in window: NSWindow?) {
+    private func updateTarget(at screenPoint: NSPoint) {
         // Clear previous target
-        clearCurrentTarget()
+        currentTargetItem?.isDropTarget = false
+        currentTargetItem = nil
+        currentTargetURL = nil
+        currentSidebarView?.highlightDropRow(nil)
+        currentSidebarView?.setShowDropTarget(false)
+        currentSidebarView = nil
+        currentSidebarAction = nil
         
-        // Get the preview center in screen coordinates
-        guard let sourceWindow = sourceWindow else { return }
-        let previewCenterInSource = CGPoint(
-            x: location.x + dragOffset.x,
-            y: location.y + dragOffset.y
-        )
-        let screenPoint = sourceWindow.convertPoint(toScreen: previewCenterInSource)
-        
-        // Find all windows and check which one contains the preview
-        var foundTarget = false
-        var foundTargetDir: URL?
-        
-        // Check for dragging folders to show "Add to Favorites"
-        let hasFolder = draggedURLs.contains { url in
-            var isDir: ObjCBool = false
-            return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
-        }
-        
-        for targetWindow in NSApp.windows {
-            if foundTarget { break }
-            if targetWindow.attachedSheet != nil { continue }
+        // Check all windows for targets
+        for window in NSApp.windows {
+            if window.attachedSheet != nil { continue }
             
-            // First check if this window has a sidebar
-            if let sidebar = findSidebarView(in: targetWindow) {
-                let windowPoint = targetWindow.convertPoint(fromScreen: screenPoint)
+            // Check sidebar (all windows including source)
+            if let sidebar = findSidebarView(in: window) {
+                let windowPoint = window.convertPoint(fromScreen: screenPoint)
                 let sidebarPoint = sidebar.convert(windowPoint, from: nil)
                 
                 if sidebar.bounds.contains(sidebarPoint) {
-                    // Show drop target if dragging folders
-                    sidebar.setShowDropTarget(hasFolder)
+                    let hasFolders = draggedURLs.contains { url in
+                        var isDir: ObjCBool = false
+                        FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+                        return isDir.boolValue
+                    }
+                    sidebar.setShowDropTarget(hasFolders)
                     
-                    // Check which row we're over
                     if let target = sidebar.getDropTarget(at: sidebarPoint) {
                         currentSidebarView = sidebar
                         currentSidebarAction = target.action
-                        currentTargetWindow = targetWindow
-                        foundTarget = true
-                        
-                        // Highlight the sidebar row
                         sidebar.highlightDropRow(target.row)
-
-                        switch target.action {
-                        case .moveToFolder(let url):
+                        
+                        if case .moveToFolder(let url) = target.action {
                             currentTargetURL = url
-                        case .delete:
-                            break
-                        case .applyTag:
-                            break
-                        case .addToFavorites:
-                            break
                         }
                         return
                     }
-                } else {
-                    sidebar.setShowDropTarget(false)
-                    sidebar.highlightDropRow(nil)
                 }
             }
             
-            // Check if this window is a valid target (has a collection view)
-            enumerateCollectionViews(in: targetWindow) { collectionView, dirState in
-                if foundTarget { return }
-                
-                // Convert screen point to window coordinates
-                let windowPoint = targetWindow.convertPoint(fromScreen: screenPoint)
-                
-                // Check if point is in this collection view
+            // Check collection views (allow same window, skip only the dragged items)
+            enumerateCollectionViews(in: window) { collectionView, dirState in
+                let windowPoint = window.convertPoint(fromScreen: screenPoint)
                 let localPoint = collectionView.convert(windowPoint, from: nil)
+                
                 guard collectionView.bounds.contains(localPoint) else { return }
                 
-                // This window/collection view is under the cursor
-                // Set target to this directory by default
-                foundTargetDir = dirState.currentURL
-                currentTargetWindow = targetWindow
-                
-                // Check if we're over a specific item (directory)
+                // Check if over a directory item (excluding dragged items)
                 for item in collectionView.visibleItems() {
                     guard let gridItem = item as? IconGridItem,
                           let indexPath = collectionView.indexPath(for: item),
@@ -514,152 +251,55 @@ final class IconDragManager: NSObject {
                     else { continue }
                     
                     let fileItem = dirState.filteredItems[indexPath.item]
-                    
-                    // Skip if this is one of the dragged items
-                    if draggedURLs.contains(fileItem.url) { continue }
-                    
-                    // Only target directories
                     guard fileItem.isDirectory else { continue }
+                    // Skip if this item is being dragged
+                    guard !draggedURLs.contains(fileItem.url) else { continue }
                     
-                    // Check if preview center intersects with icon frame
                     let iconFrame = gridItem.view.convert(gridItem.iconView.frame, to: collectionView)
-                    let previewSize: CGFloat = 44
-                    let previewFrame = CGRect(
-                        x: localPoint.x - previewSize / 2,
-                        y: localPoint.y - previewSize / 2,
-                        width: previewSize,
-                        height: previewSize
-                    )
-                    
-                    if iconFrame.intersects(previewFrame) {
-                        // Found a specific directory target
+                    if iconFrame.contains(localPoint) {
                         gridItem.isDropTarget = true
-                        currentTargetView = gridItem
-                        foundTargetDir = fileItem.url
-                        foundTarget = true
-                        break
+                        currentTargetItem = gridItem
+                        currentTargetURL = fileItem.url
+                        return
                     }
                 }
-
-                // If no specific item found, use the current directory
-                if !foundTarget, let dir = foundTargetDir {
-                    currentTargetURL = dir
-                    foundTarget = true
+                
+                // If not over a specific item and not in source collection view, default to current directory
+                if collectionView != sourceCollectionView {
+                    currentTargetURL = dirState.currentURL
                 }
             }
         }
-        
-        // Store the found target URL
-        if foundTarget, foundTargetDir != nil {
-            currentTargetURL = foundTargetDir
-        }
-    }
-    
-    // MARK: - Sidebar Helpers
-    
-    private func findSidebarView(in window: NSWindow) -> SidebarView? {
-        var result: SidebarView?
-        enumerateSubviews(window.contentView) { view in
-            if result != nil { return }
-            if let sidebar = view as? SidebarView {
-                result = sidebar
-            }
-        }
-        return result
-    }
-    
-    private func clearCurrentTarget() {
-        currentTargetView?.isDropTarget = false
-        currentTargetView = nil
-        currentTargetURL = nil
-        currentTargetWindow = nil
-        currentSidebarView?.highlightDropRow(nil)
-        currentSidebarView?.setShowDropTarget(false)
-        currentSidebarView = nil
-        currentSidebarAction = nil
-    }
-    
-    private func cancelDrag() {
-        reset()
-    }
-    
-    private func reset() {
-        // Restore visibility of dragged items
-        sourceCollectionView?.visibleItems().forEach { item in
-            item.view.isHidden = false
-        }
-        
-        // Clear target
-        clearCurrentTarget()
-        
-        // Close drag preview window
-        dragPreviewWindow?.orderOut(nil)
-        dragPreviewWindow = nil
-        dragPreviewView = nil
-        copyBadge = nil
-        
-        // Pop cursor
-        if dragging { NSCursor.pop() }
-        
-        dragging = false
-        startPoint = nil
-        draggedURLs.removeAll()
-        draggedIconImage = nil
-        dragOffset = .zero
-        sourceWindow = nil
-        sourceCollectionView = nil
-        sourceDirectoryState = nil
     }
     
     // MARK: - File Transfer
     
-    private func performTransfer(urls: [URL], to targetURL: URL, sourceDir: DirectoryState?, sourceCV: NSCollectionView?, targetWindow: NSWindow?) {
-        guard !urls.isEmpty else { return }
-
-        // Check if dropping in same directory
-        let sourceDirectory = urls.first?.deletingLastPathComponent()
-        if sourceDirectory == targetURL {
-            return
-        }
-
-        // Cmd key for copy operation
+    private func performTransfer(to targetURL: URL) {
+        let sourceDirectory = draggedURLs.first?.deletingLastPathComponent()
+        if sourceDirectory == targetURL { return }
+        
         let isCopy = NSEvent.modifierFlags.contains(.command)
-
-        var success = false
-        for sourceURL in urls {
+        
+        for sourceURL in draggedURLs {
             let destURL = targetURL.appendingPathComponent(sourceURL.lastPathComponent)
             let finalDestURL = uniqueURL(for: destURL)
-
+            
             do {
                 if isCopy {
                     try FileManager.default.copyItem(at: sourceURL, to: finalDestURL)
-                    // Register undo for copy
                     FileUndoManager.shared.registerCopy(source: sourceURL, destination: finalDestURL)
                 } else {
                     try FileManager.default.moveItem(at: sourceURL, to: finalDestURL)
-                    // Register undo for move
                     FileUndoManager.shared.registerMove(source: sourceURL, destination: finalDestURL)
                 }
-                success = true
             } catch {
-                PPLog("IconDragManager: error: \(error)")
+                PPLog("IconDragManager: transfer error: \(error)")
             }
         }
         
-        if success {
-            // Reload source
-            sourceDir?.reload()
-            sourceCV?.reloadData()
-            sourceCV?.deselectAll(nil)
-            
-            // Reload target window if different from source
-            if let targetWindow = targetWindow, targetWindow != sourceWindow {
-                enumerateCollectionViews(in: targetWindow) { collectionView, dirState in
-                    dirState.reload()
-                    collectionView.reloadData()
-                }
-            }
-        }
+        sourceDirectoryState?.reload()
+        sourceCollectionView?.reloadData()
+        sourceCollectionView?.deselectAll(nil)
     }
     
     private func uniqueURL(for url: URL) -> URL {
@@ -679,21 +319,48 @@ final class IconDragManager: NSObject {
         return newURL
     }
     
-    // MARK: - Helper Methods
+    // MARK: - Cleanup
     
-    private func findCollectionView(in window: NSWindow, at location: CGPoint) -> NSCollectionView? {
-        var result: NSCollectionView?
-        
-        enumerateSubviews(window.contentView) { view in
-            if result != nil { return }
-            if let collectionView = view as? NSCollectionView {
-                let localPoint = collectionView.convert(location, from: nil)
-                if collectionView.bounds.contains(localPoint) {
-                    result = collectionView
-                }
+    private func cleanup() {
+        // Show items again
+        for indexPath in draggedIndexPaths {
+            if let item = sourceCollectionView?.item(at: indexPath) {
+                item.view.isHidden = false
             }
         }
         
+        // Clear target highlights
+        currentTargetItem?.isDropTarget = false
+        currentSidebarView?.highlightDropRow(nil)
+        currentSidebarView?.setShowDropTarget(false)
+        
+        // Close preview window
+        dragPreviewWindow?.orderOut(nil)
+        dragPreviewWindow = nil
+        dragPreviewView = nil
+        copyBadge = nil
+        
+        // Reset state
+        draggedIndexPaths = []
+        draggedURLs = []
+        sourceCollectionView = nil
+        sourceDirectoryState = nil
+        currentTargetURL = nil
+        currentTargetItem = nil
+        currentSidebarView = nil
+        currentSidebarAction = nil
+    }
+    
+    // MARK: - Helpers
+    
+    private func findSidebarView(in window: NSWindow) -> SidebarView? {
+        var result: SidebarView?
+        enumerateSubviews(window.contentView) { view in
+            if result != nil { return }
+            if let sidebar = view as? SidebarView {
+                result = sidebar
+            }
+        }
         return result
     }
     
@@ -721,11 +388,23 @@ extension IconDragManager: NSDraggingSource {
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         switch context {
         case .outsideApplication:
-            return [.copy, .delete]
+            return [.copy, .move]
         case .withinApplication:
             return [.copy, .move, .delete]
         @unknown default:
             return []
         }
+    }
+    
+    func draggingSession(_ session: NSDraggingSession, willBeginAt screenPoint: NSPoint) {
+        draggingSessionWillBegin(at: screenPoint)
+    }
+    
+    func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        draggingSessionMoved(to: screenPoint)
+    }
+    
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        draggingSessionEnded(at: screenPoint, operation: operation)
     }
 }

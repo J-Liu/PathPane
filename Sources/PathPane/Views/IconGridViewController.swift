@@ -104,6 +104,37 @@ class EmptyStateView: NSView {
     }
 }
 
+// MARK: - Non-Intercepting Scroll View
+
+/// A scroll view that passes drag events to its parent DropTargetView
+class NonInterceptingScrollView: NSScrollView {
+    // Don't intercept drag events - let parent handle them
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        // During drag operations, return nil to let parent handle drag events
+        if NSApp.currentEvent?.type == .leftMouseDragged {
+            return nil
+        }
+        return super.hitTest(point)
+    }
+    
+    // Pass all drag events to parent DropTargetView
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        return superview?.draggingEntered(sender) ?? []
+    }
+    
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        return superview?.draggingUpdated(sender) ?? []
+    }
+    
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        superview?.draggingExited(sender)
+    }
+    
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        return superview?.performDragOperation(sender) ?? false
+    }
+}
+
 // MARK: - Key Handling Collection View
 
 class KeyHandlingCollectionView: NSCollectionView {
@@ -125,6 +156,31 @@ class KeyHandlingCollectionView: NSCollectionView {
     var onRubberBandUpdate: ((NSRect, Bool) -> Void)?
 
     override var acceptsFirstResponder: Bool { true }
+    
+    // During drag operations, return nil to let parent handle drag events
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if NSApp.currentEvent?.type == .leftMouseDragged {
+            return nil
+        }
+        return super.hitTest(point)
+    }
+    
+    // Pass drag events to parent DropTargetView
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        return superview?.superview?.draggingEntered(sender) ?? []
+    }
+    
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        return superview?.superview?.draggingUpdated(sender) ?? []
+    }
+    
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        superview?.superview?.draggingExited(sender)
+    }
+    
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        return superview?.superview?.performDragOperation(sender) ?? false
+    }
 
     override func keyDown(with event: NSEvent) {
         let keyCode = event.keyCode
@@ -352,12 +408,6 @@ class IconGridViewController: NSViewController {
         }
     }
 
-    // Drag tracking
-    private var targetedIndexPath: IndexPath?
-    private var isBackgroundTargeted: Bool = false
-    private var draggedURLs: [URL] = []
-    private var dragCheckTimer: Timer?
-
     // Thumbnail cache
     private let thumbnailCache = ThumbnailCache.shared
 
@@ -369,8 +419,8 @@ class IconGridViewController: NSViewController {
 
     // MARK: - UI Elements
     
-    private lazy var scrollView: NSScrollView = {
-        let scrollView = NSScrollView()
+    private lazy var scrollView: NonInterceptingScrollView = {
+        let scrollView = NonInterceptingScrollView()
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
@@ -460,6 +510,14 @@ class IconGridViewController: NSViewController {
     override func viewDidAppear() {
         super.viewDidAppear()
         view.window?.makeFirstResponder(collectionView)
+        // System drag handles cross-app drag automatically
+    }
+    
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+    }
+    
+    deinit {
     }
     
     // MARK: - Setup
@@ -1169,73 +1227,21 @@ extension IconGridViewController: NSCollectionViewDataSource {
 
         return item
     }
-
+    
+    // MARK: - Drag Support
+    
     func collectionView(_ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath) -> NSPasteboardWriting? {
         guard indexPath.item < directoryState.filteredItems.count else { return nil }
-        let item = directoryState.filteredItems[indexPath.item]
-        return item.url as NSURL
+        let fileItem = directoryState.filteredItems[indexPath.item]
+        return fileItem.url as NSURL
     }
     
     func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forItemsAt indexPaths: Set<IndexPath>) {
-        draggedURLs = indexPaths.compactMap { indexPath in
+        let urls = indexPaths.compactMap { indexPath -> URL? in
             guard indexPath.item < directoryState.filteredItems.count else { return nil }
             return directoryState.filteredItems[indexPath.item].url
         }
-        
-        dragCheckTimer?.invalidate()
-        dragCheckTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.checkDraggedFilesStatus()
-            }
-        }
-    }
-    
-    private func checkDraggedFilesStatus() {
-        // Check if any of the dragged files no longer exist
-        let deletedURLs = draggedURLs.filter { !FileManager.default.fileExists(atPath: $0.path) }
-        
-        if !deletedURLs.isEmpty {
-            dragCheckTimer?.invalidate()
-            dragCheckTimer = nil
-            draggedURLs.removeAll()
-            
-            // Refresh the view
-            directoryState.reload()
-            collectionView.reloadData()
-        }
-    }
-    
-    func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        dragCheckTimer?.invalidate()
-        dragCheckTimer = nil
-        
-        if operation == .delete {
-            let selectedIndexPaths = collectionView.selectionIndexPaths
-            for indexPath in selectedIndexPaths {
-                guard indexPath.item < directoryState.filteredItems.count else { continue }
-                let item = directoryState.filteredItems[indexPath.item]
-                try? FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
-            }
-            directoryState.reload()
-            collectionView.reloadData()
-        }
-        
-        draggedURLs.removeAll()
-    }
-}
-
-// MARK: - NSDraggingSource
-
-extension IconGridViewController: NSDraggingSource {
-    
-    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        if context == .outsideApplication {
-            // Allow copy, move, and delete for external destinations (Dock trash, Finder, etc.)
-            return [.copy, .move, .delete]
-        } else {
-            // For local drags within the app, allow move
-            return [.move]
-        }
+        IconDragManager.shared.prepareForDrag(with: indexPaths, urls: urls, collectionView: collectionView, directoryState: directoryState)
     }
 }
 
@@ -1432,11 +1438,12 @@ class IconGridItem: NSCollectionViewItem {
             highlight.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(highlight, positioned: .below, relativeTo: nil)
             
+            // Only highlight the icon area, not the entire item frame
             NSLayoutConstraint.activate([
-                highlight.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
-                highlight.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
-                highlight.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
-                highlight.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4)
+                highlight.topAnchor.constraint(equalTo: iconView.topAnchor, constant: -4),
+                highlight.leadingAnchor.constraint(equalTo: iconView.leadingAnchor, constant: -4),
+                highlight.trailingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 4),
+                highlight.bottomAnchor.constraint(equalTo: iconView.bottomAnchor, constant: 4)
             ])
             
             dropHighlightView = highlight
@@ -1721,116 +1728,47 @@ extension IconGridViewController: NSMenuDelegate {
 
 extension IconGridViewController: DropTargetViewDelegate {
 
+    // Drag handling moved to IconDragManager, these are minimal implementations
+    
     func dropTargetView(_ view: DropTargetView, draggingEntered sender: NSDraggingInfo) -> NSDragOperation {
         return FileDragOperations.dragOperation(for: sender)
     }
 
     func dropTargetView(_ view: DropTargetView, draggingUpdated sender: NSDraggingInfo) -> NSDragOperation {
-        let location = sender.draggingLocation
-        let localLocation = collectionView.convert(location, from: nil)
-        
-        clearDropHighlight()
-        
-        // Find target item, excluding dragged items
-        if let targetIndexPath = findDropTargetIndexPath(at: localLocation),
-           targetIndexPath.item < directoryState.filteredItems.count {
-            let item = directoryState.filteredItems[targetIndexPath.item]
-            if item.isDirectory {
-                if let iconItem = collectionView.item(at: targetIndexPath) as? IconGridItem {
-                    iconItem.isDropTarget = true
-                }
-            }
-        }
-        
         return FileDragOperations.dragOperation(for: sender)
     }
     
-    /// Find the drop target at a given location, excluding dragged items.
-    /// When dragging an item over another item's position, indexPathForItem(at:) returns
-    /// the dragged item because it's on top. We need to find the item underneath.
-    private func findDropTargetIndexPath(at localLocation: NSPoint) -> IndexPath? {
-        // Get all visible items
-        let visibleItems = collectionView.visibleItems()
-        
-        // Find all items whose icon frame contains the location, excluding dragged items
-        var candidates: [(indexPath: IndexPath, frame: NSRect)] = []
-        
-        for item in visibleItems {
-            guard let indexPath = collectionView.indexPath(for: item),
-                  indexPath.item < directoryState.filteredItems.count else { continue }
-            let fileItem = directoryState.filteredItems[indexPath.item]
-            
-            // Skip dragged items
-            if draggedURLs.contains(fileItem.url) { continue }
-            
-            // Get the item's icon frame in collection view coordinates
-            if let gridItem = item as? IconGridItem {
-                let iconFrame = gridItem.iconView.frame
-                let iconRectInCollectionView = gridItem.view.convert(iconFrame, to: collectionView)
-                if iconRectInCollectionView.contains(localLocation) {
-                    candidates.append((indexPath, iconRectInCollectionView))
-                }
-            }
-        }
-        
-        // Return the first directory candidate, or any candidate if no directory
-        for candidate in candidates {
-            let fileItem = directoryState.filteredItems[candidate.indexPath.item]
-            if fileItem.isDirectory {
-                return candidate.indexPath
-            }
-        }
-        
-        return candidates.first?.indexPath
+    func dropTargetView(_ view: DropTargetView, draggingExited sender: NSDraggingInfo?) {
+        // No-op, handled by IconDragManager
     }
     
-    func dropTargetView(_ view: DropTargetView, draggingExited sender: NSDraggingInfo?) {
-        clearDropHighlight()
-    }
-
     func dropTargetView(_ view: DropTargetView, performDragOperation sender: NSDraggingInfo) -> Bool {
+        // Handle external drops (from Finder, etc.)
         let pasteboard = sender.draggingPasteboard
         guard let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
             return false
         }
-
+        
         let isCopy = NSEvent.modifierFlags.contains(.option)
-
-        let location = sender.draggingLocation
-        let localLocation = collectionView.convert(location, from: nil)
-
-        var destinationDir = directoryState.currentURL
-
-        // Find target item, excluding dragged items
-        if let targetIndexPath = findDropTargetIndexPath(at: localLocation),
-           targetIndexPath.item < directoryState.filteredItems.count {
-            let targetItem = directoryState.filteredItems[targetIndexPath.item]
-            if targetItem.isDirectory {
-                destinationDir = targetItem.url
-            }
-        }
-
+        let destinationDir = directoryState.currentURL
+        
         let urlsToMove = urls.filter { sourceURL in
             let sourceDir = sourceURL.deletingLastPathComponent()
             return sourceDir != destinationDir
         }
-
-        guard !urlsToMove.isEmpty else {
-            clearDropHighlight()
-            return true
-        }
-
+        
+        guard !urlsToMove.isEmpty else { return true }
+        
         FileClipboard.shared.transfer(urlsToMove, to: destinationDir, move: !isCopy) { [weak self] _ in
             guard let self else { return }
             self.collectionView.deselectAll(nil)
-            self.clearDropHighlight()
             self.directoryState.reload()
             self.collectionView.reloadData()
         }
-
+        
         return true
     }
-    
+
     // MARK: - Right Click Handling
 
     private func handleRightClick(at point: NSPoint) -> NSMenu? {

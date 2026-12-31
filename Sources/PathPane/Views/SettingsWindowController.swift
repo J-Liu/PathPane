@@ -3,6 +3,25 @@
 
 import AppKit
 
+// MARK: - Server Table View
+
+/// Custom table view that handles right-click selection
+class ServerTableView: NSTableView {
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let point = convert(event.locationInWindow, from: nil)
+        let row = self.row(at: point)
+        
+        // If right-clicking on a row, select it first
+        if row >= 0 && row < numberOfRows {
+            if !selectedRowIndexes.contains(row) {
+                selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            }
+        }
+        
+        return super.menu(for: event)
+    }
+}
+
 // MARK: - Settings Window Controller
 
 @MainActor
@@ -18,7 +37,7 @@ class SettingsWindowController: NSWindowController {
     private var keyEventMonitor: Any?
     
     // Servers tab components
-    private var serversTableView: NSTableView!
+    private var serversTableView: ServerTableView!
     private var serversScrollView: NSScrollView!
     private var editServerButton: NSButton!
     private var deleteServerButton: NSButton!
@@ -414,7 +433,7 @@ class SettingsWindowController: NSWindowController {
         let container = NSView()
         
         // Create table view with row height for vertical centering
-        serversTableView = NSTableView()
+        serversTableView = ServerTableView()
         serversTableView.allowsEmptySelection = true
         serversTableView.allowsMultipleSelection = false
         serversTableView.usesAlternatingRowBackgroundColors = true
@@ -588,6 +607,35 @@ class SettingsWindowController: NSWindowController {
     
     private func createServersContextMenu() -> NSMenu {
         let menu = NSMenu()
+        
+        // New
+        let newItem = NSMenuItem(title: L("settings.servers.new"), action: #selector(addServer), keyEquivalent: "")
+        newItem.target = self
+        menu.addItem(newItem)
+        
+        // Edit
+        let editItem = NSMenuItem(title: L("settings.servers.edit"), action: #selector(editServer), keyEquivalent: "")
+        editItem.target = self
+        menu.addItem(editItem)
+        
+        // Delete
+        let deleteItem = NSMenuItem(title: L("settings.servers.delete"), action: #selector(deleteServer), keyEquivalent: "")
+        deleteItem.target = self
+        menu.addItem(deleteItem)
+        
+        // Set as Default
+        let setDefaultItem = NSMenuItem(title: L("settings.servers.setdefault"), action: #selector(setDefaultServer), keyEquivalent: "")
+        setDefaultItem.target = self
+        menu.addItem(setDefaultItem)
+        
+        // Separator
+        menu.addItem(NSMenuItem.separator())
+        
+        // Clear All
+        let clearItem = NSMenuItem(title: L("settings.servers.clearAll"), action: #selector(clearAllServers), keyEquivalent: "")
+        clearItem.target = self
+        menu.addItem(clearItem)
+        
         menu.delegate = self
         return menu
     }
@@ -988,37 +1036,27 @@ extension SettingsWindowController: NSTableViewDelegate {
         
         return cellView
     }
-    
-    // Right-click context menu
-    func tableView(_ tableView: NSTableView, menuFor event: NSEvent) -> NSMenu? {
-        let point = tableView.convert(event.locationInWindow, from: nil)
-        let row = tableView.row(at: point)
-        
-        // If clicking on a row that's not selected, select it
-        if row >= 0 && row < ServerProfileManager.shared.profiles.count {
-            if !tableView.selectedRowIndexes.contains(row) {
-                tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-            }
-        }
-        
-        return buildContextMenu(for: row >= 0 ? row : nil)
-    }
 }
 
 // MARK: - NSMenuDelegate
 
 extension SettingsWindowController: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
-        // Clear existing items
-        menu.removeAllItems()
+        let hasSelection = serversTableView.selectedRow >= 0 && serversTableView.selectedRow < ServerProfileManager.shared.profiles.count
+        let hasProfiles = !ServerProfileManager.shared.profiles.isEmpty
         
-        // Get selected row
-        let selectedRow = serversTableView.selectedRow
-        
-        // Build new menu
-        let newMenu = buildContextMenu(for: selectedRow >= 0 ? selectedRow : nil)
-        for item in newMenu.items {
-            menu.addItem(item)
+        // Update menu item states based on selection
+        for item in menu.items {
+            switch item.title {
+            case L("settings.servers.new"):
+                item.isEnabled = true
+            case L("settings.servers.edit"), L("settings.servers.delete"), L("settings.servers.setdefault"):
+                item.isEnabled = hasSelection
+            case L("settings.servers.clearAll"):
+                item.isEnabled = hasProfiles
+            default:
+                break
+            }
         }
     }
 }

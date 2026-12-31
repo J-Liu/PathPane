@@ -524,15 +524,20 @@ class SidebarView: NSView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         isExternalDrag = false
 
+        // Save current state before clearing
+        let hadHighlight = dropTargetRow != nil
+        let targetRow = dropTargetRow
+        let targetItem: SidebarItem? = (targetRow != nil && targetRow! >= 0 && targetRow! < items.count) ? items[targetRow!] : nil
+        
+        // Always clear drop target highlight
+        dropTargetRow = nil
+        if hadHighlight { tableView.reloadData() }
+        
         guard let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL] else {
             hideDropTarget()
             return false
         }
 
-        // Save item info BEFORE hideDropTarget() which reloads items array
-        let targetRow = dropTargetRow
-        let targetItem: SidebarItem? = (targetRow != nil && targetRow! >= 0 && targetRow! < items.count) ? items[targetRow!] : nil
-        dropTargetRow = nil
         hideDropTarget()
 
         guard let item = targetItem else {
@@ -560,7 +565,10 @@ class SidebarView: NSView {
 
     override func draggingEnded(_ sender: NSDraggingInfo) {
         isExternalDrag = false
-        dropTargetRow = nil
+        if dropTargetRow != nil {
+            dropTargetRow = nil
+            tableView.reloadData()
+        }
         hideDropTarget()
     }
     
@@ -823,8 +831,10 @@ class SidebarView: NSView {
     
     /// Highlights a row as drop target
     func highlightDropRow(_ row: Int?) {
-        if row != dropTargetRow {
-            dropTargetRow = row
+        let oldRow = dropTargetRow
+        dropTargetRow = row
+        // Always reload when clearing highlight (row == nil) or changing rows
+        if row == nil || oldRow != row {
             tableView.reloadData()
         }
     }
@@ -1123,6 +1133,9 @@ extension SidebarView: NSTableViewDelegate {
             cell.wantsLayer = true
             cell.layer?.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.2).cgColor
             cell.layer?.cornerRadius = 6
+        } else {
+            // Clear highlight
+            cell.layer?.backgroundColor = nil
         }
 
         // Eject button
