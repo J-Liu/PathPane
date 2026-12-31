@@ -36,6 +36,9 @@ final class SMBFileSystemProvider: FileSystemProvider, @unchecked Sendable {
     private var client: SMBClient?
     private var connectedShare: String?
     
+    /// The connected share name (for reconnection)
+    var connectedShareName: String? { connectedShare }
+    
     // MARK: - Initialization
     
     init(config: FileSystemConnectionConfig) {

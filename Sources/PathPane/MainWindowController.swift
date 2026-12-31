@@ -1211,15 +1211,23 @@ class MainWindowController: NSWindowController {
         
         PPLog("disconnectRemoteConnection: Disconnecting from remote server")
         
-        // Save current path for reconnection - get from DirectoryState
-        if let dirState = rightPane.directoryState {
-            let currentPath = dirState.currentURL.path
-            PPLog("disconnectRemoteConnection: DirectoryState currentURL = \(currentPath)")
-            lastRemotePath = currentPath
-        } else if let contentVC = rightPane.contentViewController {
-            let currentPath = contentVC.directoryState.currentURL.path
-            PPLog("disconnectRemoteConnection: ContentVC DirectoryState currentURL = \(currentPath)")
-            lastRemotePath = currentPath
+        // Save share name for SMB reconnection
+        if let smbProvider = rightPane.fileSystemProvider as? SMBFileSystemProvider {
+            // For SMB, we need the share name, not the path
+            let shareName = smbProvider.connectedShareName
+            lastRemotePath = shareName
+            PPLog("disconnectRemoteConnection: SMB share name saved: \(shareName ?? "nil")")
+        } else {
+            // For SFTP/FTP, save the current path
+            if let dirState = rightPane.directoryState {
+                let currentPath = dirState.currentURL.path
+                PPLog("disconnectRemoteConnection: DirectoryState currentURL = \(currentPath)")
+                lastRemotePath = currentPath
+            } else if let contentVC = rightPane.contentViewController {
+                let currentPath = contentVC.directoryState.currentURL.path
+                PPLog("disconnectRemoteConnection: ContentVC DirectoryState currentURL = \(currentPath)")
+                lastRemotePath = currentPath
+            }
         }
         PPLog("disconnectRemoteConnection: Saved last path: \(lastRemotePath ?? "nil")")
         

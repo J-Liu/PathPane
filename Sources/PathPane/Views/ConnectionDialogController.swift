@@ -133,6 +133,7 @@ final class ConnectionDialogController: NSWindowController {
     private let pathField = NSTextField()
     private let pathLabel = NSTextField(labelWithString: "Path (Optional):")
     private let browseButton = NSButton()
+    private let rememberShareCheckbox = NSButton()
     
     private var cancelButton: NSButton!
     private var testButton: NSButton!
@@ -148,7 +149,7 @@ final class ConnectionDialogController: NSWindowController {
     init(mode: ConnectionDialogMode = .save) {
         self.mode = mode
         let window = ConnectionDialogWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 440),
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 470),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -199,12 +200,15 @@ final class ConnectionDialogController: NSWindowController {
         case .sftp: 
             pathField.placeholderString = "Optional, leave empty for home"
             browseButton.isHidden = true
+            rememberShareCheckbox.isHidden = true
         case .smb: 
             pathField.placeholderString = "Select share or leave empty"
             browseButton.isHidden = false
+            rememberShareCheckbox.isHidden = false
         case .ftp: 
             pathField.placeholderString = "Optional, leave empty for root"
             browseButton.isHidden = true
+            rememberShareCheckbox.isHidden = true
         }
         
         // Set type
@@ -425,6 +429,14 @@ final class ConnectionDialogController: NSWindowController {
         browseButton.refusesFirstResponder = false
         browseButton.isHidden = true  // Only visible for SMB
         contentView.addSubview(browseButton)
+        keyViews.append(browseButton)
+        
+        // Remember share checkbox (for SMB)
+        rememberShareCheckbox.setButtonType(.switch)
+        rememberShareCheckbox.title = "Remember this share"
+        rememberShareCheckbox.refusesFirstResponder = false
+        rememberShareCheckbox.isHidden = true  // Only visible for SMB
+        contentView.addSubview(rememberShareCheckbox)
         
         // Buttons
         cancelButton = NSButton()
@@ -541,6 +553,12 @@ final class ConnectionDialogController: NSWindowController {
         browseButton.frame = NSRect(x: padding + labelWidth + 12 + inputWidth - browseWidth, y: y - rowHeight + 2, width: browseWidth, height: controlHeight)
         y -= rowHeight + 10
         
+        // Remember share checkbox (only for SMB)
+        if !rememberShareCheckbox.isHidden {
+            rememberShareCheckbox.frame = NSRect(x: padding + labelWidth + 12, y: y - rowHeight + 2, width: 200, height: controlHeight)
+            y -= rowHeight + 10
+        }
+        
         // Buttons
         cancelButton.frame = NSRect(x: padding + labelWidth + 12 + inputWidth - 260, y: y - rowHeight + 2, width: 80, height: controlHeight)
         testButton.frame = NSRect(x: padding + labelWidth + 12 + inputWidth - 170, y: y - rowHeight + 2, width: 80, height: controlHeight)
@@ -604,16 +622,19 @@ final class ConnectionDialogController: NSWindowController {
             pathField.stringValue = "~"
             pathField.placeholderString = "Optional, leave empty for home"
             browseButton.isHidden = true
+            rememberShareCheckbox.isHidden = true
         } else if sender == smbButton {
             portField.stringValue = "445"
             pathField.stringValue = ""
             pathField.placeholderString = "Select share or leave empty"
             browseButton.isHidden = false
+            rememberShareCheckbox.isHidden = false
         } else if sender == ftpButton {
             portField.stringValue = "21"
             pathField.stringValue = ""
             pathField.placeholderString = "Optional, leave empty for root"
             browseButton.isHidden = true
+            rememberShareCheckbox.isHidden = true
         }
         updateKeyTypeAvailability()
         relayout()
