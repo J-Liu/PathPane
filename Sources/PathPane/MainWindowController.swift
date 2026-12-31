@@ -294,6 +294,7 @@ class MainWindowController: NSWindowController {
         
         // Clear last remote path after using it
         lastRemotePath = nil
+        lastRemotePathServerType = nil
         
         connectToRemotePane(config: config)
     }
@@ -1205,6 +1206,8 @@ class MainWindowController: NSWindowController {
     
     /// Last path for reconnection
     private var lastRemotePath: String?
+    /// Server type of last remote path (to ensure reconnection uses same type)
+    private var lastRemotePathServerType: FileSystemConnectionConfig.ServerType?
     /// Last connected server profile for reconnection
     private var lastConnectedProfile: ServerProfile?
     
@@ -1224,20 +1227,26 @@ class MainWindowController: NSWindowController {
             // For SMB, we need the share name, not the path
             let shareName = smbProvider.connectedShareName
             lastRemotePath = shareName
+            lastRemotePathServerType = .smb
             PPLog("disconnectRemoteConnection: SMB share name saved: \(shareName ?? "nil")")
-        } else {
-            // For SFTP/FTP, save the current path
+        } else if provider is SFTPFileSystemProvider {
+            // For SFTP, save the current path
             if let dirState = rightPane.directoryState {
                 let currentPath = dirState.currentURL.path
-                PPLog("disconnectRemoteConnection: DirectoryState currentURL = \(currentPath)")
+                PPLog("disconnectRemoteConnection: SFTP path saved: \(currentPath)")
                 lastRemotePath = currentPath
-            } else if let contentVC = rightPane.contentViewController {
-                let currentPath = contentVC.directoryState.currentURL.path
-                PPLog("disconnectRemoteConnection: ContentVC DirectoryState currentURL = \(currentPath)")
+                lastRemotePathServerType = .sftp
+            }
+        } else if provider is FTPFileSystemProvider {
+            // For FTP, save the current path
+            if let dirState = rightPane.directoryState {
+                let currentPath = dirState.currentURL.path
+                PPLog("disconnectRemoteConnection: FTP path saved: \(currentPath)")
                 lastRemotePath = currentPath
+                lastRemotePathServerType = .ftp
             }
         }
-        PPLog("disconnectRemoteConnection: Saved last path: \(lastRemotePath ?? "nil")")
+        PPLog("disconnectRemoteConnection: Saved last path: \(lastRemotePath ?? "nil"), serverType: \(lastRemotePathServerType?.rawValue ?? "nil")")
         
         // Disconnect from remote server
         Task {
@@ -2424,6 +2433,9 @@ class MainWindowController: NSWindowController {
     func connectToServerProfile(_ profile: ServerProfile) {
         PPLog("connectToServerProfile: profile.defaultPath = \(profile.defaultPath ?? "nil")")
         
+        // Save as last connected profile for reconnection
+        lastConnectedProfile = profile
+        
         // Determine connection path based on server type
         var connectionPath = profile.defaultPath
         if connectionPath == nil || connectionPath!.isEmpty {
@@ -2487,11 +2499,15 @@ class MainWindowController: NSWindowController {
         
         PPLog("quickConnectToDefaultServer: Using profile: \(profile.name) (lastConnected: \(lastConnectedProfile != nil))")
         
-        // Use last remote path if available, otherwise use profile default
+        let profileServerType = FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp
+        
+        // Use last remote path only if server type matches
         var connectionPath = profile.defaultPath
-        if let lastPath = lastRemotePath {
+        if let lastPath = lastRemotePath, lastRemotePathServerType == profileServerType {
             connectionPath = lastPath
-            PPLog("quickConnectToDefaultServer: Using last remote path: \(lastPath)")
+            PPLog("quickConnectToDefaultServer: Using last remote path: \(lastPath) (server type matched)")
+        } else if lastRemotePath != nil {
+            PPLog("quickConnectToDefaultServer: Ignoring last remote path (server type mismatch: last=\(lastRemotePathServerType?.rawValue ?? "nil"), profile=\(profileServerType.rawValue))")
         }
         
         // Set default path based on server type
@@ -2525,6 +2541,7 @@ class MainWindowController: NSWindowController {
                 )
                 // Clear last remote path after using it
                 self.lastRemotePath = nil
+                self.lastRemotePathServerType = nil
                 self.connectToServer(config: config)
             }
         } else {
@@ -2539,6 +2556,7 @@ class MainWindowController: NSWindowController {
             )
             // Clear last remote path after using it
             lastRemotePath = nil
+            lastRemotePathServerType = nil
             self.connectToRemotePane(config: config)
         }
     }
