@@ -1111,19 +1111,18 @@ class MainWindowController: NSWindowController {
     }
 
     @objc func createNewTab() {
-        guard let currentDirState = tabManager.activeTab?.directoryState else {
-            let newTabURL = SettingsManager.shared.newTabURL(currentURL: nil)
-            tabManager.createNewTab(url: newTabURL)
-            updateActiveTab()
-            return
-        }
-
-        // For remote connections, reuse the provider and open at current directory
-        if currentDirState.isNetworkProvider {
+        // In dual pane mode with remote connection, reuse the remote provider
+        if isDualPaneMode, let remotePane = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView,
+           let provider = remotePane.fileSystemProvider, provider.isConnected,
+           let remoteURL = remotePane.directoryState?.currentURL {
+            tabManager.createNewTab(url: remoteURL, provider: provider)
+        } else if let currentDirState = tabManager.activeTab?.directoryState, currentDirState.isNetworkProvider {
+            // Single pane mode with remote connection
             tabManager.createNewTab(url: currentDirState.currentURL, provider: currentDirState.fileSystemProvider)
         } else {
-            // For local filesystem, use default behavior
-            let newTabURL = SettingsManager.shared.newTabURL(currentURL: currentDirState.currentURL)
+            // Local filesystem - use default behavior
+            let currentURL = tabManager.activeTab?.directoryState.currentURL
+            let newTabURL = SettingsManager.shared.newTabURL(currentURL: currentURL)
             tabManager.createNewTab(url: newTabURL)
         }
         updateActiveTab()
