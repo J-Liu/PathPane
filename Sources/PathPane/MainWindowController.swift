@@ -1049,15 +1049,21 @@ class MainWindowController: NSWindowController {
 
         if needsNewController {
             if isDualPaneMode {
-                // Dual-pane mode: left pane is local, right pane is remote (placeholder)
+                // Dual-pane mode: left pane is local, right pane is remote
                 let leftPane = PaneContainerView(initialURL: activeTab.directoryState.currentURL)
                 leftPane.isRemote = false
                 leftPane.isActive = true
                 dualPane.setLeftPane(leftPane)
 
-                // Right pane: use RemotePaneContainerView as placeholder
-                // Will be configured when a connection is established
-                let rightPane = RemotePaneContainerView()
+                // Right pane: check if the tab has a remote provider
+                let rightPane: RemotePaneContainerView
+                if activeTab.directoryState.isNetworkProvider {
+                    // Use the remote provider from the tab
+                    rightPane = RemotePaneContainerView(provider: activeTab.directoryState.fileSystemProvider, initialURL: activeTab.directoryState.currentURL)
+                } else {
+                    // Use placeholder for future connection
+                    rightPane = RemotePaneContainerView()
+                }
                 rightPane.isRemote = true
                 dualPane.setRightPane(rightPane)
 
