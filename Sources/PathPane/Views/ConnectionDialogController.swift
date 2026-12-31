@@ -437,6 +437,7 @@ final class ConnectionDialogController: NSWindowController {
         rememberShareCheckbox.refusesFirstResponder = false
         rememberShareCheckbox.isHidden = true  // Only visible for SMB
         contentView.addSubview(rememberShareCheckbox)
+        keyViews.append(rememberShareCheckbox)
         
         // Buttons
         cancelButton = NSButton()
@@ -580,8 +581,9 @@ final class ConnectionDialogController: NSWindowController {
             }
             
             if event.keyCode == 48 { // Tab
-                // Get enabled views only
+                // Get enabled and visible views only
                 let enabledViews = controller.keyViews.filter { view in
+                    guard !view.isHidden else { return false }
                     if let control = view as? NSControl {
                         return control.isEnabled
                     }
