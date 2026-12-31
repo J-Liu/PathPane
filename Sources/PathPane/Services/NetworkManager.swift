@@ -26,30 +26,22 @@ class NetworkManager {
     /// - Parameter config: Connection configuration
     /// - Returns: The created connection
     func createConnection(config: FileSystemConnectionConfig) async throws -> NetworkConnection {
-        PPLog("NetworkManager: Creating connection for \(config.host)")
-        
         // Create provider based on server type
         let provider: FileSystemProvider
         
         switch config.serverType {
         case .smb:
-            PPLog("NetworkManager: Creating SMB provider")
             provider = SMBFileSystemProvider(config: config)
         case .sftp:
-            PPLog("NetworkManager: Creating SFTP provider")
             provider = SFTPFileSystemProvider(config: config)
         case .ftp:
-            PPLog("NetworkManager: Creating FTP provider")
             provider = FTPFileSystemProvider(config: config)
         case .local:
-            PPLog("NetworkManager: Creating Local provider")
             provider = LocalFileSystemProvider()
         }
         
-        PPLog("NetworkManager: Provider created, connecting...")
         // Connect to server
         try await provider.connect()
-        PPLog("NetworkManager: Provider connected")
         
         // Create connection object
         let connection = NetworkConnection(
@@ -59,7 +51,6 @@ class NetworkManager {
         )
         
         connections[connection.id] = connection
-        PPLog("NetworkManager: Connection stored")
         
         return connection
     }

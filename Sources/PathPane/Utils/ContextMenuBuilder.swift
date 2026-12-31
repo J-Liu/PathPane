@@ -40,7 +40,7 @@ enum ContextMenuBuilder {
         trashAction: @escaping ([FileItem]) -> Void
     ) -> NSMenu {
         let menu = NSMenu()
-        menu.autoenablesItems = false  // 禁用自动启用，让我们手动控制
+        menu.autoenablesItems = false
         let handler = ContextMenuHandler.shared
         
         let hasSelection = !selectedItems.isEmpty
@@ -66,7 +66,7 @@ enum ContextMenuBuilder {
         // Open in New Tab - only enabled for directories
         let openInNewTabItem = NSMenuItem(title: L("menu.openInNewTab"), action: #selector(handler.performAction(_:)), keyEquivalent: "")
         openInNewTabItem.target = handler
-        openInNewTabItem.isEnabled = false  // 默认禁用
+        openInNewTabItem.isEnabled = false
         // Only set action and enable if it's a single directory
         if hasSingleSelection, let item = selectedItem, item.isDirectory {
             openInNewTabItem.representedObject = { openInNewTabAction(item.url) }

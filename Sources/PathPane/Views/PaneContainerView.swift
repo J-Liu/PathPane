@@ -439,6 +439,15 @@ class RemotePaneContainerView: PaneContainerView {
         isRemote = true
     }
     
+    /// Initialize with a remote file system provider and specific initial URL
+    init(provider: FileSystemProvider, initialURL: URL) {
+        self.fileSystemProvider = provider
+        super.init(initialURL: initialURL, provider: provider)
+        
+        // Mark as remote
+        isRemote = true
+    }
+    
     /// Initialize with connection configuration (not yet connected)
     init(config: FileSystemConnectionConfig) {
         self.connectionConfig = config
@@ -504,5 +513,12 @@ class RemotePaneContainerView: PaneContainerView {
         self.fileSystemProvider = provider
         // Create new directory state with the provider
         // This would require a method to replace the provider in DirectoryState
+    }
+    
+    /// Load a specific path (used for SMB reconnection to share-internal path)
+    func loadPath(_ path: String) {
+        guard fileSystemProvider != nil else { return }
+        let url = URL(fileURLWithPath: path)
+        directoryState?.load(url: url)
     }
 }

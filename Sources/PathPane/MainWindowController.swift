@@ -236,7 +236,6 @@ class MainWindowController: NSWindowController {
     
     private func connectToServer(_ profile: ServerProfile?) {
         guard let profile = profile else { return }
-        PPLog("connectToServer: Connecting to \(profile.displayName)")
         connectToServerProfile(profile)
     }
     
@@ -249,13 +248,8 @@ class MainWindowController: NSWindowController {
     }
     
     private func handleConnection(profile: ServerProfile, password: String?) {
-        PPLog("handleConnection: Starting connection for \(profile.name)")
-        PPLog("handleConnection: profile.defaultPath = \(profile.defaultPath ?? "nil")")
-        PPLog("handleConnection: lastRemotePath = \(lastRemotePath ?? "nil")")
-        
         // Save profile to ServerProfileManager
         ServerProfileManager.shared.addProfile(profile)
-        PPLog("handleConnection: Profile saved")
         
         // Save as last connected profile for reconnection
         lastConnectedProfile = profile
@@ -265,7 +259,6 @@ class MainWindowController: NSWindowController {
         if let lastPath = lastRemotePath {
             // Always use last path on reconnection, ignore profile default
             connectionPath = lastPath
-            PPLog("handleConnection: Using last remote path: \(lastPath)")
         }
         
         // Set default path based on server type
@@ -274,10 +267,8 @@ class MainWindowController: NSWindowController {
             switch serverType {
             case .sftp:
                 connectionPath = "~"
-                PPLog("handleConnection: No path specified, using ~ for SFTP home directory")
             case .smb, .ftp, .local:
                 connectionPath = nil
-                PPLog("handleConnection: No path specified, leaving empty for \(serverType)")
             }
         }
         
@@ -290,40 +281,41 @@ class MainWindowController: NSWindowController {
             password: password,
             path: connectionPath
         )
-        PPLog("handleConnection: Config created with path: \(connectionPath ?? "nil"), calling connectToRemotePane")
         
         // Clear last remote path after using it
         lastRemotePath = nil
         lastRemotePathServerType = nil
+        lastSMBShareName = nil
         
         connectToRemotePane(config: config)
     }
     
-    private func connectToRemotePane(config: FileSystemConnectionConfig) {
-        PPLog("connectToRemotePane: Starting Task")
+    private func connectToRemotePane(config: FileSystemConnectionConfig, initialPath: String? = nil) {
         Task {
-            PPLog("connectToRemotePane: Inside Task, calling createConnection")
             do {
                 // Connect to server
                 let connection = try await NetworkManager.shared.createConnection(config: config)
-                PPLog("connectToRemotePane: Connection established")
                 
                 await MainActor.run {
-                    PPLog("connectToRemotePane: Creating RemotePaneContainerView")
-                    // Create or update remote pane with the connected provider
-                    let remotePane = RemotePaneContainerView(provider: connection.provider)
-                    PPLog("connectToRemotePane: RemotePaneContainerView created")
+                    // Determine the initial URL for the remote pane
+                    let initialURL: URL
+                    if let path = initialPath, !path.isEmpty {
+                        initialURL = URL(fileURLWithPath: path)
+                    } else {
+                        initialURL = connection.provider.rootURL
+                    }
+                    
+                    // Create remote pane with the correct initial URL
+                    let remotePane = RemotePaneContainerView(provider: connection.provider, initialURL: initialURL)
                     
                     // Enable dual pane mode first
                     isDualPaneMode = true
                     dualPaneContainer?.isDualPaneMode = true
                     
                     dualPaneContainer?.setRightPane(remotePane)
-                    PPLog("connectToRemotePane: Right pane set")
                     
                     // Update right content view controller reference
                     rightContentViewController = remotePane.contentViewController
-                    PPLog("connectToRemotePane: Right content VC set")
                     
                     // Focus on right pane
                     activePane = .right
@@ -331,10 +323,8 @@ class MainWindowController: NSWindowController {
                     dualPaneContainer?.rightPaneContainer?.isActive = true
                     updateDualPaneButtonState()
                     updateTabBar()
-                    PPLog("connectToRemotePane: Done")
                 }
             } catch {
-                PPLog("connectToRemotePane: Error - \(error.localizedDescription)")
                 await MainActor.run {
                     ErrorHandler.shared.showError(
                         title: "Connection Failed",
@@ -1154,6 +1144,22 @@ class MainWindowController: NSWindowController {
     // MARK: - Dual Pane Mode
 
     @objc func toggleDualPaneMode() {
+        // If currently in dual pane mode and right pane is a remote connection,
+        // disconnect first, then close
+        if isDualPaneMode {
+            if let rightPane = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView {
+                PPLog("toggleDualPaneMode: Disconnecting remote connection before closing panel")
+                Task {
+                    await rightPane.disconnect()
+                }
+            }
+            // Clear reconnection state when closing panel
+            lastConnectedProfile = nil
+            lastRemotePath = nil
+            lastRemotePathServerType = nil
+            lastSMBShareName = nil
+        }
+        
         isDualPaneMode.toggle()
 
         if isDualPaneMode {
@@ -1204,8 +1210,10 @@ class MainWindowController: NSWindowController {
     
     // MARK: - Remote Connection
     
-    /// Last path for reconnection
+    /// Last path for reconnection (SFTP/FTP: full path, SMB: path inside share)
     private var lastRemotePath: String?
+    /// SMB share name for reconnection (only used for SMB)
+    private var lastSMBShareName: String?
     /// Server type of last remote path (to ensure reconnection uses same type)
     private var lastRemotePathServerType: FileSystemConnectionConfig.ServerType?
     /// Last connected server profile for reconnection
@@ -1213,40 +1221,38 @@ class MainWindowController: NSWindowController {
     
     @objc func disconnectRemoteConnection() {
         guard isDualPaneMode, let rightPane = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView else {
-            PPLog("disconnectRemoteConnection: Not in dual pane mode or right pane is not RemotePaneContainerView")
             return
         }
         
-        PPLog("disconnectRemoteConnection: Disconnecting from remote server")
-        
         // Save share name for SMB reconnection
         let provider = rightPane.fileSystemProvider
-        PPLog("disconnectRemoteConnection: Provider type: \(type(of: provider))")
         
         if let smbProvider = provider as? SMBFileSystemProvider {
-            // For SMB, we need the share name, not the path
-            let shareName = smbProvider.connectedShareName
-            lastRemotePath = shareName
+            // For SMB, save both share name and current path inside share
+            lastSMBShareName = smbProvider.connectedShareName
             lastRemotePathServerType = .smb
-            PPLog("disconnectRemoteConnection: SMB share name saved: \(shareName ?? "nil")")
+            // Get current path inside share
+            if let dirState = rightPane.directoryState {
+                let currentPath = dirState.currentURL.path
+                lastRemotePath = currentPath
+            }
         } else if provider is SFTPFileSystemProvider {
             // For SFTP, save the current path
             if let dirState = rightPane.directoryState {
                 let currentPath = dirState.currentURL.path
-                PPLog("disconnectRemoteConnection: SFTP path saved: \(currentPath)")
                 lastRemotePath = currentPath
                 lastRemotePathServerType = .sftp
+                lastSMBShareName = nil
             }
         } else if provider is FTPFileSystemProvider {
             // For FTP, save the current path
             if let dirState = rightPane.directoryState {
                 let currentPath = dirState.currentURL.path
-                PPLog("disconnectRemoteConnection: FTP path saved: \(currentPath)")
                 lastRemotePath = currentPath
                 lastRemotePathServerType = .ftp
+                lastSMBShareName = nil
             }
         }
-        PPLog("disconnectRemoteConnection: Saved last path: \(lastRemotePath ?? "nil"), serverType: \(lastRemotePathServerType?.rawValue ?? "nil")")
         
         // Disconnect from remote server
         Task {
@@ -2431,23 +2437,18 @@ class MainWindowController: NSWindowController {
     }
     
     func connectToServerProfile(_ profile: ServerProfile) {
-        PPLog("connectToServerProfile: profile.defaultPath = \(profile.defaultPath ?? "nil")")
-        
         // Save as last connected profile for reconnection
         lastConnectedProfile = profile
         
         // Determine connection path based on server type
         var connectionPath = profile.defaultPath
         if connectionPath == nil || connectionPath!.isEmpty {
-            // Set default path based on server type
             let serverType = FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp
             switch serverType {
             case .sftp:
                 connectionPath = "~"
-                PPLog("connectToServerProfile: No path specified for SFTP, using ~ for home directory")
             case .smb, .ftp, .local:
-                connectionPath = nil  // Leave empty for SMB/FTP
-                PPLog("connectToServerProfile: No path specified for \(serverType), leaving empty")
+                connectionPath = nil
             }
         }
         
@@ -2467,11 +2468,9 @@ class MainWindowController: NSWindowController {
                     password: password,
                     path: connectionPath
                 )
-                PPLog("connectToServerProfile: config.path = \(config.path ?? "nil")")
                 self.connectToServer(config: config)
             }
         } else {
-            // No saved password, connect without
             let config = FileSystemConnectionConfig(
                 serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
                 host: profile.host,
@@ -2480,7 +2479,6 @@ class MainWindowController: NSWindowController {
                 password: nil,
                 path: connectionPath
             )
-            PPLog("connectToServerProfile: config.path = \(config.path ?? "nil")")
             connectToServer(config: config)
         }
     }
@@ -2497,17 +2495,21 @@ class MainWindowController: NSWindowController {
             return
         }
         
-        PPLog("quickConnectToDefaultServer: Using profile: \(profile.name) (lastConnected: \(lastConnectedProfile != nil))")
-        
         let profileServerType = FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp
         
-        // Use last remote path only if server type matches
+        // Determine share name (for SMB) and initial path
         var connectionPath = profile.defaultPath
-        if let lastPath = lastRemotePath, lastRemotePathServerType == profileServerType {
-            connectionPath = lastPath
-            PPLog("quickConnectToDefaultServer: Using last remote path: \(lastPath) (server type matched)")
-        } else if lastRemotePath != nil {
-            PPLog("quickConnectToDefaultServer: Ignoring last remote path (server type mismatch: last=\(lastRemotePathServerType?.rawValue ?? "nil"), profile=\(profileServerType.rawValue))")
+        var initialPath: String? = nil
+        
+        if profileServerType == .smb {
+            if let shareName = lastSMBShareName, lastRemotePathServerType == .smb {
+                connectionPath = shareName
+                initialPath = lastRemotePath
+            }
+        } else {
+            if let lastPath = lastRemotePath, lastRemotePathServerType == profileServerType {
+                connectionPath = lastPath
+            }
         }
         
         // Set default path based on server type
@@ -2516,10 +2518,8 @@ class MainWindowController: NSWindowController {
             switch serverType {
             case .sftp:
                 connectionPath = "~"
-                PPLog("quickConnectToDefaultServer: No path specified, using ~ for SFTP home directory")
             case .smb, .ftp, .local:
                 connectionPath = nil
-                PPLog("quickConnectToDefaultServer: No path specified, leaving empty for \(serverType)")
             }
         }
         
@@ -2542,7 +2542,8 @@ class MainWindowController: NSWindowController {
                 // Clear last remote path after using it
                 self.lastRemotePath = nil
                 self.lastRemotePathServerType = nil
-                self.connectToServer(config: config)
+                self.lastSMBShareName = nil
+                self.connectToServer(config: config, initialPath: initialPath)
             }
         } else {
             // No saved password, connect without
@@ -2557,12 +2558,13 @@ class MainWindowController: NSWindowController {
             // Clear last remote path after using it
             lastRemotePath = nil
             lastRemotePathServerType = nil
-            self.connectToRemotePane(config: config)
+            lastSMBShareName = nil
+            self.connectToRemotePane(config: config, initialPath: initialPath)
         }
     }
     
-    private func connectToServer(config: FileSystemConnectionConfig) {
-        connectToRemotePane(config: config)
+    private func connectToServer(config: FileSystemConnectionConfig, initialPath: String? = nil) {
+        connectToRemotePane(config: config, initialPath: initialPath)
     }
 
     private func reloadCurrentView() {

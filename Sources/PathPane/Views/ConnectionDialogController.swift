@@ -664,7 +664,7 @@ final class ConnectionDialogController: NSWindowController {
                 let client = SMBClient(host: host)
                 try await client.login(username: username, password: passwordToUse)
                 let shares = try await client.listShares()
-                try? await client.logoff()
+                _ = try? await client.logoff()
                 
                 await MainActor.run {
                     self.browseButton.title = "Browse"
@@ -685,11 +685,6 @@ final class ConnectionDialogController: NSWindowController {
     }
     
     private func showShareSelectionMenu(shares: [Share]) {
-        // Log all shares for debugging
-        for share in shares {
-            PPLog("Share: \(share.name), type: \(share.type), isEmpty: \(share.type.isEmpty)")
-        }
-        
         // Filter to disk shares only (exclude IPC$ and printer shares)
         // .diskTree is an empty OptionSet, so we check for empty type
         // Also exclude IPC$ and ADMIN$ which are special administrative shares
@@ -698,8 +693,6 @@ final class ConnectionDialogController: NSWindowController {
             !excludedNames.contains(share.name) &&
             (share.type == .diskTree || share.type.isEmpty || share.type.contains(.diskTree))
         }
-        
-        PPLog("Filtered disk shares: \(diskShares.map { $0.name })")
         
         guard !diskShares.isEmpty else {
             ErrorHandler.shared.showError(title: "No Shares", message: "No shared folders found on this server.")

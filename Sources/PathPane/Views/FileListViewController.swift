@@ -1315,13 +1315,10 @@ extension FileListViewController: NSTableViewDelegate {
         cell?.textField?.stringValue = FileNameFormatter.format(item.name)
         
         // Get icon - use different method for remote files
-        print("[DEBUG] createNameCell: \(item.name), isNetworkProvider=\(directoryState.isNetworkProvider)")
-        PPLog("FileListViewController: createNameCell - directoryState.isNetworkProvider = \(directoryState.isNetworkProvider)")
         let icon: NSImage
         if directoryState.isNetworkProvider {
             // For remote files, use icon based on type/extension
             icon = getIconForRemoteFile(item)
-            PPLog("FileListViewController: Using remote icon for \(item.name), isDirectory=\(item.isDirectory)")
         } else {
             icon = NSWorkspace.shared.icon(forFile: item.url.path)
         }
