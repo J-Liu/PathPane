@@ -91,7 +91,7 @@ final class FTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
                 // We need to check if the target is a directory
                 if isSymlink {
                     do {
-                        let targetAttrs = try await itemUrl.resourceValues(forKeys: [.isDirectoryKey])
+                        let targetAttrs = try itemUrl.resourceValues(forKeys: [.isDirectoryKey])
                         isDirectory = targetAttrs.isDirectory ?? false
                     } catch { }
                 }

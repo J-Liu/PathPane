@@ -51,9 +51,29 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         windowControllers.first?.quickConnectToDefaultServer()
     }
 
+    @objc func createNewTab(_ sender: Any?) {
+        windowControllers.first?.createNewTab()
+    }
+
+    @objc func closeCurrentTab(_ sender: Any?) {
+        windowControllers.first?.closeCurrentTab()
+    }
+
+    @objc func selectNextTab(_ sender: Any?) {
+        windowControllers.first?.selectNextTab()
+    }
+
+    @objc func selectPreviousTab(_ sender: Any?) {
+        windowControllers.first?.selectPreviousTab()
+    }
+
     // MARK: - Menu Item Validation
 
     @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        // Always enable createNewTab
+        if menuItem.action == #selector(createNewTab(_:)) {
+            return true
+        }
         // Always enable toggleSidebar
         if menuItem.action == #selector(toggleSidebar(_:)) {
             return true

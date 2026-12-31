@@ -1118,19 +1118,23 @@ class MainWindowController: NSWindowController {
 
     @objc func createNewTab() {
         // In dual pane mode with remote connection, reuse the remote provider
-        if isDualPaneMode, let remotePane = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView,
-           let provider = remotePane.fileSystemProvider, provider.isConnected,
-           let remoteURL = remotePane.directoryState?.currentURL {
-            tabManager.createNewTab(url: remoteURL, provider: provider)
-        } else if let currentDirState = tabManager.activeTab?.directoryState, currentDirState.isNetworkProvider {
-            // Single pane mode with remote connection
-            tabManager.createNewTab(url: currentDirState.currentURL, provider: currentDirState.fileSystemProvider)
-        } else {
-            // Local filesystem - use default behavior
-            let currentURL = tabManager.activeTab?.directoryState.currentURL
-            let newTabURL = SettingsManager.shared.newTabURL(currentURL: currentURL)
-            tabManager.createNewTab(url: newTabURL)
+        if isDualPaneMode {
+            if let remotePane = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView {
+                // Get provider from RemotePaneContainerView
+                if let provider = remotePane.fileSystemProvider {
+                    // Get current URL from RemotePaneContainerView's content view controller
+                    let remoteURL = remotePane.contentViewController?.directoryState.currentURL ?? provider.rootURL
+                    tabManager.createNewTab(url: remoteURL, provider: provider)
+                    updateActiveTab()
+                    return
+                }
+            }
         }
+
+        // Single pane mode or local filesystem
+        let currentURL = tabManager.activeTab?.directoryState.currentURL
+        let newTabURL = SettingsManager.shared.newTabURL(currentURL: currentURL)
+        tabManager.createNewTab(url: newTabURL)
         updateActiveTab()
     }
 

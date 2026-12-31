@@ -181,13 +181,13 @@ struct MenuBuilder {
             )
         )
         
-        fileMenu.addItem(
-            NSMenuItem(
-                title: L("menu.newTab"),
-                action: #selector(MainWindowController.createNewTab),
-                keyEquivalent: "t"
-            )
+        let newTabItem = NSMenuItem(
+            title: L("menu.newTab"),
+            action: #selector(AppDelegate.createNewTab),
+            keyEquivalent: "t"
         )
+        newTabItem.target = NSApp.delegate
+        fileMenu.addItem(newTabItem)
         
         let newFolderItem = NSMenuItem(
             title: L("menu.newFolder"),
@@ -262,13 +262,13 @@ struct MenuBuilder {
         
         fileMenu.addItem(NSMenuItem.separator())
         
-        fileMenu.addItem(
-            NSMenuItem(
-                title: L("menu.closeTab"),
-                action: #selector(MainWindowController.closeCurrentTab),
-                keyEquivalent: "w"
-            )
+        let closeTabItem = NSMenuItem(
+            title: L("menu.closeTab"),
+            action: #selector(AppDelegate.closeCurrentTab),
+            keyEquivalent: "w"
         )
+        closeTabItem.target = NSApp.delegate
+        fileMenu.addItem(closeTabItem)
 
         let closeWindowItem = NSMenuItem(
             title: L("menu.closeWindow"),
@@ -409,18 +409,20 @@ struct MenuBuilder {
         // Tab navigation
         let nextTabItem = NSMenuItem(
             title: L("menu.nextTab"),
-            action: #selector(MainWindowController.selectNextTab),
+            action: #selector(AppDelegate.selectNextTab),
             keyEquivalent: "\t"
         )
         nextTabItem.keyEquivalentModifierMask = [.control]
+        nextTabItem.target = NSApp.delegate
         viewMenu.addItem(nextTabItem)
 
         let prevTabItem = NSMenuItem(
             title: L("menu.previousTab"),
-            action: #selector(MainWindowController.selectPreviousTab),
+            action: #selector(AppDelegate.selectPreviousTab),
             keyEquivalent: "\t"
         )
         prevTabItem.keyEquivalentModifierMask = [.control, .shift]
+        prevTabItem.target = NSApp.delegate
         viewMenu.addItem(prevTabItem)
 
         viewMenu.addItem(NSMenuItem.separator())
