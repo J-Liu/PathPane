@@ -1228,20 +1228,11 @@ extension IconGridViewController: NSCollectionViewDataSource {
         return item
     }
     
-    // MARK: - Drag Support
+    // MARK: - Drag Support (disabled - using custom event monitoring)
     
     func collectionView(_ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath) -> NSPasteboardWriting? {
-        guard indexPath.item < directoryState.filteredItems.count else { return nil }
-        let fileItem = directoryState.filteredItems[indexPath.item]
-        return fileItem.url as NSURL
-    }
-    
-    func collectionView(_ collectionView: NSCollectionView, draggingSession session: NSDraggingSession, willBeginAt screenPoint: NSPoint, forItemsAt indexPaths: Set<IndexPath>) {
-        let urls = indexPaths.compactMap { indexPath -> URL? in
-            guard indexPath.item < directoryState.filteredItems.count else { return nil }
-            return directoryState.filteredItems[indexPath.item].url
-        }
-        IconDragManager.shared.prepareForDrag(with: indexPaths, urls: urls, collectionView: collectionView, directoryState: directoryState)
+        // Return nil to disable system drag - we use custom event monitoring
+        return nil
     }
 }
 

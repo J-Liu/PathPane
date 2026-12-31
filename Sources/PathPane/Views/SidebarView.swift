@@ -501,6 +501,8 @@ class SidebarView: NSView {
         let point = convert(sender.draggingLocation, from: nil)
         let tableViewPoint = scrollView.convert(point, from: self)
         let row = tableView.row(at: tableViewPoint)
+        
+        PPLog("SidebarView: draggingUpdated, row=\(row)")
 
         // Update drop target row highlight
         if row != dropTargetRow {
@@ -512,6 +514,7 @@ class SidebarView: NSView {
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
+        PPLog("SidebarView: draggingExited, clearing dropTargetRow=\(dropTargetRow ?? -1)")
         isExternalDrag = false
         dropTargetRow = nil
         
@@ -519,6 +522,7 @@ class SidebarView: NSView {
             showDropTarget = false
             loadItems()
         }
+        tableView.reloadData()
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
@@ -564,11 +568,10 @@ class SidebarView: NSView {
     }
 
     override func draggingEnded(_ sender: NSDraggingInfo) {
+        PPLog("SidebarView: draggingEnded, clearing dropTargetRow=\(dropTargetRow ?? -1)")
         isExternalDrag = false
-        if dropTargetRow != nil {
-            dropTargetRow = nil
-            tableView.reloadData()
-        }
+        dropTargetRow = nil
+        tableView.reloadData()
         hideDropTarget()
     }
     
@@ -833,9 +836,16 @@ class SidebarView: NSView {
     func highlightDropRow(_ row: Int?) {
         let oldRow = dropTargetRow
         dropTargetRow = row
-        // Always reload when clearing highlight (row == nil) or changing rows
-        if row == nil || oldRow != row {
-            tableView.reloadData()
+        PPLog("SidebarView: highlightDropRow from \(oldRow) to \(row ?? -1)")
+        // Reload affected rows
+        var rowsToReload: Set<Int> = []
+        if let old = oldRow { rowsToReload.insert(old) }
+        if let new = row { rowsToReload.insert(new) }
+        
+        if !rowsToReload.isEmpty {
+            let indexes = IndexSet(rowsToReload)
+            PPLog("SidebarView: reloading rows \(indexes)")
+            tableView.reloadData(forRowIndexes: indexes, columnIndexes: IndexSet(integer: 0))
         }
     }
     

@@ -80,6 +80,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         setupKeyHandlers()
         
+        // Start custom drag event monitor
+        IconDragManager.shared.startEventMonitor()
+        
         createMainWindow()
         
         // Check for updates on launch
