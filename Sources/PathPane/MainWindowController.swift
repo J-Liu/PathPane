@@ -2638,7 +2638,18 @@ extension MainWindowController: NSWindowDelegate {
             SettingsManager.shared.windowSize = window.frame.size
         }
 
-        // Save dual pane mode
+        // If in dual pane mode with remote connection, disconnect and exit dual pane mode
+        if isDualPaneMode {
+            if let rightPane = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView {
+                Task {
+                    await rightPane.disconnect()
+                }
+            }
+            // Exit dual pane mode so reopening doesn't show stale remote state
+            isDualPaneMode = false
+        }
+
+        // Save dual pane mode (now false if there was a remote connection)
         SettingsManager.shared.dualPaneMode = isDualPaneMode
 
         // Do NOT save last visited directory - always start with default
