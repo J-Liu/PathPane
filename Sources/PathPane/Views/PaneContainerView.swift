@@ -432,7 +432,7 @@ class RemotePaneContainerView: PaneContainerView {
     private(set) var fileSystemProvider: FileSystemProvider?
     
     /// Connection configuration
-    private var connectionConfig: FileSystemConnectionConfig?
+    private(set) var connectionConfig: FileSystemConnectionConfig?
     
     /// Keep-alive task
     private var keepAliveTask: Task<Void, Never>?
@@ -485,6 +485,11 @@ class RemotePaneContainerView: PaneContainerView {
     
     /// Connect to the remote file system
     func connect() async throws {
+        // If we have config but no provider, get from ConnectionManager
+        if let config = connectionConfig, fileSystemProvider == nil {
+            fileSystemProvider = try ConnectionManager.shared.getProvider(for: config)
+        }
+        
         guard let provider = fileSystemProvider else {
             throw FileSystemProviderError.notConnected
         }
@@ -504,14 +509,25 @@ class RemotePaneContainerView: PaneContainerView {
     func disconnect() async {
         stopKeepAlive()
         await fileSystemProvider?.disconnect()
+        
+        // Release connection if we have a config
+        if let config = connectionConfig {
+            await ConnectionManager.shared.releaseConnection(for: config)
+            fileSystemProvider = nil
+        }
     }
 
     /// Create a new tab in this remote pane, preserving the connection
     override func createNewTab(url: URL? = nil) {
         let currentURL = directoryState?.currentURL ?? fileSystemProvider?.rootURL
         let tabURL = url ?? currentURL ?? FileManager.default.homeDirectoryForCurrentUser
-        // Pass the provider to the new tab
-        tabManager.createNewTab(url: tabURL, provider: fileSystemProvider)
+        
+        // Use config-based tab creation for connection sharing
+        if let config = connectionConfig {
+            tabManager.createNewTab(url: tabURL, config: config)
+        } else {
+            tabManager.createNewTab(url: tabURL, provider: fileSystemProvider)
+        }
         switchToActiveTab()
         updateTabBar()
     }

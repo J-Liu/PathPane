@@ -111,28 +111,30 @@ enum FileSystemProviderError: Error, LocalizedError {
 // MARK: - Connection Configuration
 
 /// Configuration for connecting to a file system
-struct FileSystemConnectionConfig: Sendable {
+struct FileSystemConnectionConfig: Sendable, Codable {
     let serverType: ServerType
     let host: String
     let port: Int?
     let username: String?
     let password: String?
     let path: String?
+    let customName: String?
 
-    enum ServerType: String, Sendable {
+    enum ServerType: String, Sendable, Codable {
         case local = "local"
         case smb = "smb"
         case sftp = "sftp"
         case ftp = "ftp"
     }
     
-    init(serverType: ServerType, host: String, port: Int? = nil, username: String? = nil, password: String? = nil, path: String? = nil) {
+    init(serverType: ServerType, host: String, port: Int? = nil, username: String? = nil, password: String? = nil, path: String? = nil, customName: String? = nil) {
         self.serverType = serverType
         self.host = host
         self.port = port
         self.username = username
         self.password = password
         self.path = path
+        self.customName = customName
     }
     
     /// Create URL from configuration
@@ -156,6 +158,9 @@ struct FileSystemConnectionConfig: Sendable {
     
     /// Display name for the connection
     var displayName: String {
+        if let name = customName, !name.isEmpty {
+            return name
+        }
         switch serverType {
         case .local:
             return "Local"

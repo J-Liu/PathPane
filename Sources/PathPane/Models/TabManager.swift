@@ -23,10 +23,16 @@ class TabManager {
         tabs = [initialTab]
     }
 
-    /// Initialize with a specific URL
-    init(url: URL, provider: FileSystemProvider? = nil) {
-        // Initialize with specific URL
-        let initialTab = Tab(initialURL: url, provider: provider)
+    /// Initialize with a specific URL and optional connection config
+    init(url: URL, provider: FileSystemProvider? = nil, config: FileSystemConnectionConfig? = nil) {
+        let initialTab: Tab
+        if let provider = provider {
+            initialTab = Tab(initialURL: url, provider: provider, config: config)
+        } else if let config = config {
+            initialTab = Tab(initialURL: url, config: config)
+        } else {
+            initialTab = Tab(initialURL: url)
+        }
         tabs = [initialTab]
     }
 
@@ -37,8 +43,39 @@ class TabManager {
         return tabs[activeTabIndex]
     }
 
+    /// Create a new tab with URL and optional provider
     func createNewTab(url: URL, provider: FileSystemProvider? = nil) {
         let newTab = Tab(initialURL: url, provider: provider)
+        tabs.append(newTab)
+        activeTabIndex = tabs.count - 1
+    }
+    
+    /// Create a new tab with connection config
+    func createNewTab(url: URL, config: FileSystemConnectionConfig) {
+        let newTab = Tab(initialURL: url, config: config)
+        tabs.append(newTab)
+        activeTabIndex = tabs.count - 1
+    }
+    
+    /// Create a new tab, inheriting connection from current tab
+    func createNewTabInheritingConnection() {
+        let currentTab = activeTab
+        let currentURL = currentTab?.directoryState.currentURL ?? SettingsManager.shared.newTabURL(currentURL: nil)
+        
+        let newTab: Tab
+        if let config = currentTab?.connectionConfig {
+            // Inherit connection config, reuse provider from ConnectionManager
+            do {
+                let provider = try ConnectionManager.shared.getProvider(for: config)
+                newTab = Tab(initialURL: currentURL, provider: provider, config: config)
+            } catch {
+                newTab = Tab(initialURL: currentURL)
+            }
+        } else {
+            // Local or no connection
+            newTab = Tab(initialURL: currentURL)
+        }
+        
         tabs.append(newTab)
         activeTabIndex = tabs.count - 1
     }
@@ -49,6 +86,15 @@ class TabManager {
         // Don't close if only one tab
         if tabs.count <= 1 {
             return
+        }
+        
+        let tab = tabs[index]
+        
+        // Release connection if this tab has one
+        if let config = tab.connectionConfig {
+            Task {
+                await ConnectionManager.shared.releaseConnection(for: config)
+            }
         }
         
         tabs.remove(at: index)
