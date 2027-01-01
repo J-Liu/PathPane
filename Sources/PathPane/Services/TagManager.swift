@@ -117,7 +117,6 @@ class TagManager: @unchecked Sendable {
                 }
             }
         } catch {
-            print("Error finding tagged files: \(error)")
         }
 
         return results
@@ -263,7 +262,6 @@ class TagManager: @unchecked Sendable {
 
             return true
         } catch {
-            print("Error writing FinderInfo: \(error)")
             return false
         }
     }

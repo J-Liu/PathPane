@@ -258,7 +258,6 @@ class ContentViewController: NSViewController {
             }
             directoryState.reload()
         } catch {
-            print("Error emptying trash: \(error)")
         }
     }
     
@@ -411,7 +410,6 @@ class ContentViewController: NSViewController {
                     }
                 }
             } catch {
-                print("Error extracting zip: \(error)")
             }
         }
     }
@@ -462,7 +460,6 @@ class ContentViewController: NSViewController {
             do {
                 try FileManager.default.copyItem(at: item.url, to: finalURL)
             } catch {
-                print("Error duplicating: \(error)")
             }
         }
         directoryState.reload()

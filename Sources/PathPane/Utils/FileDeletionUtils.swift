@@ -23,7 +23,6 @@ enum FileDeletionUtils {
                     FileUndoManager.shared.registerDelete(source: item.url, trashURL: trashItemURL)
                 }
             } catch {
-                print("Error trashing \(item.name): \(error)")
             }
         }
         return trashed

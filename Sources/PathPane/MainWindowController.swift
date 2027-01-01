@@ -1838,7 +1838,6 @@ class MainWindowController: NSWindowController {
             do {
                 try FileManager.default.createSymbolicLink(at: aliasURL, withDestinationURL: item.url)
             } catch {
-                print("Error creating alias: \(error)")
             }
         }
         reloadCurrentView()
@@ -1877,7 +1876,6 @@ class MainWindowController: NSWindowController {
                     reloadCurrentView()
                 }
             } catch {
-                print("Error compressing files: \(error)")
             }
         }
     }
@@ -1910,7 +1908,6 @@ class MainWindowController: NSWindowController {
             
             reloadCurrentView()
         } catch {
-            print("Error creating folder with selection: \(error)")
         }
     }
 
@@ -2438,7 +2435,6 @@ class MainWindowController: NSWindowController {
     // MARK: - Network Connections
 
     @objc func showConnectServerDialog() {
-        print("=== MainWindowController.showConnectServerDialog called ===")
         let dialog = ConnectionDialogController(mode: .connect)
         dialog.onConnect = { [weak self] profile, password in
             self?.handleConnection(profile: profile, password: password)

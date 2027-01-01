@@ -477,7 +477,6 @@ class ThumbnailGridViewController: NSViewController {
             process.waitUntilExit()
             directoryState.reload()
         } catch {
-            print("Error creating zip: \(error)")
         }
     }
 
@@ -498,7 +497,6 @@ class ThumbnailGridViewController: NSViewController {
             
             directoryState.reload()
         } catch {
-            print("Error extracting zip: \(error)")
         }
     }
 
@@ -511,7 +509,6 @@ class ThumbnailGridViewController: NSViewController {
             do {
                 try FileManager.default.copyItem(at: item.url, to: destinationURL)
             } catch {
-                print("Error duplicating \(item.url): \(error)")
             }
         }
         directoryState.reload()
@@ -545,7 +542,6 @@ class ThumbnailGridViewController: NSViewController {
     
     private func setFinderTag(url: URL, tagName: String) {
         // For now, just print the tag
-        print("Setting tag '\(tagName)' for \(url.path)")
     }
 
     @objc private func createNewFolder() {
@@ -569,7 +565,6 @@ class ThumbnailGridViewController: NSViewController {
             }
         } catch {
             directoryState.resumeWatcher()
-            print("Failed to create folder: \(error)")
         }
     }
 
@@ -716,7 +711,6 @@ class ThumbnailGridViewController: NSViewController {
                 directoryState.reload()
                 collectionView.reloadData()
             } catch {
-                print("Error renaming \(item.url): \(error)")
                 NSSound.beep()
             }
         }

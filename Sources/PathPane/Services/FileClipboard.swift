@@ -149,7 +149,6 @@ extension FileClipboard {
                         try FileManager.default.removeItem(at: destURL)
                         finalDestURL = destURL
                     } catch {
-                        print("Error removing destination: \(error)")
                         continue
                     }
                 case .keepBoth:
@@ -173,7 +172,6 @@ extension FileClipboard {
                 }
                 successful.append(finalDestURL)
             } catch {
-                print("Error transferring \(sourceURL): \(error)")
             }
         }
         
@@ -280,7 +278,6 @@ enum FileDragOperations {
                     try await provider.copyItem(at: sourceURL, to: destURL)
                 }
             } catch {
-                print("Error transferring \(sourceURL): \(error)")
             }
         }
     }

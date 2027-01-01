@@ -684,7 +684,6 @@ class SidebarView: NSView {
                     try FileManager.default.moveItem(at: sourceURL, to: finalDestURL)
                 }
             } catch {
-                print("Error moving/copying file: \(error)")
             }
         }
 
@@ -946,7 +945,6 @@ class SidebarView: NSView {
                         FileUndoManager.shared.registerDelete(source: url, trashURL: trashItemURL)
                     }
                 } catch {
-                    print("Error trashing file: \(error)")
                 }
             }
             return true
@@ -996,7 +994,6 @@ class SidebarView: NSView {
                         source: sourceURL, destination: finalDestURL)
                 }
             } catch {
-                print("Error moving/copying file: \(error)")
             }
         }
         return true
@@ -1381,7 +1378,6 @@ extension SidebarView: NSMenuDelegate {
                 // Register empty trash (cannot be undone)
                 FileUndoManager.shared.registerEmptyTrash()
             } catch {
-                print("Error emptying trash: \(error)")
             }
         }
     }

@@ -133,7 +133,6 @@ final class FileUndoManager {
             return operation
             
         } catch {
-            PPLog("FileUndoManager: undo failed: \(error)")
             // Put back on stack
             undoStack.append(operation)
             return nil
@@ -171,7 +170,6 @@ final class FileUndoManager {
             return operation
             
         } catch {
-            PPLog("FileUndoManager: redo failed: \(error)")
             redoStack.append(operation)
             return nil
         }

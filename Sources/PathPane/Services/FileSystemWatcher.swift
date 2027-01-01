@@ -97,7 +97,6 @@ final class FileSystemWatcher: @unchecked Sendable {
             debounceInterval,
             flags
         ) else {
-            print("Failed to create FSEventStream")
             return
         }
         

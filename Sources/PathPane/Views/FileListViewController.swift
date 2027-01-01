@@ -672,7 +672,6 @@ class FileListViewController: NSViewController {
             process.waitUntilExit()
             directoryState.reload()
         } catch {
-            print("Error creating zip: \(error)")
         }
     }
 
@@ -694,7 +693,6 @@ class FileListViewController: NSViewController {
                 
                 directoryState.reload()
             } catch {
-                print("Error extracting zip: \(error)")
             }
         }
     }
@@ -708,7 +706,6 @@ class FileListViewController: NSViewController {
             do {
                 try FileManager.default.copyItem(at: item.url, to: destinationURL)
             } catch {
-                print("Error duplicating \(item.url): \(error)")
             }
         }
         directoryState.reload()
@@ -741,7 +738,6 @@ class FileListViewController: NSViewController {
     
     private func setFinderTag(url: URL, tagName: String) {
         // For now, just print the tag
-        print("Setting tag '\(tagName)' for \(url.path)")
     }
     
     @objc private func openSelectedItems() {
@@ -869,7 +865,6 @@ class FileListViewController: NSViewController {
                 directoryState.reload()
                 tableView.reloadData()
             } catch {
-                print("Error renaming \(item.url): \(error)")
                 NSSound.beep()
             }
         }
@@ -1133,7 +1128,6 @@ extension FileListViewController: NSTableViewDelegate {
             directoryState.reload()
             tableView.reloadData()
         } catch {
-            print("Error renaming \(item.url): \(error)")
             NSSound.beep()
             directoryState.resumeWatcher()
         }
@@ -1700,7 +1694,6 @@ extension FileListViewController: NSMenuDelegate {
                 try FileManager.default.moveItem(at: item.url, to: originalURL)
                 lastRestoredURL = originalURL
             } catch {
-                print("Error putting back item: \(error)")
             }
         }
 
@@ -1750,7 +1743,6 @@ extension FileListViewController: NSMenuDelegate {
                     do {
                         try FileManager.default.removeItem(at: item.url)
                     } catch {
-                        print("Error deleting item: \(error)")
                     }
                 }
                 self?.directoryState.reload()
@@ -1785,7 +1777,6 @@ extension FileListViewController: NSMenuDelegate {
             }
             directoryState.reload()
         } catch {
-            print("Error emptying trash: \(error)")
         }
     }
 

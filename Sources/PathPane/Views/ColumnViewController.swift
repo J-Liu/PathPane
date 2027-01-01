@@ -201,7 +201,6 @@ class ColumnViewController: NSViewController, QLPreviewPanelDataSource {
                 columnView.heightAnchor.constraint(equalTo: scrollView.heightAnchor)
             ])
         } catch {
-            print("Error loading directory: \(error)")
         }
     }
     

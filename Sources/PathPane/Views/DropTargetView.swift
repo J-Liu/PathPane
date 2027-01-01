@@ -220,7 +220,6 @@ class FolderDropTargetView: NSView {
                             try await provider.moveItem(at: sourceURL, to: destURL)
                         }
                     } catch {
-                        print("Error dragging file: \(error)")
                     }
                 }
                 directoryState.reload()
@@ -242,7 +241,6 @@ class FolderDropTargetView: NSView {
                 }
                 success = true
             } catch {
-                print("Error dragging file: \(error)")
             }
         }
 
@@ -371,7 +369,6 @@ class BackgroundDropHandler {
                             try await provider.moveItem(at: sourceURL, to: destURL)
                         }
                     } catch {
-                        print("Error dragging file to background: \(error)")
                     }
                 }
                 directoryState.reload()
@@ -393,7 +390,6 @@ class BackgroundDropHandler {
                 }
                 success = true
             } catch {
-                print("Error dragging file to background: \(error)")
             }
         }
 

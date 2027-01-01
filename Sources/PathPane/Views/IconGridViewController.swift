@@ -947,7 +947,6 @@ class IconGridViewController: NSViewController {
             process.waitUntilExit()
             directoryState.reload()
         } catch {
-            print("Error creating zip: \(error)")
         }
     }
 
@@ -969,7 +968,6 @@ class IconGridViewController: NSViewController {
 
                 directoryState.reload()
             } catch {
-                print("Error extracting zip: \(error)")
             }
         }
     }
@@ -983,7 +981,6 @@ class IconGridViewController: NSViewController {
             do {
                 try FileManager.default.copyItem(at: item.url, to: destinationURL)
             } catch {
-                print("Error duplicating \(item.url): \(error)")
             }
         }
         directoryState.reload()
@@ -1188,7 +1185,6 @@ class IconGridViewController: NSViewController {
                 directoryState.reload()
                 collectionView.reloadData()
             } catch {
-                print("Error renaming \(item.url): \(error)")
                 NSSound.beep()
             }
         }
@@ -2202,7 +2198,6 @@ extension IconGridViewController: DropTargetViewDelegate {
                 try FileManager.default.moveItem(at: item.url, to: originalURL)
                 lastRestoredURL = originalURL
             } catch {
-                print("Error putting back item: \(error)")
             }
         }
 
@@ -2253,7 +2248,6 @@ extension IconGridViewController: DropTargetViewDelegate {
                     do {
                         try FileManager.default.removeItem(at: item.url)
                     } catch {
-                        print("Error deleting item: \(error)")
                     }
                 }
                 self?.directoryState.reload()
@@ -2293,7 +2287,6 @@ extension IconGridViewController: DropTargetViewDelegate {
             }
             directoryState.reload()
         } catch {
-            print("Error emptying trash: \(error)")
         }
     }
 
@@ -2382,7 +2375,6 @@ extension IconGridViewController: DropTargetViewDelegate {
             process.waitUntilExit()
             directoryState.reload()
         } catch {
-            print("Error creating zip: \(error)")
         }
     }
 
@@ -2396,7 +2388,6 @@ extension IconGridViewController: DropTargetViewDelegate {
             process.waitUntilExit()
             directoryState.reload()
         } catch {
-            print("Error extracting zip: \(error)")
         }
     }
 
@@ -2406,7 +2397,6 @@ extension IconGridViewController: DropTargetViewDelegate {
             do {
                 try FileManager.default.copyItem(at: item.url, to: destinationURL)
             } catch {
-                print("Error duplicating \(item.url): \(error)")
             }
         }
         directoryState.reload()

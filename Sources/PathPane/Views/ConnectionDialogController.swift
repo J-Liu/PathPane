@@ -937,14 +937,11 @@ final class ConnectionDialogController: NSWindowController {
                 password: password
             )
             if !success {
-                PPLog("ConnectionDialog: Failed to save password to Keychain for \(serverKey)")
             }
         } else if savePassword && !isKeyAuth {
             // Log why password was not saved
             if username.isEmpty {
-                PPLog("ConnectionDialog: Password not saved - username is empty")
             } else if password.isEmpty {
-                PPLog("ConnectionDialog: Password not saved - password is empty")
             }
         }
 
