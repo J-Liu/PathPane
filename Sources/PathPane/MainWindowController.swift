@@ -2263,6 +2263,9 @@ class MainWindowController: NSWindowController {
         
         updateDualPaneButtonState()
         updateTabBar()
+        
+        // Update sidebar selection to current local directory
+        updateSidebarSelection()
     }
 
     // MARK: - Keyboard Handlers
