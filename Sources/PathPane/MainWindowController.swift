@@ -1074,17 +1074,36 @@ class MainWindowController: NSWindowController {
         // Check if the current tab is remote
         let isTabRemote = activeTab.isRemote
         
-        // In single-pane remote mode, check if tab has switched to local
+        // In single-pane remote mode, handle tab switching
         if isSinglePaneRemoteMode {
             if !isTabRemote {
-                // Tab switched to local, exit remote mode
-                exitSinglePaneRemoteMode()
-                // Continue with normal update
+                // Tab switched to local, update the pane
+                dualPaneContainer?.leftPaneContainer?.isRemote = false
+                
+                // Update content view controller
+                let leftVC = ContentViewController(directoryState: activeTab.directoryState)
+                leftContentViewController = leftVC
+                dualPaneContainer?.leftPaneContainer?.setContentViewController(leftVC)
+                
+                updateTabBar()
+                updateStatusBar()
+                updatePathBar()
+                updateSidebarSelection()
             } else {
-                // Still remote, ensure left pane stays hidden
-                dualPaneContainer?.isLeftPaneHidden = true
-                return
+                // Still remote, update content for the new tab
+                dualPaneContainer?.leftPaneContainer?.isRemote = true
+                
+                // Update content view controller
+                let leftVC = ContentViewController(directoryState: activeTab.directoryState)
+                leftContentViewController = leftVC
+                dualPaneContainer?.leftPaneContainer?.setContentViewController(leftVC)
+                
+                updateTabBar()
+                updateStatusBar()
+                updatePathBar()
+                updateSidebarSelection()
             }
+            return
         }
         
         // If tab is remote but we're not in single-pane remote mode, we need to switch to remote mode
@@ -1665,17 +1684,22 @@ class MainWindowController: NSWindowController {
         searchField?.stringValue = ""
         fileSearcher.clearResults()
         
-        // Get the current tab manager (single-pane or active pane in dual-pane)
+        // Get the current tab manager
+        // In single-pane remote mode, use the main tabManager
+        // In dual-pane mode, use the active pane's tab manager
         let currentTabManager: TabManager
-        if isDualPaneMode {
-            // In dual-pane mode, use the active pane's tab manager
+        if isSinglePaneRemoteMode {
+            // Single-pane remote mode: use main tabManager
+            currentTabManager = tabManager
+        } else if isDualPaneMode {
+            // Dual-pane mode: use the active pane's tab manager
             if let activePaneContainer = activePane == .right ? dualPaneContainer?.rightPaneContainer : dualPaneContainer?.leftPaneContainer {
                 currentTabManager = activePaneContainer.tabManager
             } else {
                 currentTabManager = tabManager
             }
         } else {
-            // Single-pane mode
+            // Single-pane local mode
             currentTabManager = tabManager
         }
         
@@ -1696,7 +1720,7 @@ class MainWindowController: NSWindowController {
         updateSidebarSelection()
         
         // Focus browser view
-        if isDualPaneMode {
+        if isDualPaneMode && !isSinglePaneRemoteMode {
             if activePane == .right {
                 rightContentViewController?.focusBrowserView()
             } else {
@@ -2287,6 +2311,7 @@ class MainWindowController: NSWindowController {
     }
     
     /// Update the active tab view for a remote connection
+    /// Uses a single PaneContainerView with the main tabManager
     private func updateActiveTabForRemote(_ tab: Tab) {
         guard dualPaneContainer != nil else { return }
         
@@ -2295,28 +2320,30 @@ class MainWindowController: NSWindowController {
             exitDualPaneMode()
         }
         
-        // Create remote pane for this tab
-        guard let config = tab.connectionConfig else { return }
-        let provider = tab.directoryState.fileSystemProvider
+        // Create a local pane using the main tabManager
+        // This ensures all tabs (remote or local) are managed by the same tabManager
+        let pane = PaneContainerView(tabManager: tabManager)
+        pane.isRemote = true  // Yellow background for remote
         
-        let remotePane = RemotePaneContainerView(provider: provider, initialURL: tab.directoryState.currentURL)
-        remotePane.connectionConfig = config
-        remotePane.isRemote = true
+        // Create content view controller for the current tab
+        let contentVC = ContentViewController(directoryState: tab.directoryState)
+        leftContentViewController = contentVC
+        pane.setContentViewController(contentVC)
         
-        // Enter single-pane remote mode
-        isDualPaneMode = true
+        // Enter single-pane mode (with remote styling)
+        isDualPaneMode = false
         isSinglePaneRemoteMode = true
-        dualPaneContainer?.isDualPaneMode = true
-        dualPaneContainer?.setRightPane(remotePane)
-        dualPaneContainer?.isLeftPaneHidden = true
+        dualPaneContainer?.isDualPaneMode = false
+        dualPaneContainer?.setLeftPane(pane)
+        dualPaneContainer?.isLeftPaneHidden = false
+        dualPaneContainer?.setRightPane(nil)  // No right pane in single-pane mode
+        rightContentViewController = nil
         
-        // Update references
-        rightContentViewController = remotePane.contentViewController
-        activePane = .right
+        // Focus on left pane
+        activePane = .left
         
         // No highlight in single-pane mode
-        dualPaneContainer?.leftPaneContainer?.isActive = false
-        dualPaneContainer?.rightPaneContainer?.isActive = false
+        pane.isActive = false
         
         updateDualPaneButtonState()
         updateTabBar()
@@ -2380,6 +2407,7 @@ class MainWindowController: NSWindowController {
         
         updateDualPaneButtonState()
         updateTabBar()
+        updateSidebarSelection()
     }
 
     // MARK: - Keyboard Handlers
