@@ -139,6 +139,13 @@ final class LocalFileSystemProvider: FileSystemProvider, @unchecked Sendable {
     func disconnect() async {
         // Local file system cannot be disconnected
     }
+    
+    // MARK: - Keep Alive
+    
+    func keepAlive() async throws -> Bool {
+        // Local file system is always connected
+        return true
+    }
 
     // MARK: - Private Methods
 

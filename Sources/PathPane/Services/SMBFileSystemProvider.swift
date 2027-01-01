@@ -186,4 +186,15 @@ final class SMBFileSystemProvider: FileSystemProvider, @unchecked Sendable {
         connectedShare = nil
         isConnected = false
     }
+    
+    // MARK: - Keep Alive
+    
+    func keepAlive() async throws -> Bool {
+        guard isConnected, let client = client else {
+            return false
+        }
+        
+        _ = try await client.keepAlive()
+        return true
+    }
 }

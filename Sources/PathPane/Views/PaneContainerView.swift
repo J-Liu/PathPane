@@ -302,6 +302,9 @@ class PaneContainerView: NSView {
             mainContentView.addSubview(contentVC.view)
             contentVC.view.frame = mainContentView.bounds
             contentVC.view.autoresizingMask = [.width, .height]
+        } else {
+            // Same directory state, but still need to refresh view (e.g., empty state)
+            contentViewController?.reloadCurrentView()
         }
 
         // Update path bar
@@ -427,6 +430,12 @@ class RemotePaneContainerView: PaneContainerView {
     /// Connection configuration
     private var connectionConfig: FileSystemConnectionConfig?
     
+    /// Keep-alive task
+    private var keepAliveTask: Task<Void, Never>?
+    
+    /// Keep-alive interval in seconds
+    private let keepAliveInterval: TimeInterval = 30
+    
     // MARK: - Initialization
     
     /// Initialize with a remote file system provider
@@ -482,10 +491,14 @@ class RemotePaneContainerView: PaneContainerView {
         if let dirState = directoryState {
             dirState.load(url: provider.rootURL)
         }
+        
+        // Start keep-alive
+        startKeepAlive()
     }
     
     /// Disconnect from the remote file system
     func disconnect() async {
+        stopKeepAlive()
         await fileSystemProvider?.disconnect()
     }
 
@@ -502,6 +515,7 @@ class RemotePaneContainerView: PaneContainerView {
     /// Show disconnected state with visual indicator
     func showDisconnectedState() {
         isDisconnected = true
+        stopKeepAlive()
         
         // Get current path before disconnect
         let currentPath = directoryState?.currentURL.path ?? contentViewController?.directoryState.currentURL.path ?? "/"
@@ -530,5 +544,92 @@ class RemotePaneContainerView: PaneContainerView {
         guard fileSystemProvider != nil else { return }
         let url = URL(fileURLWithPath: path)
         directoryState?.load(url: url)
+    }
+    
+    // MARK: - Keep Alive
+    
+    private func startKeepAlive() {
+        keepAliveTask?.cancel()
+        
+        keepAliveTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(self?.keepAliveInterval ?? 30))
+                
+                guard let self = self, !Task.isCancelled else { break }
+                
+                if let provider = self.fileSystemProvider {
+                    do {
+                        let alive = try await provider.keepAlive()
+                        if !alive {
+                            // Try to reconnect
+                            if await !self.attemptReconnect() {
+                                await MainActor.run {
+                                    self.showDisconnectedState()
+                                }
+                                break
+                            }
+                        }
+                    } catch {
+                        // Try to reconnect
+                        if await !self.attemptReconnect() {
+                            await MainActor.run {
+                                self.showDisconnectedState()
+                            }
+                            break
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    private func stopKeepAlive() {
+        keepAliveTask?.cancel()
+        keepAliveTask = nil
+    }
+    
+    // MARK: - Reconnection
+    
+    /// Attempt to reconnect with exponential backoff
+    /// Returns true if reconnection succeeded
+    private func attemptReconnect() async -> Bool {
+        let maxAttempts = 3
+        var delay: TimeInterval = 1
+        
+        // Save current path before reconnection
+        let currentPath = await MainActor.run {
+            self.directoryState?.currentURL.path
+        }
+        
+        for attempt in 1...maxAttempts {
+            if Task.isCancelled { return false }
+            
+            do {
+                // Disconnect first
+                await fileSystemProvider?.disconnect()
+                
+                // Try to reconnect
+                try await fileSystemProvider?.connect()
+                
+                // Reconnection succeeded, restore state
+                await MainActor.run {
+                    self.isDisconnected = false
+                    // Restore to previous path if possible
+                    if let path = currentPath, let provider = self.fileSystemProvider {
+                        let restoreURL = URL(fileURLWithPath: path)
+                        self.directoryState?.load(url: restoreURL)
+                    }
+                    self.statusBarView?.statusText = nil
+                }
+                
+                return true
+            } catch {
+                // Wait before next attempt
+                try? await Task.sleep(for: .seconds(delay))
+                delay *= 2  // Exponential backoff: 1s, 2s, 4s
+            }
+        }
+        
+        return false
     }
 }

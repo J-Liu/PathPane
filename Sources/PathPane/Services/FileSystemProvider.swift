@@ -72,6 +72,12 @@ protocol FileSystemProvider: AnyObject, Sendable {
     
     /// Disconnect from the file system
     func disconnect() async
+    
+    // MARK: - Keep Alive
+    
+    /// Send a keep-alive signal to maintain the connection
+    /// Returns true if the connection is still alive
+    func keepAlive() async throws -> Bool
 }
 
 // MARK: - File System Provider Error

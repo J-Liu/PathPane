@@ -229,6 +229,26 @@ final class FTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
         isConnected = false
     }
     
+    // MARK: - Keep Alive
+    
+    func keepAlive() async throws -> Bool {
+        guard isConnected, let session = session else {
+            return false
+        }
+        
+        // Send PWD command as keep-alive
+        var request = URLRequest(url: rootURL)
+        request.httpMethod = "PWD"
+        
+        let (_, response) = try await session.data(for: request)
+        
+        if let httpResponse = response as? HTTPURLResponse {
+            // PWD returns 257 on success
+            return httpResponse.statusCode == 257
+        }
+        return false
+    }
+    
     // MARK: - Private Methods
     
     private func parseListOutput(_ output: String, baseURL: URL, showHidden: Bool) -> [FileItem] {

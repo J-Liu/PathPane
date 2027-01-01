@@ -247,6 +247,18 @@ final class SFTPFileSystemProvider: FileSystemProvider, @unchecked Sendable {
         isConnected = false
     }
     
+    // MARK: - Keep Alive
+    
+    func keepAlive() async throws -> Bool {
+        guard isConnected, let sftp = sftpClient else {
+            return false
+        }
+        
+        // Get attributes of current directory (".") as a keep-alive check
+        _ = try await sftp.getAttributes(at: ".")
+        return true
+    }
+    
     // MARK: - Private Helpers
     
     private static func isDirectory(_ attrs: SFTPFileAttributes) -> Bool {
