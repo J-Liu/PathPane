@@ -26,10 +26,12 @@ struct ConnectionKey: Hashable, Sendable {
 /// Entry in the connection pool with reference counting
 final class ConnectionEntry: @unchecked Sendable {
     let provider: FileSystemProvider
+    let config: FileSystemConnectionConfig
     private(set) var referenceCount: Int = 0
     
-    init(provider: FileSystemProvider) {
+    init(provider: FileSystemProvider, config: FileSystemConnectionConfig) {
         self.provider = provider
+        self.config = config
     }
     
     func increment() {
@@ -51,21 +53,24 @@ final class ConnectionManager {
     
     static let shared = ConnectionManager()
     
+    /// Notification posted when active connections change
+    static let activeConnectionsChanged = Notification.Name("PathPane.activeConnectionsChanged")
+    
     // MARK: - Properties
     
     /// Active connections indexed by connection key
     private var connections: [ConnectionKey: ConnectionEntry] = [:]
     
-    /// Saved connections for sidebar (persisted across sessions)
-    private(set) var savedConnections: [FileSystemConnectionConfig] = []
-    
     // MARK: - Initialization
     
-    private init() {
-        loadSavedConnections()
-    }
+    private init() {}
     
     // MARK: - Connection Management
+    
+    /// Get all active connections (for sidebar display)
+    var activeConnections: [FileSystemConnectionConfig] {
+        connections.values.filter { $0.provider.isConnected }.map { $0.config }
+    }
     
     /// Get or create a connection for the given configuration
     /// - Parameter config: Connection configuration
@@ -93,7 +98,7 @@ final class ConnectionManager {
             provider = FTPFileSystemProvider(config: config)
         }
         
-        let entry = ConnectionEntry(provider: provider)
+        let entry = ConnectionEntry(provider: provider, config: config)
         entry.increment()
         connections[key] = entry
         
@@ -114,6 +119,7 @@ final class ConnectionManager {
             // No more references, disconnect and remove
             await entry.provider.disconnect()
             connections.removeValue(forKey: key)
+            NotificationCenter.default.post(name: Self.activeConnectionsChanged, object: nil)
         }
     }
     
@@ -121,6 +127,20 @@ final class ConnectionManager {
     /// - Parameter provider: Provider to connect
     func connect(_ provider: FileSystemProvider) async throws {
         try await provider.connect()
+        // Notify sidebar to refresh
+        NotificationCenter.default.post(name: Self.activeConnectionsChanged, object: nil)
+    }
+    
+    /// Disconnect a specific connection (like ejecting a volume)
+    /// - Parameter config: Connection configuration
+    func disconnect(_ config: FileSystemConnectionConfig) async {
+        let key = ConnectionKey(config: config)
+        
+        guard let entry = connections[key] else { return }
+        
+        await entry.provider.disconnect()
+        connections.removeValue(forKey: key)
+        NotificationCenter.default.post(name: Self.activeConnectionsChanged, object: nil)
     }
     
     /// Check if a connection is active
@@ -140,54 +160,8 @@ final class ConnectionManager {
         return connections[key]?.provider
     }
     
-    // MARK: - Saved Connections (Sidebar)
-    
-    /// Notification posted when saved connections change
-    static let savedConnectionsChanged = Notification.Name("PathPane.savedConnectionsChanged")
-    
-    /// Save a connection configuration for sidebar
-    func saveConnection(_ config: FileSystemConnectionConfig) {
-        // Avoid duplicates
-        let key = ConnectionKey(config: config)
-        if savedConnections.contains(where: { ConnectionKey(config: $0) == key }) {
-            return
-        }
-        savedConnections.append(config)
-        persistSavedConnections()
-        NotificationCenter.default.post(name: Self.savedConnectionsChanged, object: nil)
-    }
-    
-    /// Remove a saved connection
-    func removeSavedConnection(_ config: FileSystemConnectionConfig) {
-        let key = ConnectionKey(config: config)
-        savedConnections.removeAll { ConnectionKey(config: $0) == key }
-        persistSavedConnections()
-        NotificationCenter.default.post(name: Self.savedConnectionsChanged, object: nil)
-    }
-    
-    /// Update a saved connection
-    func updateSavedConnection(_ oldConfig: FileSystemConnectionConfig, newConfig: FileSystemConnectionConfig) {
-        let key = ConnectionKey(config: oldConfig)
-        if let index = savedConnections.firstIndex(where: { ConnectionKey(config: $0) == key }) {
-            savedConnections[index] = newConfig
-            persistSavedConnections()
-        }
-    }
-    
-    // MARK: - Persistence
-    
-    private let savedConnectionsKey = "savedConnections"
-    
-    private func loadSavedConnections() {
-        guard let data = UserDefaults.standard.data(forKey: savedConnectionsKey),
-              let configs = try? JSONDecoder().decode([FileSystemConnectionConfig].self, from: data) else {
-            return
-        }
-        savedConnections = configs
-    }
-    
-    private func persistSavedConnections() {
-        guard let data = try? JSONEncoder().encode(savedConnections) else { return }
-        UserDefaults.standard.set(data, forKey: savedConnectionsKey)
+    /// Get config for an active connection by key
+    func getConfig(for key: ConnectionKey) -> FileSystemConnectionConfig? {
+        return connections[key]?.config
     }
 }

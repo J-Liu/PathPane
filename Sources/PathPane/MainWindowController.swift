@@ -296,23 +296,23 @@ class MainWindowController: NSWindowController {
     private func connectToRemotePane(config: FileSystemConnectionConfig, initialPath: String? = nil) {
         Task {
             do {
+                // Get provider from ConnectionManager (registers the connection)
+                let provider = try ConnectionManager.shared.getProvider(for: config)
+                
                 // Connect to server
-                let connection = try await NetworkManager.shared.createConnection(config: config)
+                try await ConnectionManager.shared.connect(provider)
                 
                 await MainActor.run {
-                    // Save connection to ConnectionManager for sidebar
-                    ConnectionManager.shared.saveConnection(config)
-                    
                     // Determine the initial URL for the remote pane
                     let initialURL: URL
                     if let path = initialPath, !path.isEmpty {
                         initialURL = URL(fileURLWithPath: path)
                     } else {
-                        initialURL = connection.provider.rootURL
+                        initialURL = provider.rootURL
                     }
                     
                     // Create remote pane with the correct initial URL
-                    let remotePane = RemotePaneContainerView(provider: connection.provider, initialURL: initialURL)
+                    let remotePane = RemotePaneContainerView(provider: provider, initialURL: initialURL)
                     
                     // Store config in remote pane for connection sharing
                     remotePane.connectionConfig = config
