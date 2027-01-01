@@ -1071,10 +1071,19 @@ class MainWindowController: NSWindowController {
             }
         }
 
+        // Check if the current tab is remote
+        let isTabRemote = activeTab.isRemote
+        
         // In single-pane remote mode, skip this entirely - the remote pane manages its own tabs
         if isSinglePaneRemoteMode {
             // Ensure left pane stays hidden
             dualPaneContainer?.isLeftPaneHidden = true
+            return
+        }
+        
+        // If tab is remote but we're not in single-pane remote mode, we need to switch to remote mode
+        if isTabRemote && !isSinglePaneRemoteMode {
+            updateActiveTabForRemote(activeTab)
             return
         }
         
@@ -1173,10 +1182,8 @@ class MainWindowController: NSWindowController {
             return
         }
 
-        // Single pane mode
-        let currentURL = tabManager.activeTab?.directoryState.currentURL
-        let newTabURL = SettingsManager.shared.newTabURL(currentURL: currentURL)
-        tabManager.createNewTab(url: newTabURL)
+        // Single pane mode - inherit connection from current tab
+        tabManager.createNewTabInheritingConnection()
         updateActiveTab()
     }
 
@@ -1652,40 +1659,45 @@ class MainWindowController: NSWindowController {
         searchField?.stringValue = ""
         fileSearcher.clearResults()
         
-        // In single-pane remote mode, exit to local single-pane mode
-        // Keep the connection alive in ConnectionManager
-        if isSinglePaneRemoteMode {
-            // Exit single-pane remote mode
-            isSinglePaneRemoteMode = false
-            isDualPaneMode = false
-            dualPaneContainer?.isDualPaneMode = false
-            
-            // Show left pane, clear right pane (connection stays in ConnectionManager)
-            dualPaneContainer?.isLeftPaneHidden = false
-            dualPaneContainer?.setRightPane(nil)
-            rightContentViewController = nil
-            
-        } else if isDualPaneMode {
-            // In local dual-pane mode, exit to single-pane mode
-            exitDualPaneMode()
-        }
-
-        // Navigate in single-pane mode
-        dualPaneContainer?.leftPaneContainer?.updateStatusText(nil)
-        leftContentViewController?.updateSearchMode(isSearching: false)
-
-        tabManager.activeTab?.directoryState.load(url: url) { [weak self] result in
-            DispatchQueue.main.async {
-                switch result {
-                case .success:
-                    self?.updateActiveTab()
-                    self?.updatePathBar()
-                    // Focus browser view for keyboard navigation
-                    self?.leftContentViewController?.focusBrowserView()
-                case .failure(let error):
-                    self?.handleNavigationError(error, for: url)
-                }
+        // Get the current tab manager (single-pane or active pane in dual-pane)
+        let currentTabManager: TabManager
+        if isDualPaneMode {
+            // In dual-pane mode, use the active pane's tab manager
+            if let activePaneContainer = activePane == .right ? dualPaneContainer?.rightPaneContainer : dualPaneContainer?.leftPaneContainer {
+                currentTabManager = activePaneContainer.tabManager
+            } else {
+                currentTabManager = tabManager
             }
+        } else {
+            // Single-pane mode
+            currentTabManager = tabManager
+        }
+        
+        // Get the current tab
+        guard let currentTab = currentTabManager.activeTab else { return }
+        
+        // If current tab is local, just navigate
+        if currentTab.connectionConfig == nil {
+            currentTab.navigate(to: url)
+        } else {
+            // Switch current tab to local
+            currentTab.switchConnection(to: nil, path: url.path)
+        }
+        
+        // Update UI
+        updateActiveTab()
+        updatePathBar()
+        updateSidebarSelection()
+        
+        // Focus browser view
+        if isDualPaneMode {
+            if activePane == .right {
+                rightContentViewController?.focusBrowserView()
+            } else {
+                leftContentViewController?.focusBrowserView()
+            }
+        } else {
+            leftContentViewController?.focusBrowserView()
         }
     }
 
@@ -2215,80 +2227,81 @@ class MainWindowController: NSWindowController {
         contentVC?.directoryState.loadTag(tag)
     }
     
-    /// Connect to remote server from sidebar (single-pane mode)
+    /// Connect to remote server from sidebar
+    /// Switches the current active tab to the new connection
     private func connectToRemoteFromSidebar(config: FileSystemConnectionConfig) {
-        // Check if already connected to this server
-        if ConnectionManager.shared.isConnected(for: config) {
-            // Check if right pane already has this connection (possibly hidden)
-            if let currentRemote = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView,
-               let currentConfig = currentRemote.connectionConfig,
-               ConnectionKey(config: currentConfig) == ConnectionKey(config: config) {
-                // Same server in right pane, show it (single-pane remote mode)
-                isSinglePaneRemoteMode = true
-                dualPaneContainer?.isLeftPaneHidden = true
-                dualPaneContainer?.leftPaneContainer?.isActive = false
-                dualPaneContainer?.rightPaneContainer?.isActive = false
-                activePane = .right
-            } else {
-                // Different server - just switch to it, old connection stays in ConnectionManager
-                do {
-                    let provider = try ConnectionManager.shared.getProvider(for: config)
-                    enterSinglePaneRemoteMode(config: config, provider: provider)
-                } catch {
+        // Clear search when navigating
+        searchField?.stringValue = ""
+        fileSearcher.clearResults()
+        
+        // Get the current tab (from main tabManager in single-pane mode)
+        guard let currentTab = tabManager.activeTab else { return }
+        
+        // Get or create the connection
+        Task {
+            do {
+                // Get provider from ConnectionManager (will connect if needed)
+                let provider = try ConnectionManager.shared.getProvider(for: config)
+                
+                // Connect if not already connected
+                if !ConnectionManager.shared.isConnected(for: config) {
+                    try await ConnectionManager.shared.connect(provider)
+                }
+                
+                await MainActor.run {
+                    // Switch current tab to this connection
+                    currentTab.switchConnection(to: config, path: nil)
+                    
+                    // Update UI - this will recreate the pane if needed
+                    self.updateActiveTabForRemote(currentTab)
+                    self.updatePathBar()
+                    self.updateSidebarSelection()
+                    
+                    // Focus browser view
+                    self.leftContentViewController?.focusBrowserView()
+                }
+            } catch {
+                await MainActor.run {
                     ErrorHandler.shared.showError(
                         title: "Connection Failed",
                         message: "Could not connect to \(config.host): \(error.localizedDescription)"
                     )
                 }
             }
-        } else {
-            // Not connected, establish new connection
-            Task {
-                do {
-                    let provider = try ConnectionManager.shared.getProvider(for: config)
-                    try await ConnectionManager.shared.connect(provider)
-                    
-                    await MainActor.run {
-                        self.enterSinglePaneRemoteMode(config: config, provider: provider)
-                    }
-                } catch {
-                    await MainActor.run {
-                        ErrorHandler.shared.showError(
-                            title: "Connection Failed",
-                            message: "Could not connect to \(config.host): \(error.localizedDescription)"
-                        )
-                    }
-                }
-            }
         }
     }
     
-    /// Enter single-pane mode with remote connection
-    private func enterSinglePaneRemoteMode(config: FileSystemConnectionConfig, provider: FileSystemProvider) {
-        // Note: Don't disconnect existing remote - it stays in ConnectionManager
-        // User can switch between connections via sidebar
+    /// Update the active tab view for a remote connection
+    private func updateActiveTabForRemote(_ tab: Tab) {
+        guard dualPaneContainer != nil else { return }
         
-        // Create remote pane
-        let remotePane = RemotePaneContainerView(provider: provider, initialURL: provider.rootURL)
+        // If currently in local dual-pane mode, exit to single-pane first
+        if isDualPaneMode && !isSinglePaneRemoteMode {
+            exitDualPaneMode()
+        }
+        
+        // Create remote pane for this tab
+        guard let config = tab.connectionConfig else { return }
+        let provider = tab.directoryState.fileSystemProvider
+        
+        let remotePane = RemotePaneContainerView(provider: provider, initialURL: tab.directoryState.currentURL)
         remotePane.connectionConfig = config
-        remotePane.isRemote = true  // Ensure background color is set
+        remotePane.isRemote = true
         
-        // Enter dual-pane mode but hide left pane (single-pane remote mode)
+        // Enter single-pane remote mode
         isDualPaneMode = true
         isSinglePaneRemoteMode = true
         dualPaneContainer?.isDualPaneMode = true
         dualPaneContainer?.setRightPane(remotePane)
-        
-        // Hide left pane for single-pane mode
         dualPaneContainer?.isLeftPaneHidden = true
         
         // Update references
         rightContentViewController = remotePane.contentViewController
-        
-        // Focus on right pane (no highlight in single-pane mode)
         activePane = .right
+        
+        // No highlight in single-pane mode
         dualPaneContainer?.leftPaneContainer?.isActive = false
-        dualPaneContainer?.rightPaneContainer?.isActive = false  // No highlight in single-pane mode
+        dualPaneContainer?.rightPaneContainer?.isActive = false
         
         updateDualPaneButtonState()
         updateTabBar()
