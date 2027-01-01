@@ -309,6 +309,10 @@ class PaneContainerView: NSView {
 
         // Update path bar
         pathBarView?.directoryState = activeTab.directoryState
+        
+        // Update status bar with current item count
+        statusBarView?.itemCount = activeTab.directoryState.items.count
+        updateDiskSpace(for: activeTab.directoryState.currentURL)
     }
     
     // MARK: - Notifications

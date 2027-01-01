@@ -132,11 +132,9 @@ class ContentViewController: NSViewController {
             object: nil
         )
         
-        // If DirectoryState already has items, load them immediately
+        // Always reload current view to ensure empty state is shown correctly
         // (notification may have been sent before we started observing)
-        if !directoryState.filteredItems.isEmpty {
-            reloadCurrentView()
-        }
+        reloadCurrentView()
     }
     
     // MARK: - Setup
