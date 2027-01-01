@@ -285,6 +285,11 @@ class SidebarView: NSView {
         NotificationCenter.default.addObserver(
             self, selector: #selector(favoritesDidChange), name: FavoriteFolders.changed,
             object: nil)
+        
+        // Listen for saved connections changes
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(savedConnectionsChanged), name: ConnectionManager.savedConnectionsChanged,
+            object: nil)
 
         // Setup drag monitor for internal reordering
         setupDragMonitor()
@@ -311,6 +316,10 @@ class SidebarView: NSView {
     }
 
     @objc private func favoritesDidChange(_ notification: Notification) {
+        loadItems()
+    }
+    
+    @objc private func savedConnectionsChanged(_ notification: Notification) {
         loadItems()
     }
 

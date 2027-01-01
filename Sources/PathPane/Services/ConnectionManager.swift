@@ -142,6 +142,9 @@ final class ConnectionManager {
     
     // MARK: - Saved Connections (Sidebar)
     
+    /// Notification posted when saved connections change
+    static let savedConnectionsChanged = Notification.Name("PathPane.savedConnectionsChanged")
+    
     /// Save a connection configuration for sidebar
     func saveConnection(_ config: FileSystemConnectionConfig) {
         // Avoid duplicates
@@ -151,6 +154,7 @@ final class ConnectionManager {
         }
         savedConnections.append(config)
         persistSavedConnections()
+        NotificationCenter.default.post(name: Self.savedConnectionsChanged, object: nil)
     }
     
     /// Remove a saved connection
@@ -158,6 +162,7 @@ final class ConnectionManager {
         let key = ConnectionKey(config: config)
         savedConnections.removeAll { ConnectionKey(config: $0) == key }
         persistSavedConnections()
+        NotificationCenter.default.post(name: Self.savedConnectionsChanged, object: nil)
     }
     
     /// Update a saved connection
