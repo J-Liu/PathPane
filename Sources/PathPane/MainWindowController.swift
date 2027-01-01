@@ -138,6 +138,9 @@ class MainWindowController: NSWindowController {
         sidebar.onTagSelect = { [weak self] tag in
             self?.showTag(tag)
         }
+        sidebar.onRemoteConnect = { [weak self] config in
+            self?.connectToRemoteFromSidebar(config: config)
+        }
         self.sidebarView = sidebar
 
         // Set sidebar width constraint
@@ -297,6 +300,9 @@ class MainWindowController: NSWindowController {
                 let connection = try await NetworkManager.shared.createConnection(config: config)
                 
                 await MainActor.run {
+                    // Save connection to ConnectionManager for sidebar
+                    ConnectionManager.shared.saveConnection(config)
+                    
                     // Determine the initial URL for the remote pane
                     let initialURL: URL
                     if let path = initialPath, !path.isEmpty {
@@ -307,6 +313,9 @@ class MainWindowController: NSWindowController {
                     
                     // Create remote pane with the correct initial URL
                     let remotePane = RemotePaneContainerView(provider: connection.provider, initialURL: initialURL)
+                    
+                    // Store config in remote pane for connection sharing
+                    remotePane.connectionConfig = config
                     
                     // Enable dual pane mode first
                     isDualPaneMode = true
@@ -2142,6 +2151,72 @@ class MainWindowController: NSWindowController {
     private func showTag(_ tag: String) {
         let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
         contentVC?.directoryState.loadTag(tag)
+    }
+    
+    /// Connect to remote server from sidebar (single-pane mode)
+    private func connectToRemoteFromSidebar(config: FileSystemConnectionConfig) {
+        // Check if already connected to this server
+        if let existingProvider = ConnectionManager.shared.getExistingProvider(for: config) {
+            // Already connected, enter single-pane mode with existing connection
+            enterSinglePaneRemoteMode(config: config, provider: existingProvider)
+        } else {
+            // Not connected, establish new connection
+            Task {
+                do {
+                    let provider = try ConnectionManager.shared.getProvider(for: config)
+                    try await ConnectionManager.shared.connect(provider)
+                    
+                    await MainActor.run {
+                        self.enterSinglePaneRemoteMode(config: config, provider: provider)
+                    }
+                } catch {
+                    await MainActor.run {
+                        ErrorHandler.shared.showError(
+                            title: "Connection Failed",
+                            message: "Could not connect to \(config.host): \(error.localizedDescription)"
+                        )
+                    }
+                }
+            }
+        }
+    }
+    
+    /// Enter single-pane mode with remote connection
+    private func enterSinglePaneRemoteMode(config: FileSystemConnectionConfig, provider: FileSystemProvider) {
+        // If currently in dual-pane mode with a different remote connection, disconnect it first
+        if isDualPaneMode {
+            if let currentRemote = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView,
+               let currentConfig = currentRemote.connectionConfig,
+               ConnectionKey(config: currentConfig) != ConnectionKey(config: config) {
+                // Different connection, disconnect current
+                Task {
+                    await currentRemote.disconnect()
+                }
+            }
+        }
+        
+        // Create remote pane
+        let remotePane = RemotePaneContainerView(provider: provider, initialURL: provider.rootURL)
+        remotePane.connectionConfig = config
+        
+        // Enter dual-pane mode but hide left pane (single-pane remote mode)
+        isDualPaneMode = true
+        dualPaneContainer?.isDualPaneMode = true
+        dualPaneContainer?.setRightPane(remotePane)
+        
+        // Hide left pane for single-pane mode
+        dualPaneContainer?.leftPaneContainer?.isHidden = true
+        
+        // Update references
+        rightContentViewController = remotePane.contentViewController
+        
+        // Focus on right pane
+        activePane = .right
+        dualPaneContainer?.leftPaneContainer?.isActive = false
+        dualPaneContainer?.rightPaneContainer?.isActive = true
+        
+        updateDualPaneButtonState()
+        updateTabBar()
     }
 
     // MARK: - Keyboard Handlers

@@ -432,7 +432,7 @@ class RemotePaneContainerView: PaneContainerView {
     private(set) var fileSystemProvider: FileSystemProvider?
     
     /// Connection configuration
-    private(set) var connectionConfig: FileSystemConnectionConfig?
+    var connectionConfig: FileSystemConnectionConfig?
     
     /// Keep-alive task
     private var keepAliveTask: Task<Void, Never>?

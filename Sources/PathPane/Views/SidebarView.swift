@@ -105,6 +105,7 @@ enum SidebarItemType {
     case header
     case item
     case dropTarget  // "Add to Favorites" drop target
+    case remoteConnection  // Remote server connection
 }
 
 struct SidebarItem {
@@ -115,6 +116,49 @@ struct SidebarItem {
     let path: String?
     let canEject: Bool
     let ejectAction: (() -> Void)?
+    
+    // For remote connections
+    let connectionConfig: FileSystemConnectionConfig?
+    let disconnectAction: (() -> Void)?
+    
+    // Initializers
+    init(type: SidebarItemType, title: String, symbol: String, tagColor: NSColor?, path: String?, canEject: Bool, ejectAction: (() -> Void)?) {
+        self.type = type
+        self.title = title
+        self.symbol = symbol
+        self.tagColor = tagColor
+        self.path = path
+        self.canEject = canEject
+        self.ejectAction = ejectAction
+        self.connectionConfig = nil
+        self.disconnectAction = nil
+    }
+    
+    /// Initialize for remote connection
+    init(remoteConfig: FileSystemConnectionConfig, isConnected: Bool, disconnectAction: @escaping () -> Void) {
+        self.type = .remoteConnection
+        self.title = remoteConfig.displayName
+        self.symbol = Self.symbolForServerType(remoteConfig.serverType)
+        self.tagColor = nil
+        self.path = nil
+        self.canEject = isConnected
+        self.ejectAction = nil
+        self.connectionConfig = remoteConfig
+        self.disconnectAction = disconnectAction
+    }
+    
+    private static func symbolForServerType(_ type: FileSystemConnectionConfig.ServerType) -> String {
+        switch type {
+        case .sftp:
+            return "terminal"
+        case .smb:
+            return "server.rack"
+        case .ftp:
+            return "globe"
+        case .local:
+            return "folder"
+        }
+    }
 }
 
 // MARK: - Sidebar View
@@ -126,6 +170,7 @@ class SidebarView: NSView {
 
     var onItemSelect: ((URL) -> Void)?
     var onTagSelect: ((String) -> Void)?
+    var onRemoteConnect: ((FileSystemConnectionConfig) -> Void)?
 
     private let tableView = NSTableView()
     private let scrollView = NSScrollView()
@@ -849,6 +894,27 @@ class SidebarView: NSView {
                 ))
         }
 
+        // Remote connections from ConnectionManager
+        for config in ConnectionManager.shared.savedConnections {
+            let isConnected = ConnectionManager.shared.isConnected(for: config)
+            items.append(
+                SidebarItem(
+                    remoteConfig: config,
+                    isConnected: isConnected,
+                    disconnectAction: { [weak self] in
+                        Task { @MainActor in
+                            // Disconnect if connected
+                            if let provider = ConnectionManager.shared.getExistingProvider(for: config) {
+                                await provider.disconnect()
+                            }
+                            // Remove from saved connections
+                            ConnectionManager.shared.removeSavedConnection(config)
+                            self?.loadItems()
+                        }
+                    }
+                ))
+        }
+
         // Tags Section
         items.append(
             SidebarItem(
@@ -1288,6 +1354,13 @@ extension SidebarView: NSTableViewDelegate {
         }
 
         let item = items[selectedRow]
+        
+        // Handle remote connection
+        if item.type == .remoteConnection, let config = item.connectionConfig {
+            onRemoteConnect?(config)
+            return
+        }
+        
         if let path = item.path {
             if path.hasPrefix("tag:") {
                 onTagSelect?(String(path.dropFirst(4)))
@@ -1327,6 +1400,23 @@ extension SidebarView: NSMenuDelegate {
         let row = tableView.clickedRow
         guard row >= 0 && row < items.count else { return }
         let item = items[row]
+        
+        // Handle remote connection context menu
+        if item.type == .remoteConnection {
+            let disconnectItem = NSMenuItem(
+                title: "Disconnect", action: #selector(disconnectRemote(_:)), keyEquivalent: "")
+            disconnectItem.target = self
+            disconnectItem.representedObject = item
+            menu.addItem(disconnectItem)
+            
+            let removeItem = NSMenuItem(
+                title: "Remove from Sidebar", action: #selector(removeRemoteFromSidebar(_:)), keyEquivalent: "")
+            removeItem.target = self
+            removeItem.representedObject = item
+            menu.addItem(removeItem)
+            return
+        }
+        
         guard item.type == .item else { return }
 
         // Check if this is Trash
@@ -1350,6 +1440,26 @@ extension SidebarView: NSMenuDelegate {
             removeItem.representedObject = path
             menu.addItem(removeItem)
         }
+    }
+    
+    @objc private func disconnectRemote(_ sender: NSMenuItem) {
+        guard let item = sender.representedObject as? SidebarItem,
+              let config = item.connectionConfig else { return }
+        
+        Task { @MainActor in
+            if let provider = ConnectionManager.shared.getExistingProvider(for: config) {
+                await provider.disconnect()
+            }
+            loadItems()
+        }
+    }
+    
+    @objc private func removeRemoteFromSidebar(_ sender: NSMenuItem) {
+        guard let item = sender.representedObject as? SidebarItem,
+              let config = item.connectionConfig else { return }
+        
+        ConnectionManager.shared.removeSavedConnection(config)
+        loadItems()
     }
 
     @objc private func emptyTrash(_ sender: NSMenuItem) {
