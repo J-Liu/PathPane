@@ -873,13 +873,17 @@ class SidebarView: NSView {
 
         // Remote connections from ConnectionManager (active only)
         for config in ConnectionManager.shared.activeConnections {
+            // Create a unique path identifier for remote connections
+            let connectionKey = ConnectionKey(config: config)
+            let remotePath = "remote://\(connectionKey.serverType):\(connectionKey.host):\(connectionKey.port ?? 0):\(connectionKey.username ?? "")"
+            
             items.append(
                 SidebarItem(
                     type: .item,
                     title: config.displayName,
                     symbol: Self.symbolForServerType(config.serverType),
                     tagColor: nil,
-                    path: nil,
+                    path: remotePath,
                     canEject: true,
                     ejectAction: {
                         Task { @MainActor in
@@ -923,6 +927,19 @@ class SidebarView: NSView {
 
     func selectItem(for url: URL) {
         let path = url.path
+        for (index, item) in items.enumerated() {
+            if item.path == path {
+                isProgrammaticSelection = true
+                tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+                isProgrammaticSelection = false
+                return
+            }
+        }
+        tableView.deselectAll(nil)
+    }
+    
+    /// Select a remote connection item by its path identifier
+    func selectItem(forRemotePath path: String) {
         for (index, item) in items.enumerated() {
             if item.path == path {
                 isProgrammaticSelection = true

@@ -1074,11 +1074,17 @@ class MainWindowController: NSWindowController {
         // Check if the current tab is remote
         let isTabRemote = activeTab.isRemote
         
-        // In single-pane remote mode, skip this entirely - the remote pane manages its own tabs
+        // In single-pane remote mode, check if tab has switched to local
         if isSinglePaneRemoteMode {
-            // Ensure left pane stays hidden
-            dualPaneContainer?.isLeftPaneHidden = true
-            return
+            if !isTabRemote {
+                // Tab switched to local, exit remote mode
+                exitSinglePaneRemoteMode()
+                // Continue with normal update
+            } else {
+                // Still remote, ensure left pane stays hidden
+                dualPaneContainer?.isLeftPaneHidden = true
+                return
+            }
         }
         
         // If tab is remote but we're not in single-pane remote mode, we need to switch to remote mode
@@ -1764,7 +1770,16 @@ class MainWindowController: NSWindowController {
     private func updateSidebarSelection() {
         guard let sidebar = sidebarView else { return }
         if let activeTab = tabManager.activeTab {
-            sidebar.selectItem(for: activeTab.directoryState.currentURL)
+            // Check if the tab is remote
+            if let config = activeTab.connectionConfig {
+                // Select the remote connection item in sidebar
+                let connectionKey = ConnectionKey(config: config)
+                let remotePath = "remote://\(connectionKey.serverType):\(connectionKey.host):\(connectionKey.port ?? 0):\(connectionKey.username ?? "")"
+                sidebar.selectItem(forRemotePath: remotePath)
+            } else {
+                // Local path
+                sidebar.selectItem(for: activeTab.directoryState.currentURL)
+            }
         }
     }
 
@@ -2332,6 +2347,39 @@ class MainWindowController: NSWindowController {
         
         // Update sidebar selection to current local directory
         updateSidebarSelection()
+    }
+    
+    /// Exit single-pane remote mode and return to local single-pane
+    private func exitSinglePaneRemoteMode() {
+        // Show left pane again
+        dualPaneContainer?.isLeftPaneHidden = false
+        
+        // Clear right pane (but keep connection in ConnectionManager)
+        dualPaneContainer?.setRightPane(nil)
+        rightContentViewController = nil
+        
+        // Exit remote mode
+        isDualPaneMode = false
+        isSinglePaneRemoteMode = false
+        dualPaneContainer?.isDualPaneMode = false
+        
+        // Focus on left pane
+        activePane = .left
+        
+        // Create local pane with current tab's directory
+        if let activeTab = tabManager.activeTab {
+            let leftVC = ContentViewController(directoryState: activeTab.directoryState)
+            leftContentViewController = leftVC
+            
+            let leftPane = PaneContainerView(tabManager: tabManager)
+            leftPane.isActive = false
+            leftPane.isRemote = false
+            leftPane.setContentViewController(leftVC)
+            dualPaneContainer?.setLeftPane(leftPane)
+        }
+        
+        updateDualPaneButtonState()
+        updateTabBar()
     }
 
     // MARK: - Keyboard Handlers
