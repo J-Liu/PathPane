@@ -2891,7 +2891,74 @@ extension MainWindowController: TabBarViewDelegate {
             updateActiveTab()
         }
     }
-
+    
+    func tabBarView(_ view: TabBarView, didReorderTabsFrom oldIndex: Int, to newIndex: Int) {
+        tabManager.moveTab(from: oldIndex, to: newIndex)
+        updateTabBar()
+    }
+    
+    func tabBarView(_ view: TabBarView, didDragTabOut index: Int) {
+        // Create new window with the dragged tab
+        guard index >= 0 && index < tabManager.tabs.count else { return }
+        
+        let tab = tabManager.tabs[index]
+        let tabURL = tab.directoryState.currentURL
+        let tabConfig = tab.connectionConfig
+        
+        // Get the current window position
+        let currentWindowFrame = window?.frame ?? NSRect(x: 0, y: 0, width: 1050, height: 680)
+        
+        // Close the tab if there are multiple tabs
+        if tabManager.tabs.count > 1 {
+            tabManager.closeTab(at: index)
+            updateActiveTab()
+            updateTabBar()
+        }
+        
+        // Create new window controller
+        let newWindowController = MainWindowController()
+        
+        // Setup the new window with the tab's data
+        if let config = tabConfig {
+            // Remote tab - need to connect in new window
+            Task { @MainActor in
+                do {
+                    let provider = try ConnectionManager.shared.getProvider(for: config)
+                    if !ConnectionManager.shared.isConnected(for: config) {
+                        try await ConnectionManager.shared.connect(provider)
+                    }
+                    
+                    // Set up the new window's tab
+                    newWindowController.tabManager.tabs[0].switchConnection(to: config, path: tabURL.path)
+                    newWindowController.updateActiveTab()
+                    newWindowController.updatePathBar()
+                    newWindowController.updateSidebarSelection()
+                } catch {
+                    // If connection fails, just use local
+                    newWindowController.tabManager.tabs[0].navigate(to: tabURL)
+                    newWindowController.updateActiveTab()
+                }
+            }
+        } else {
+            // Local tab - just navigate
+            newWindowController.tabManager.tabs[0].navigate(to: tabURL)
+            newWindowController.updateActiveTab()
+        }
+        
+        // Position the new window offset from current
+        let newFrame = NSRect(
+            x: currentWindowFrame.origin.x + 50,
+            y: currentWindowFrame.origin.y - 50,
+            width: currentWindowFrame.width,
+            height: currentWindowFrame.height
+        )
+        newWindowController.window?.setFrame(newFrame, display: false)
+        
+        // Show the new window
+        newWindowController.showWindow(nil)
+        newWindowController.window?.makeKeyAndOrderFront(nil)
+    }
+    
     // MARK: - Menu Item Validation
 
     @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {

@@ -116,4 +116,23 @@ class TabManager {
         let prevIndex = (activeTabIndex - 1 + tabs.count) % tabs.count
         switchToTab(at: prevIndex)
     }
+    
+    /// Move a tab from one position to another
+    func moveTab(from oldIndex: Int, to newIndex: Int) {
+        guard oldIndex >= 0 && oldIndex < tabs.count,
+              newIndex >= 0 && newIndex < tabs.count,
+              oldIndex != newIndex else { return }
+        
+        let tab = tabs.remove(at: oldIndex)
+        tabs.insert(tab, at: newIndex)
+        
+        // Update active tab index
+        if activeTabIndex == oldIndex {
+            activeTabIndex = newIndex
+        } else if oldIndex < activeTabIndex && newIndex >= activeTabIndex {
+            activeTabIndex -= 1
+        } else if oldIndex > activeTabIndex && newIndex <= activeTabIndex {
+            activeTabIndex += 1
+        }
+    }
 }

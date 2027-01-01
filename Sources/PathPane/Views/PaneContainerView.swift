@@ -443,6 +443,17 @@ extension PaneContainerView: TabBarViewDelegate {
     func tabBarView(_ view: TabBarView, didRequestCloseTabAt index: Int) {
         closeTab(at: index)
     }
+    
+    func tabBarView(_ view: TabBarView, didReorderTabsFrom oldIndex: Int, to newIndex: Int) {
+        tabManager.moveTab(from: oldIndex, to: newIndex)
+        updateTabBar()
+    }
+    
+    func tabBarView(_ view: TabBarView, didDragTabOut index: Int) {
+        // This is handled by MainWindowController when it's the delegate
+        // For embedded tab bars, we need to notify the parent
+        // The parent window controller should handle this
+    }
 }
 
 // MARK: - Remote Pane Container View
