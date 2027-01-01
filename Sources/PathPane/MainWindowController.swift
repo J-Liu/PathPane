@@ -1617,6 +1617,11 @@ class MainWindowController: NSWindowController {
         // Clear search when navigating to a new directory
         searchField?.stringValue = ""
         fileSearcher.clearResults()
+        
+        // If left pane is hidden (single-pane remote mode), exit to local mode
+        if dualPaneContainer?.leftPaneContainer?.isHidden == true {
+            exitDualPaneMode()
+        }
 
         if isDualPaneMode {
             // In dual-pane mode, navigate the active pane
@@ -1982,6 +1987,14 @@ class MainWindowController: NSWindowController {
             name: .directoryStateURLDidChange,
             object: nil
         )
+        
+        // Listen for active connections changes
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleActiveConnectionsChanged),
+            name: ConnectionManager.activeConnectionsChanged,
+            object: nil
+        )
 
         NotificationCenter.default.addObserver(
             self,
@@ -2111,6 +2124,18 @@ class MainWindowController: NSWindowController {
               directoryState === activeTab.directoryState else { return }
         updateStatusBar()
     }
+    
+    @objc private func handleActiveConnectionsChanged(_ notification: Notification) {
+        // Check if current right pane's connection is still active
+        guard isDualPaneMode,
+              let remotePane = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView,
+              let config = remotePane.connectionConfig else { return }
+        
+        // If the connection is no longer active, close the right pane
+        if !ConnectionManager.shared.isConnected(for: config) {
+            exitDualPaneMode()
+        }
+    }
 
     @objc private func handleSelectionDidChange(_ notification: Notification) {
         guard let count = notification.userInfo?["count"] as? Int else { return }
@@ -2214,6 +2239,27 @@ class MainWindowController: NSWindowController {
         activePane = .right
         dualPaneContainer?.leftPaneContainer?.isActive = false
         dualPaneContainer?.rightPaneContainer?.isActive = true
+        
+        updateDualPaneButtonState()
+        updateTabBar()
+    }
+    
+    /// Exit dual-pane mode and return to single local pane
+    private func exitDualPaneMode() {
+        // Show left pane again
+        dualPaneContainer?.leftPaneContainer?.isHidden = false
+        
+        // Clear right pane
+        dualPaneContainer?.setRightPane(nil)
+        rightContentViewController = nil
+        
+        // Exit dual-pane mode
+        isDualPaneMode = false
+        dualPaneContainer?.isDualPaneMode = false
+        
+        // Focus on left pane
+        activePane = .left
+        dualPaneContainer?.leftPaneContainer?.isActive = true
         
         updateDualPaneButtonState()
         updateTabBar()
