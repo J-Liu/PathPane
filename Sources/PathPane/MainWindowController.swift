@@ -52,6 +52,8 @@ class MainWindowController: NSWindowController {
             updateDualPaneButtonState()
         }
     }
+    /// Whether we're in single-pane remote mode (left pane hidden, right pane shows remote)
+    private var isSinglePaneRemoteMode: Bool = false
     private var leftContentViewController: ContentViewController?
     private var rightContentViewController: ContentViewController?
     private var activePane: PanePosition = .left
@@ -316,17 +318,37 @@ class MainWindowController: NSWindowController {
                     
                     // Store config in remote pane for connection sharing
                     remotePane.connectionConfig = config
+                    remotePane.isRemote = true
                     
-                    // Enable dual pane mode first
+                    // Check if currently in single-pane remote mode
+                    if isSinglePaneRemoteMode {
+                        // Exit single-pane remote mode first, keep existing remote in ConnectionManager
+                        isSinglePaneRemoteMode = false
+                        dualPaneContainer?.isLeftPaneHidden = false
+                        // The old remote pane is replaced, but connection stays in ConnectionManager
+                    }
+                    
+                    // Enter dual-pane mode (left local + right new remote)
                     isDualPaneMode = true
+                    isSinglePaneRemoteMode = false
                     dualPaneContainer?.isDualPaneMode = true
                     
+                    // Ensure left pane exists and is local
+                    if dualPaneContainer?.leftPaneContainer == nil {
+                        let leftPane = PaneContainerView(initialURL: FileManager.default.homeDirectoryForCurrentUser)
+                        leftPane.isRemote = false
+                        dualPaneContainer?.setLeftPane(leftPane)
+                    }
+                    dualPaneContainer?.leftPaneContainer?.isRemote = false
+                    dualPaneContainer?.isLeftPaneHidden = false
+                    
+                    // Set right pane
                     dualPaneContainer?.setRightPane(remotePane)
                     
                     // Update right content view controller reference
                     rightContentViewController = remotePane.contentViewController
                     
-                    // Focus on right pane
+                    // Focus on right pane with highlight
                     activePane = .right
                     dualPaneContainer?.leftPaneContainer?.isActive = false
                     dualPaneContainer?.rightPaneContainer?.isActive = true
@@ -1049,6 +1071,13 @@ class MainWindowController: NSWindowController {
             }
         }
 
+        // In single-pane remote mode, skip this entirely - the remote pane manages its own tabs
+        if isSinglePaneRemoteMode {
+            // Ensure left pane stays hidden
+            dualPaneContainer?.isLeftPaneHidden = true
+            return
+        }
+        
         // Check if we need to create a new content view controller
         // Only create new one if:
         // 1. There is no existing controller
@@ -1058,23 +1087,32 @@ class MainWindowController: NSWindowController {
 
         if needsNewController {
             if isDualPaneMode {
-                // Dual-pane mode: left pane is local, right pane is remote
+                // Dual-pane mode: left pane is local
                 let leftPane = PaneContainerView(initialURL: activeTab.directoryState.currentURL)
                 leftPane.isRemote = false
-                leftPane.isActive = true
                 dualPane.setLeftPane(leftPane)
 
-                // Right pane: check if the tab has a remote provider
-                let rightPane: RemotePaneContainerView
-                if activeTab.directoryState.isNetworkProvider {
-                    // Use the remote provider from the tab
-                    rightPane = RemotePaneContainerView(provider: activeTab.directoryState.fileSystemProvider, initialURL: activeTab.directoryState.currentURL)
+                // Right pane: check if there's an existing remote pane
+                if dualPaneContainer?.rightPaneContainer is RemotePaneContainerView {
+                    // Keep existing remote pane
+                    // isRemote is already set correctly
                 } else {
-                    // Use placeholder for future connection
-                    rightPane = RemotePaneContainerView()
+                    // Create local right pane for dual-pane mode
+                    let rightPane = PaneContainerView(initialURL: activeTab.directoryState.currentURL)
+                    rightPane.isRemote = false
+                    dualPane.setRightPane(rightPane)
                 }
-                rightPane.isRemote = true
-                dualPane.setRightPane(rightPane)
+                
+                // Set active pane
+                if dualPaneContainer?.rightPaneContainer is RemotePaneContainerView {
+                    activePane = .right
+                    leftPane.isActive = false
+                    dualPaneContainer?.rightPaneContainer?.isActive = true
+                } else {
+                    activePane = .left
+                    leftPane.isActive = true
+                    dualPaneContainer?.rightPaneContainer?.isActive = false
+                }
 
                 // No window-level content view controllers in dual-pane mode
                 leftContentViewController = nil
@@ -1169,19 +1207,10 @@ class MainWindowController: NSWindowController {
     // MARK: - Dual Pane Mode
 
     @objc func toggleDualPaneMode() {
-        // If currently in dual pane mode and right pane is a remote connection,
-        // disconnect first, then close
+        // If currently in dual pane mode with remote, just exit without disconnecting
         if isDualPaneMode {
-            if let rightPane = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView {
-                Task {
-                    await rightPane.disconnect()
-                }
-            }
-            // Clear reconnection state when closing panel
-            lastConnectedProfile = nil
-            lastRemotePath = nil
-            lastRemotePathServerType = nil
-            lastSMBShareName = nil
+            // Clear single-pane remote mode flag
+            isSinglePaneRemoteMode = false
         }
         
         isDualPaneMode.toggle()
@@ -1194,6 +1223,11 @@ class MainWindowController: NSWindowController {
 
             // Need to recreate panes with their own tab managers
             updateActiveTab()
+            
+            // Set active pane to left by default for local dual-pane mode
+            activePane = .left
+            dualPaneContainer?.leftPaneContainer?.isActive = true
+            dualPaneContainer?.rightPaneContainer?.isActive = false
         } else {
             // Switching from dual-pane to single-pane
             dualPaneContainer?.setRightPane(nil)
@@ -1278,15 +1312,15 @@ class MainWindowController: NSWindowController {
             }
         }
         
-        // Disconnect from remote server
-        Task {
-            await rightPane.disconnect()
-            
-            await MainActor.run {
-                // Show disconnected state
-                rightPane.showDisconnectedState()
+        // Disconnect from ConnectionManager (this will remove sidebar item)
+        if let config = rightPane.connectionConfig {
+            Task {
+                await ConnectionManager.shared.disconnect(config)
             }
         }
+        
+        // Exit to single-pane local mode
+        exitDualPaneMode()
     }
 
     // MARK: - Toolbar Actions
@@ -1618,35 +1652,38 @@ class MainWindowController: NSWindowController {
         searchField?.stringValue = ""
         fileSearcher.clearResults()
         
-        // If left pane is hidden (single-pane remote mode), exit to local mode
-        if dualPaneContainer?.leftPaneContainer?.isHidden == true {
+        // In single-pane remote mode, exit to local single-pane mode
+        // Keep the connection alive in ConnectionManager
+        if isSinglePaneRemoteMode {
+            // Exit single-pane remote mode
+            isSinglePaneRemoteMode = false
+            isDualPaneMode = false
+            dualPaneContainer?.isDualPaneMode = false
+            
+            // Show left pane, clear right pane (connection stays in ConnectionManager)
+            dualPaneContainer?.isLeftPaneHidden = false
+            dualPaneContainer?.setRightPane(nil)
+            rightContentViewController = nil
+            
+        } else if isDualPaneMode {
+            // In local dual-pane mode, exit to single-pane mode
             exitDualPaneMode()
         }
 
-        if isDualPaneMode {
-            // In dual-pane mode, navigate the active pane
-            let activePaneView = activePane == .left ? dualPaneContainer?.leftPaneContainer : dualPaneContainer?.rightPaneContainer
-            activePaneView?.updateStatusText(nil)
-            let contentVC = activePane == .left ? leftContentViewController : rightContentViewController
-            contentVC?.updateSearchMode(isSearching: false)
-            contentVC?.directoryState.load(url: url)
-            // Focus browser view for keyboard navigation
-            contentVC?.focusBrowserView()
-        } else {
-            dualPaneContainer?.leftPaneContainer?.updateStatusText(nil)
-            leftContentViewController?.updateSearchMode(isSearching: false)
+        // Navigate in single-pane mode
+        dualPaneContainer?.leftPaneContainer?.updateStatusText(nil)
+        leftContentViewController?.updateSearchMode(isSearching: false)
 
-            tabManager.activeTab?.directoryState.load(url: url) { [weak self] result in
-                DispatchQueue.main.async {
-                    switch result {
-                    case .success:
-                        self?.updateActiveTab()
-                        self?.updatePathBar()
-                        // Focus browser view for keyboard navigation
-                        self?.leftContentViewController?.focusBrowserView()
-                    case .failure(let error):
-                        self?.handleNavigationError(error, for: url)
-                    }
+        tabManager.activeTab?.directoryState.load(url: url) { [weak self] result in
+            DispatchQueue.main.async {
+                switch result {
+                case .success:
+                    self?.updateActiveTab()
+                    self?.updatePathBar()
+                    // Focus browser view for keyboard navigation
+                    self?.leftContentViewController?.focusBrowserView()
+                case .failure(let error):
+                    self?.handleNavigationError(error, for: url)
                 }
             }
         }
@@ -2053,8 +2090,8 @@ class MainWindowController: NSWindowController {
     }
     
     @objc private func handlePaneDidBecomeActive(_ notification: Notification) {
-        // Only handle pane activation in dual-pane mode
-        guard isDualPaneMode else { return }
+        // Only handle pane activation in dual-pane mode (not single-pane remote mode)
+        guard isDualPaneMode, !isSinglePaneRemoteMode else { return }
 
         // Handle both PaneContainerView and DirectoryState as notification object
         if let pane = notification.object as? PaneContainerView {
@@ -2181,9 +2218,29 @@ class MainWindowController: NSWindowController {
     /// Connect to remote server from sidebar (single-pane mode)
     private func connectToRemoteFromSidebar(config: FileSystemConnectionConfig) {
         // Check if already connected to this server
-        if let existingProvider = ConnectionManager.shared.getExistingProvider(for: config) {
-            // Already connected, enter single-pane mode with existing connection
-            enterSinglePaneRemoteMode(config: config, provider: existingProvider)
+        if ConnectionManager.shared.isConnected(for: config) {
+            // Check if right pane already has this connection (possibly hidden)
+            if let currentRemote = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView,
+               let currentConfig = currentRemote.connectionConfig,
+               ConnectionKey(config: currentConfig) == ConnectionKey(config: config) {
+                // Same server in right pane, show it (single-pane remote mode)
+                isSinglePaneRemoteMode = true
+                dualPaneContainer?.isLeftPaneHidden = true
+                dualPaneContainer?.leftPaneContainer?.isActive = false
+                dualPaneContainer?.rightPaneContainer?.isActive = false
+                activePane = .right
+            } else {
+                // Different server - just switch to it, old connection stays in ConnectionManager
+                do {
+                    let provider = try ConnectionManager.shared.getProvider(for: config)
+                    enterSinglePaneRemoteMode(config: config, provider: provider)
+                } catch {
+                    ErrorHandler.shared.showError(
+                        title: "Connection Failed",
+                        message: "Could not connect to \(config.host): \(error.localizedDescription)"
+                    )
+                }
+            }
         } else {
             // Not connected, establish new connection
             Task {
@@ -2208,58 +2265,54 @@ class MainWindowController: NSWindowController {
     
     /// Enter single-pane mode with remote connection
     private func enterSinglePaneRemoteMode(config: FileSystemConnectionConfig, provider: FileSystemProvider) {
-        // If currently in dual-pane mode with a different remote connection, disconnect it first
-        if isDualPaneMode {
-            if let currentRemote = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView,
-               let currentConfig = currentRemote.connectionConfig,
-               ConnectionKey(config: currentConfig) != ConnectionKey(config: config) {
-                // Different connection, disconnect current
-                Task {
-                    await currentRemote.disconnect()
-                }
-            }
-        }
+        // Note: Don't disconnect existing remote - it stays in ConnectionManager
+        // User can switch between connections via sidebar
         
         // Create remote pane
         let remotePane = RemotePaneContainerView(provider: provider, initialURL: provider.rootURL)
         remotePane.connectionConfig = config
+        remotePane.isRemote = true  // Ensure background color is set
         
         // Enter dual-pane mode but hide left pane (single-pane remote mode)
         isDualPaneMode = true
+        isSinglePaneRemoteMode = true
         dualPaneContainer?.isDualPaneMode = true
         dualPaneContainer?.setRightPane(remotePane)
         
         // Hide left pane for single-pane mode
-        dualPaneContainer?.leftPaneContainer?.isHidden = true
+        dualPaneContainer?.isLeftPaneHidden = true
         
         // Update references
         rightContentViewController = remotePane.contentViewController
         
-        // Focus on right pane
+        // Focus on right pane (no highlight in single-pane mode)
         activePane = .right
         dualPaneContainer?.leftPaneContainer?.isActive = false
-        dualPaneContainer?.rightPaneContainer?.isActive = true
+        dualPaneContainer?.rightPaneContainer?.isActive = false  // No highlight in single-pane mode
         
         updateDualPaneButtonState()
         updateTabBar()
     }
     
     /// Exit dual-pane mode and return to single local pane
+    /// Note: This does NOT disconnect the remote connection - connection persists in ConnectionManager
     private func exitDualPaneMode() {
         // Show left pane again
-        dualPaneContainer?.leftPaneContainer?.isHidden = false
+        dualPaneContainer?.isLeftPaneHidden = false
         
-        // Clear right pane
+        // Clear right pane (but keep connection in ConnectionManager)
         dualPaneContainer?.setRightPane(nil)
         rightContentViewController = nil
         
         // Exit dual-pane mode
         isDualPaneMode = false
+        isSinglePaneRemoteMode = false
         dualPaneContainer?.isDualPaneMode = false
         
         // Focus on left pane
         activePane = .left
-        dualPaneContainer?.leftPaneContainer?.isActive = true
+        // No highlight in single-pane mode
+        dualPaneContainer?.leftPaneContainer?.isActive = false
         
         updateDualPaneButtonState()
         updateTabBar()
@@ -2774,19 +2827,21 @@ extension MainWindowController: NSWindowDelegate {
             SettingsManager.shared.windowSize = window.frame.size
         }
 
-        // If in dual pane mode with remote connection, disconnect and exit dual pane mode
-        if isDualPaneMode {
-            if let rightPane = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView {
-                Task {
-                    await rightPane.disconnect()
-                }
-            }
-            // Exit dual pane mode so reopening doesn't show stale remote state
-            isDualPaneMode = false
-        }
+        // Note: Do NOT disconnect remote connections - they persist in ConnectionManager
+        // Connections will remain active and can be re-accessed from sidebar
 
-        // Save dual pane mode (now false if there was a remote connection)
-        SettingsManager.shared.dualPaneMode = isDualPaneMode
+        // Only save dual pane mode if it's LOCAL dual pane mode (not remote)
+        // Remote mode should not persist across restarts
+        if isSinglePaneRemoteMode {
+            // Was in single-pane remote mode, start fresh next time
+            SettingsManager.shared.dualPaneMode = false
+        } else if isDualPaneMode, dualPaneContainer?.rightPaneContainer is RemotePaneContainerView {
+            // Was in dual-pane remote mode, start fresh next time
+            SettingsManager.shared.dualPaneMode = false
+        } else {
+            // Local single or dual pane mode - save as is
+            SettingsManager.shared.dualPaneMode = isDualPaneMode
+        }
 
         // Do NOT save last visited directory - always start with default
     }

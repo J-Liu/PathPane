@@ -20,6 +20,13 @@ class DualPaneContainerView: NSView {
         }
     }
     
+    /// Whether left pane is hidden (for single-pane remote mode)
+    var isLeftPaneHidden: Bool = false {
+        didSet {
+            updateLayout()
+        }
+    }
+    
     var leftPaneContainer: PaneContainerView? {
         return leftContainer
     }
@@ -124,14 +131,14 @@ class DualPaneContainerView: NSView {
 
     override func layout() {
         super.layout()
-        // Update divider position after layout when in dual-pane mode
-        if isDualPaneMode, rightContainer != nil {
+        // Update divider position after layout when in dual-pane mode with both panes visible
+        if isDualPaneMode, rightContainer != nil, !isLeftPaneHidden {
             updateDividerPosition()
         }
     }
     
     private func updateDividerPosition() {
-        guard let split = splitView, isDualPaneMode, rightContainer != nil, bounds.width > 0 else { return }
+        guard let split = splitView, isDualPaneMode, rightContainer != nil, !isLeftPaneHidden, bounds.width > 0 else { return }
         
         // Equal split
         let position = bounds.width / 2
@@ -141,11 +148,17 @@ class DualPaneContainerView: NSView {
     private func updateLayout() {
         guard splitView != nil else { return }
 
+        // Control left pane visibility
+        if let left = leftContainer {
+            left.isHidden = isLeftPaneHidden
+        }
+
+        // Control right pane visibility
         if let right = rightContainer {
             right.isHidden = !isDualPaneMode
         }
 
-        if isDualPaneMode, rightContainer != nil {
+        if isDualPaneMode, rightContainer != nil, !isLeftPaneHidden {
             // Equal split - will be set in layout() when bounds are valid
             needsLayout = true
         }

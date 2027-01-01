@@ -13,19 +13,15 @@ class Tab {
     let id: UUID
     let directoryState: DirectoryState
     let connectionConfig: FileSystemConnectionConfig?
-    
-    /// Unique key for the connection (for reference counting)
-    let connectionKey: ConnectionKey?
 
     // MARK: - Initialization
 
     init(initialURL: URL = FileManager.default.homeDirectoryForCurrentUser, provider: FileSystemProvider? = nil, config: FileSystemConnectionConfig? = nil) {
         self.id = UUID()
         self.connectionConfig = config
-        self.connectionKey = config.map { ConnectionKey(config: $0) }
         
         if let provider = provider {
-            // Use existing provider (from ConnectionManager)
+            // Use existing provider from ConnectionManager
             self.directoryState = DirectoryState(initialURL: initialURL, provider: provider)
         } else if let config = config {
             // Get provider from ConnectionManager
@@ -42,12 +38,6 @@ class Tab {
         }
     }
     
-    deinit {
-        // Release connection when tab is deallocated
-        if let config = connectionConfig {
-            Task { @MainActor in
-                await ConnectionManager.shared.releaseConnection(for: config)
-            }
-        }
-    }
+    // Note: No deinit - connection is managed by ConnectionManager
+    // Connection persists until explicitly disconnected via sidebar or Cmd+E
 }

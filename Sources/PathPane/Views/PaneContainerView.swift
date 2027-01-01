@@ -53,8 +53,25 @@ class PaneContainerView: NSView {
         }
     }
     
-    /// Background color for remote panes
-    static let remoteBackgroundColor = NSColor(red: 1.0, green: 0.98, blue: 0.9, alpha: 1.0)  // Light yellow
+    /// Background color for remote panes (light mode)
+    static let remoteBackgroundColorLight = NSColor(red: 1.0, green: 0.98, blue: 0.9, alpha: 1.0)  // Light yellow
+    
+    /// Background color for remote panes (dark mode)
+    static let remoteBackgroundColorDark = NSColor(red: 0.25, green: 0.2, blue: 0.15, alpha: 1.0)  // Dark brown
+    
+    /// Get background color based on appearance
+    static func remoteBackgroundColor(for appearance: NSAppearance) -> NSColor {
+        if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
+            return remoteBackgroundColorDark
+        } else {
+            return remoteBackgroundColorLight
+        }
+    }
+    
+    /// Get background color based on current appearance
+    private var remoteBackgroundColor: NSColor {
+        Self.remoteBackgroundColor(for: effectiveAppearance)
+    }
 
     // MARK: - UI Elements
 
@@ -99,7 +116,7 @@ class PaneContainerView: NSView {
         let remoteBg = NSView()
         remoteBg.translatesAutoresizingMaskIntoConstraints = false
         remoteBg.wantsLayer = true
-        remoteBg.layer?.backgroundColor = Self.remoteBackgroundColor.cgColor
+        remoteBg.layer?.backgroundColor = Self.remoteBackgroundColorLight.cgColor
         remoteBg.isHidden = true
         addSubview(remoteBg)
         
@@ -235,6 +252,15 @@ class PaneContainerView: NSView {
     
     private func updateRemoteBackground() {
         remoteBackgroundView?.isHidden = !isRemote
+        remoteBackgroundView?.layer?.backgroundColor = remoteBackgroundColor.cgColor
+    }
+    
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        // Update remote background color when appearance changes
+        if isRemote {
+            updateRemoteBackground()
+        }
     }
     
     // MARK: - Tab Management
@@ -509,12 +535,7 @@ class RemotePaneContainerView: PaneContainerView {
     func disconnect() async {
         stopKeepAlive()
         await fileSystemProvider?.disconnect()
-        
-        // Release connection if we have a config
-        if let config = connectionConfig {
-            await ConnectionManager.shared.releaseConnection(for: config)
-            fileSystemProvider = nil
-        }
+        fileSystemProvider = nil
     }
 
     /// Create a new tab in this remote pane, preserving the connection
@@ -522,7 +543,7 @@ class RemotePaneContainerView: PaneContainerView {
         let currentURL = directoryState?.currentURL ?? fileSystemProvider?.rootURL
         let tabURL = url ?? currentURL ?? FileManager.default.homeDirectoryForCurrentUser
         
-        // Use config-based tab creation for connection sharing
+        // Create tab with config so it gets its own connection reference
         if let config = connectionConfig {
             tabManager.createNewTab(url: tabURL, config: config)
         } else {
@@ -621,7 +642,7 @@ class RemotePaneContainerView: PaneContainerView {
             self.directoryState?.currentURL.path
         }
         
-        for attempt in 1...maxAttempts {
+        for _ in 1...maxAttempts {
             if Task.isCancelled { return false }
             
             do {
@@ -635,7 +656,7 @@ class RemotePaneContainerView: PaneContainerView {
                 await MainActor.run {
                     self.isDisconnected = false
                     // Restore to previous path if possible
-                    if let path = currentPath, let provider = self.fileSystemProvider {
+                    if let path = currentPath {
                         let restoreURL = URL(fileURLWithPath: path)
                         self.directoryState?.load(url: restoreURL)
                     }

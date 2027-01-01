@@ -88,14 +88,8 @@ class TabManager {
             return
         }
         
-        let tab = tabs[index]
-        
-        // Release connection if this tab has one
-        if let config = tab.connectionConfig {
-            Task {
-                await ConnectionManager.shared.releaseConnection(for: config)
-            }
-        }
+        // Note: Don't release connection - it's managed by ConnectionManager
+        // Connection persists until explicitly disconnected via sidebar or Cmd+E
         
         tabs.remove(at: index)
         
