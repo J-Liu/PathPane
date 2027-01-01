@@ -18,7 +18,7 @@ class PaneContainerView: NSView {
     
     // MARK: - Properties
     
-    private var tabManager: TabManager
+    var tabManager: TabManager
     var contentViewController: ContentViewController?
     private(set) var tabBarView: TabBarView?
 
@@ -238,10 +238,10 @@ class PaneContainerView: NSView {
     }
     
     // MARK: - Tab Management
-    
-    private func updateTabBar() {
+
+    func updateTabBar() {
         guard let tabBar = tabBarView else { return }
-        
+
         let showTabBar = tabManager.tabs.count > 1
         tabBar.updateTabs(tabManager.tabs, activeIndex: tabManager.activeTabIndex)
         tabBar.isHidden = !showTabBar
@@ -285,8 +285,8 @@ class PaneContainerView: NSView {
         switchToActiveTab()
         updateTabBar()
     }
-    
-    private func switchToActiveTab() {
+
+    func switchToActiveTab() {
         guard let activeTab = tabManager.activeTab else { return }
 
         // Check if we need a new content view controller
@@ -488,7 +488,17 @@ class RemotePaneContainerView: PaneContainerView {
     func disconnect() async {
         await fileSystemProvider?.disconnect()
     }
-    
+
+    /// Create a new tab in this remote pane, preserving the connection
+    override func createNewTab(url: URL? = nil) {
+        let currentURL = directoryState?.currentURL ?? fileSystemProvider?.rootURL
+        let tabURL = url ?? currentURL ?? FileManager.default.homeDirectoryForCurrentUser
+        // Pass the provider to the new tab
+        tabManager.createNewTab(url: tabURL, provider: fileSystemProvider)
+        switchToActiveTab()
+        updateTabBar()
+    }
+
     /// Show disconnected state with visual indicator
     func showDisconnectedState() {
         isDisconnected = true

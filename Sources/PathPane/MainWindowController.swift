@@ -1117,21 +1117,16 @@ class MainWindowController: NSWindowController {
     }
 
     @objc func createNewTab() {
-        // In dual pane mode with remote connection, reuse the remote provider
-        if isDualPaneMode {
-            if let remotePane = dualPaneContainer?.rightPaneContainer as? RemotePaneContainerView {
-                // Get provider from RemotePaneContainerView
-                if let provider = remotePane.fileSystemProvider {
-                    // Get current URL from RemotePaneContainerView's content view controller
-                    let remoteURL = remotePane.contentViewController?.directoryState.currentURL ?? provider.rootURL
-                    tabManager.createNewTab(url: remoteURL, provider: provider)
-                    updateActiveTab()
-                    return
-                }
-            }
+        // In dual pane mode, create tab in the active pane
+        if isDualPaneMode, let dualPane = dualPaneContainer {
+            let activePane = dualPane.rightPaneContainer?.isActive == true
+                ? dualPane.rightPaneContainer
+                : dualPane.leftPaneContainer
+            activePane?.createNewTab()
+            return
         }
 
-        // Single pane mode or local filesystem
+        // Single pane mode
         let currentURL = tabManager.activeTab?.directoryState.currentURL
         let newTabURL = SettingsManager.shared.newTabURL(currentURL: currentURL)
         tabManager.createNewTab(url: newTabURL)
