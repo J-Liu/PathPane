@@ -126,9 +126,17 @@ final class ConnectionManager {
     /// Connect a provider (establish connection)
     /// - Parameter provider: Provider to connect
     func connect(_ provider: FileSystemProvider) async throws {
-        try await provider.connect()
-        // Notify sidebar to refresh
-        NotificationCenter.default.post(name: Self.activeConnectionsChanged, object: nil)
+        do {
+            try await provider.connect()
+            // Notify sidebar to refresh
+            NotificationCenter.default.post(name: Self.activeConnectionsChanged, object: nil)
+        } catch {
+            // Connection failed, clean up the entry
+            if let key = connections.first(where: { $0.value.provider === provider })?.key {
+                connections.removeValue(forKey: key)
+            }
+            throw error
+        }
     }
     
     /// Disconnect a specific connection (like ejecting a volume)

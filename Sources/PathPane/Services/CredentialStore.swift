@@ -95,7 +95,7 @@ final class CredentialStore: @unchecked Sendable {
     /// - Parameters:
     ///   - server: Server identifier
     ///   - username: Username (optional)
-    /// - Returns: (username, password) tuple, or nil if not found
+    /// - Returns: (username, password) tuple, or nil if not found or user canceled
     func loadCredentialUnprotected(server: String, username: String? = nil) -> (username: String, password: String)? {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -113,6 +113,14 @@ final class CredentialStore: @unchecked Sendable {
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         
+        // User canceled Touch ID or password prompt
+        if status == errSecUserCanceled {
+            _lastLoadWasCanceled = true
+            return nil
+        }
+        
+        _lastLoadWasCanceled = false
+        
         guard status == errSecSuccess,
               let item = result as? [String: Any],
               let passwordData = item[kSecValueData as String] as? Data,
@@ -127,6 +135,13 @@ final class CredentialStore: @unchecked Sendable {
         
         return (retrievedUsername, password)
     }
+    
+    /// Check if the last load was canceled by user
+    var lastLoadWasCanceled: Bool {
+        return _lastLoadWasCanceled
+    }
+    
+    private var _lastLoadWasCanceled = false
     
     /// Delete credentials from Keychain
     /// - Parameters:

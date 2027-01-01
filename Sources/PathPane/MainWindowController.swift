@@ -2591,6 +2591,12 @@ class MainWindowController: NSWindowController {
                 username: username
             ) { [weak self] result in
                 guard let self = self else { return }
+                
+                // User canceled Touch ID, don't show error
+                if CredentialStore.shared.lastLoadWasCanceled {
+                    return
+                }
+                
                 let password = result?.password
                 let config = FileSystemConnectionConfig(
                     serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
@@ -2662,6 +2668,12 @@ class MainWindowController: NSWindowController {
                 username: username
             ) { [weak self] result in
                 guard let self = self else { return }
+                
+                // User canceled Touch ID, don't show error
+                if CredentialStore.shared.lastLoadWasCanceled {
+                    return
+                }
+                
                 let password = result?.password
                 let config = FileSystemConnectionConfig(
                     serverType: FileSystemConnectionConfig.ServerType(rawValue: profile.serverType.rawValue) ?? .sftp,
